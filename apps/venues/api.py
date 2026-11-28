@@ -20,6 +20,9 @@ from apps.venues.schemas import (
     DesignAddonOut,
     DesignAddonUpdateIn,
     OwnerBookingOut,
+    SubscriptionPlanCreateIn,
+    SubscriptionPlanOut,
+    SubscriptionPlanUpdateIn,
     VenueAdminItemOut,
     VenueApprovalOut,
     VenueCreateIn,
@@ -27,6 +30,8 @@ from apps.venues.schemas import (
     VenuePublicDetailOut,
     VenuePublicItemOut,
     VenueRejectIn,
+    VenueSubscriptionActivateIn,
+    VenueSubscriptionActivationOut,
     VenueSubscriptionOut,
     VenueUpdateIn,
 )
@@ -255,6 +260,125 @@ def reject_venue_endpoint(request, venue_id: int, payload: VenueRejectIn):
         "rejection_reason": venue.rejection_reason,
         "message": "Venue unapproved/rejected.",
     }
+
+
+# ---------------------------------------------------------------------------
+# Subscription plan & admin manual activation endpoints
+# ---------------------------------------------------------------------------
+
+
+@router.get(
+    "/subscription-plans/",
+    response=list[SubscriptionPlanOut],
+    auth=auth,
+    summary="List active subscription plans",
+)
+@router.get(
+    "/subscription-plans",
+    response=list[SubscriptionPlanOut],
+    auth=auth,
+    summary="List active subscription plans (no-trailing-slash alias)",
+    include_in_schema=False,
+)
+def list_active_subscription_plans_endpoint(request):
+    """List active subscription plans for venue owners and admins."""
+    return services.list_active_subscription_plans(request.auth)
+
+
+@router.get(
+    "/admin/subscription-plans/",
+    response=list[SubscriptionPlanOut],
+    auth=auth,
+    summary="Admin list all subscription plans",
+)
+@router.get(
+    "/admin/subscription-plans",
+    response=list[SubscriptionPlanOut],
+    auth=auth,
+    summary="Admin list all subscription plans (no-trailing-slash alias)",
+    include_in_schema=False,
+)
+def list_admin_subscription_plans_endpoint(request):
+    """List all subscription plans (including inactive) for administrators."""
+    return services.list_admin_subscription_plans(request.auth)
+
+
+@router.post(
+    "/admin/subscription-plans/",
+    response={201: SubscriptionPlanOut},
+    auth=auth,
+    summary="Admin create subscription plan",
+)
+@router.post(
+    "/admin/subscription-plans",
+    response={201: SubscriptionPlanOut},
+    auth=auth,
+    summary="Admin create subscription plan (no-trailing-slash alias)",
+    include_in_schema=False,
+)
+def create_subscription_plan_endpoint(request, payload: SubscriptionPlanCreateIn):
+    """Create a subscription plan (admin only)."""
+    plan = services.create_subscription_plan(
+        request.auth,
+        name=payload.name,
+        duration_days=payload.duration_days,
+        price_toman=payload.price_toman,
+        is_active=payload.is_active,
+    )
+    return Status(201, plan)
+
+
+@router.put(
+    "/admin/subscription-plans/{plan_id}/",
+    response=SubscriptionPlanOut,
+    auth=auth,
+    summary="Admin update subscription plan",
+)
+@router.put(
+    "/admin/subscription-plans/{plan_id}",
+    response=SubscriptionPlanOut,
+    auth=auth,
+    summary="Admin update subscription plan (no-trailing-slash alias)",
+    include_in_schema=False,
+)
+def update_subscription_plan_endpoint(request, plan_id: int, payload: SubscriptionPlanUpdateIn):
+    """Update an existing subscription plan (admin only)."""
+    return services.update_subscription_plan(
+        request.auth,
+        plan_id,
+        name=payload.name,
+        duration_days=payload.duration_days,
+        price_toman=payload.price_toman,
+        is_active=payload.is_active,
+    )
+
+
+@router.post(
+    "/admin/venues/{venue_id}/subscription/activate/",
+    response={201: VenueSubscriptionActivationOut},
+    auth=auth,
+    summary="Admin activate venue subscription",
+)
+@router.post(
+    "/admin/venues/{venue_id}/subscription/activate",
+    response={201: VenueSubscriptionActivationOut},
+    auth=auth,
+    summary="Admin activate venue subscription (no-trailing-slash alias)",
+    include_in_schema=False,
+)
+def admin_activate_venue_subscription_endpoint(
+    request,
+    venue_id: int,
+    payload: VenueSubscriptionActivateIn,
+):
+    """Manually activate or stack a subscription for a venue (admin only)."""
+    result = services.admin_activate_venue_subscription(
+        request.auth,
+        venue_id,
+        plan_id=payload.plan_id,
+        note=payload.note,
+    )
+    return Status(201, result)
 
 
 # ---------------------------------------------------------------------------
