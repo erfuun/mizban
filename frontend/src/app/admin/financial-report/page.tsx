@@ -453,27 +453,27 @@ export default function AdminFinancialReportPage() {
             </CardContent>
           </Card>
 
-          {/* Subscriptions Section (Always empty until FR-27) */}
+          {/* Subscriptions Section */}
           <Card className="bg-secondary-background">
             <CardHeader>
               <CardTitle className="text-lg">اشتراک‌ها</CardTitle>
             </CardHeader>
             <CardContent className="space-y-3">
-              <div className="grid gap-3 sm:grid-cols-2 text-sm">
+              <div className="grid gap-3 text-sm tabular-nums sm:grid-cols-2">
                 <div className="rounded-base border-2 border-border bg-background p-3">
-                  <div className="text-xs text-foreground/75">مجموع اشتراک‌ها</div>
+                  <div className="text-[13px] text-foreground/75">مجموع اشتراک‌ها</div>
                   <div className="mt-1 font-heading">
                     {formatToman(report.subscriptions.total_toman)}
                   </div>
                 </div>
                 <div className="rounded-base border-2 border-border bg-background p-3">
-                  <div className="text-xs text-foreground/75">تعداد</div>
+                  <div className="text-[13px] text-foreground/75">تعداد</div>
                   <div className="mt-1 font-heading">{report.subscriptions.count}</div>
                 </div>
               </div>
               {report.subscriptions.rows.length === 0 ? (
                 <p className="text-sm text-foreground/70">
-                  هنوز پرداخت آنلاین اشتراکی ثبت نشده است (تا پیاده‌سازی FR-27 خالی است).
+                  هنوز پرداخت آنلاین اشتراکی ثبت نشده است.
                 </p>
               ) : null}
             </CardContent>

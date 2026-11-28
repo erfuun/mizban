@@ -8,7 +8,7 @@ function Table({ className, ...props }: React.ComponentProps<"table">) {
       <table
         data-slot="table"
         className={cn(
-          "w-full caption-bottom border-2 border-border text-sm",
+          "w-full caption-bottom border-2 border-border text-sm tabular-nums",
           className,
         )}
         {...props}

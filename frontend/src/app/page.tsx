@@ -1,5 +1,3 @@
-import { Sparkles } from "lucide-react";
-
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { VenueDirectoryClient } from "@/components/VenueDirectoryClient";
@@ -24,28 +22,13 @@ export default async function HomePage() {
     <section className="space-y-6">
       <Card className="bg-main text-main-foreground">
         <CardHeader className="gap-2">
-          <div className="inline-flex w-fit items-center gap-1.5 rounded-base border-2 border-border bg-secondary-background px-3 py-1 text-xs font-heading text-foreground">
-            <Sparkles className="size-3.5" />
-            تور ۳۶۰ درجه و انتخاب دقیق میز
-          </div>
           <CardTitle className="text-2xl sm:text-3xl">کافه‌ها و رستوران‌ها</CardTitle>
         </CardHeader>
-        <CardContent className="space-y-3">
-          <p className="text-sm font-base sm:text-base">
-            فضای کافه را پیش از رفتن با نمای ۳۶۰ درجه ببینید، میز دلخواهتان را انتخاب کنید و
+        <CardContent>
+          <p className="max-w-2xl text-sm font-base leading-[1.7] sm:text-base">
+            پیش از مراجعه، فضای کافه را در نمای ۳۶۰ درجه ببینید، میز دلخواهتان را انتخاب کنید و
             به‌صورت آنلاین رزرو کنید.
           </p>
-          <div className="flex flex-wrap gap-2 text-xs font-heading">
-            <span className="rounded-base border-2 border-border bg-secondary-background px-2.5 py-1 text-foreground">
-              ۱. انتخاب کافه و سالن
-            </span>
-            <span className="rounded-base border-2 border-border bg-secondary-background px-2.5 py-1 text-foreground">
-              ۲. کلیک روی میز در نمای ۳۶۰°
-            </span>
-            <span className="rounded-base border-2 border-border bg-secondary-background px-2.5 py-1 text-foreground">
-              ۳. پرداخت آنلاین و دریافت رسید
-            </span>
-          </div>
         </CardContent>
       </Card>
 

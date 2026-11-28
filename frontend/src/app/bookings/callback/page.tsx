@@ -148,7 +148,7 @@ function BookingCallbackContent() {
   if (loadingReceipt) {
     return (
       <Card className="mx-auto max-w-xl bg-secondary-background p-6 text-sm font-heading">
-        در حال بررسی وضعیت پرداخت و دریافت رسید...
+        در حال بررسی وضعیت پرداخت و دریافت رسید
       </Card>
     );
   }
@@ -171,15 +171,17 @@ function BookingCallbackContent() {
             </Alert>
           ) : (
             <Badge variant="default" className="bg-main gap-1.5 font-heading">
-              <CheckCircle2 className="size-3.5" />
+              <CheckCircle2 className="size-4" strokeWidth={1.5} />
               رزرو تایید شد
             </Badge>
           )}
-          <CardTitle className="text-xl">رسید تفکیک‌شده رزرو #{receipt.booking_id}</CardTitle>
+          <CardTitle className="text-xl tabular-nums">
+            رسید تفکیک‌شده رزرو #{receipt.booking_id}
+          </CardTitle>
           <CardDescription className="text-foreground">
-            {receipt.venue_name} — میز {receipt.table_number}
+            <bdi>{receipt.venue_name}</bdi>، میز {receipt.table_number}
           </CardDescription>
-          <p className="text-xs text-foreground/75">
+          <p className="text-[13px] tabular-nums text-foreground/75">
             تاریخ: {receipt.jalali_date} | بازه زمانی: {receipt.jalali_start_datetime} تا{" "}
             {receipt.jalali_end_datetime}
           </p>
@@ -189,19 +191,22 @@ function BookingCallbackContent() {
           <div className="space-y-2 rounded-base border-2 border-border bg-background p-4">
             <div className="flex items-center justify-between gap-2">
               <h2 className="text-sm font-heading">{receipt.paid_online.label}</h2>
-              <span className="text-sm font-heading">
+              <span className="text-sm font-heading tabular-nums">
                 {formatToman(receipt.paid_online.amount_online_toman)}
               </span>
             </div>
-            <p className="text-xs text-foreground/80">{receipt.paid_online.description}</p>
+            <p className="text-[13px] text-foreground/80">{receipt.paid_online.description}</p>
             {receipt.paid_online.provider_name ? (
-              <p className="text-xs text-foreground/75">
+              <p className="text-[13px] text-foreground/75">
                 درگاه پرداخت: {receipt.paid_online.provider_name}
               </p>
             ) : null}
             {receipt.paid_online.card_pan_masked ? (
-              <p className="text-xs text-foreground/75">
-                شماره کارت: <span dir="ltr">{receipt.paid_online.card_pan_masked}</span>
+              <p className="text-[13px] text-foreground/75">
+                شماره کارت:{" "}
+                <bdi dir="ltr" className="tabular-nums">
+                  {receipt.paid_online.card_pan_masked}
+                </bdi>
               </p>
             ) : null}
           </div>
@@ -211,26 +216,28 @@ function BookingCallbackContent() {
               <h2 className="text-sm font-heading">
                 {receipt.payable_in_person.label} (پرداخت حضوری در کافه)
               </h2>
-              <span className="text-sm font-heading">
+              <span className="text-sm font-heading tabular-nums">
                 {formatToman(receipt.payable_in_person.total_in_person_toman)}
               </span>
             </div>
 
             {receipt.payable_in_person.items.length === 0 ? (
-              <p className="text-xs text-foreground/75">بدون افزودنی — پرداخت حضوری در کافه</p>
+              <p className="text-[13px] text-foreground/75">بدون افزودنی، پرداخت حضوری در کافه</p>
             ) : (
-              <ul className="space-y-1 text-xs">
+              <ul className="space-y-1 text-[13px]">
                 {receipt.payable_in_person.items.map((item) => (
                   <li key={item.addon_id} className="flex justify-between gap-2">
                     <span>{item.title}</span>
-                    <span className="font-heading">{formatToman(item.line_total_toman)}</span>
+                    <span className="font-heading tabular-nums">
+                      {formatToman(item.line_total_toman)}
+                    </span>
                   </li>
                 ))}
               </ul>
             )}
           </div>
 
-          <div className="space-y-1.5 rounded-base border-2 border-border bg-secondary-background p-4 text-sm">
+          <div className="space-y-1.5 rounded-base border-2 border-border bg-secondary-background p-4 text-sm tabular-nums">
             <div className="flex justify-between">
               <span className="text-foreground/75">جمع پرداخت آنلاین:</span>
               <span className="font-heading">{formatToman(receipt.total_online_toman)}</span>
@@ -281,7 +288,7 @@ function BookingCallbackContent() {
           <Button
             type="button"
             onClick={() => setReceiptFetchNonce((prev) => prev + 1)}
-            className="min-h-[44px]"
+            className="min-h-11"
           >
             تلاش مجدد دریافت رسید
           </Button>
@@ -309,7 +316,7 @@ function BookingCallbackContent() {
     <Card className="mx-auto max-w-xl bg-secondary-background">
       <CardHeader className="border-b-2 border-border bg-red-100">
         <div className="mb-1 inline-flex size-10 items-center justify-center rounded-base border-2 border-border bg-secondary-background">
-          <XCircle className="size-5 text-red-700" />
+          <XCircle className="size-5 text-red-700" strokeWidth={1.5} />
         </div>
         <CardTitle className="text-lg text-red-900">
           {isTimeout ? "زمان پرداخت در درگاه به پایان رسید" : "پرداخت آنلاین ناموفق بود"}
@@ -323,7 +330,7 @@ function BookingCallbackContent() {
 
       <CardContent className="space-y-3">
         {showRefundNotice ? (
-          <Alert className="bg-amber-100 text-xs">
+          <Alert className="bg-amber-100 text-[13px]">
             <AlertDescription>
               در صورت کسر وجه از حساب شما، مبلغ به‌صورت خودکار به کارت بانکی شما بازگردانده می‌شود.
             </AlertDescription>
@@ -343,9 +350,9 @@ function BookingCallbackContent() {
             type="button"
             disabled={retryingPayment}
             onClick={() => void handleRetryPayment()}
-            className="min-h-[44px]"
+            className="min-h-11"
           >
-            {retryingPayment ? "در حال انتقال به درگاه..." : "تلاش مجدد پرداخت"}
+            {retryingPayment ? "در حال انتقال به درگاه" : "تلاش مجدد پرداخت"}
           </Button>
         ) : null}
 
@@ -362,7 +369,7 @@ export default function BookingCallbackPage() {
     <Suspense
       fallback={
         <Card className="mx-auto max-w-xl bg-secondary-background p-6 text-sm font-heading">
-          در حال بررسی وضعیت پرداخت...
+          در حال بررسی وضعیت پرداخت
         </Card>
       }
     >

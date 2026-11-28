@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
-import { ArrowRight, MapPin } from "lucide-react";
+import { ArrowRight, MapPin, Star } from "lucide-react";
 
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
@@ -94,15 +94,17 @@ export default async function VenueDetailPage({
         <CardHeader className="flex flex-wrap items-start justify-between gap-4 sm:flex-row">
           <div className="space-y-2">
             <div className="flex flex-wrap items-center gap-2">
-              <CardTitle className="text-2xl">{venue.name}</CardTitle>
+              <CardTitle className="text-2xl">
+                <bdi>{venue.name}</bdi>
+              </CardTitle>
               <Badge variant="default" className="bg-main font-heading">
                 {VENUE_TYPE_LABELS[venue.venue_type] ?? venue.venue_type}
               </Badge>
             </div>
             <p className="flex items-center gap-1.5 text-sm text-foreground/80">
-              <MapPin className="size-4 shrink-0" />
+              <MapPin className="size-4 shrink-0" strokeWidth={1.5} />
               <span>
-                {venue.city} — {venue.address}
+                {venue.city}، {venue.address}
               </span>
             </p>
             {venue.description ? (
@@ -111,7 +113,7 @@ export default async function VenueDetailPage({
           </div>
 
           <Link href="/" className={buttonVariants({ variant: "neutral", size: "sm" })}>
-            <ArrowRight className="size-4" />
+            <ArrowRight className="size-4" strokeWidth={1.5} />
             بازگشت به فهرست کافه‌ها
           </Link>
         </CardHeader>
@@ -119,8 +121,8 @@ export default async function VenueDetailPage({
 
       <Suspense
         fallback={
-          <div className="flex h-[380px] w-full items-center justify-center rounded-base border-2 border-border bg-secondary-background text-sm font-heading shadow-shadow sm:h-[480px]">
-            در حال بارگذاری...
+          <div className="flex h-96 w-full items-center justify-center rounded-base border-2 border-border bg-secondary-background text-sm font-heading shadow-shadow sm:h-[480px]">
+            در حال بارگذاری نمایشگر ۳۶۰ درجه
           </div>
         }
       >
@@ -141,14 +143,17 @@ export default async function VenueDetailPage({
         <CardHeader className="flex flex-wrap items-center justify-between gap-3 border-b-2 border-border sm:flex-row">
           <CardTitle className="text-lg">نظرات مشتریان</CardTitle>
           {venueReviews.average_rating !== null ? (
-            <div className="flex items-center gap-2 text-sm">
+            <div className="flex items-center gap-2 text-sm tabular-nums">
               <Badge variant="default" className="bg-amber-300 font-heading">
-                ★ {venueReviews.average_rating.toFixed(1)}
+                <Star className="size-3.5 fill-current" strokeWidth={1.5} />
+                {venueReviews.average_rating.toFixed(1)}
               </Badge>
               <span className="text-foreground/75">({venueReviews.review_count} نظر)</span>
             </div>
           ) : (
-            <span className="text-xs text-foreground/70">({venueReviews.review_count} نظر)</span>
+            <span className="text-[13px] tabular-nums text-foreground/70">
+              ({venueReviews.review_count} نظر)
+            </span>
           )}
         </CardHeader>
 
@@ -158,7 +163,7 @@ export default async function VenueDetailPage({
               <AlertDescription>دریافت نظرات مشتریان با خطا مواجه شد.</AlertDescription>
             </Alert>
           ) : venueReviews.review_count === 0 ? (
-            <p className="text-sm text-foreground/70">هنوز نظری ثبت نشده است.</p>
+            <p className="text-sm text-foreground/70">هنوز نظری ثبت نشده است</p>
           ) : (
             <div className="space-y-3">
               {venueReviews.reviews.map((review) => (
@@ -168,12 +173,15 @@ export default async function VenueDetailPage({
                 >
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex items-center gap-2">
-                      <span className="font-heading">{review.reviewer_name}</span>
+                      <span className="font-heading">
+                        <bdi>{review.reviewer_name}</bdi>
+                      </span>
                       <Badge variant="neutral">میز {review.table_number}</Badge>
                     </div>
-                    <div className="flex items-center gap-3 text-xs">
+                    <div className="flex items-center gap-3 text-[13px] tabular-nums">
                       <Badge variant="default" className="bg-amber-300 font-heading">
-                        ★ {review.rating} از ۵
+                        <Star className="size-3.5 fill-current" strokeWidth={1.5} />
+                        {review.rating} از ۵
                       </Badge>
                       <span className="text-foreground/70">{formatJalaliDate(review.created_at)}</span>
                     </div>

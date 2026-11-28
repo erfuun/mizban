@@ -496,10 +496,10 @@ export function BookingFlow({
       <CardHeader className="flex flex-wrap items-center justify-between gap-2 border-b-2 border-border bg-main/20 sm:flex-row">
         <div>
           <CardTitle className="text-lg">
-            رزرو میز «{selectedPin.table_number}» در {venueName}
+            رزرو میز «{selectedPin.table_number}» در <bdi>{venueName}</bdi>
           </CardTitle>
-          <CardDescription className="text-foreground/80">
-            ظرفیت {selectedPin.capacity} نفر — هزینه رزرو آنلاین:{" "}
+          <CardDescription className="text-foreground/80 tabular-nums">
+            ظرفیت {selectedPin.capacity} نفر، هزینه رزرو آنلاین:{" "}
             {formatToman(selectedPin.reservation_fee_toman)}
           </CardDescription>
         </div>
@@ -508,7 +508,7 @@ export function BookingFlow({
           <button
             type="button"
             onClick={onChangeTable}
-            className="text-xs font-heading underline hover:opacity-75"
+            className="text-[13px] font-heading underline hover:opacity-75"
           >
             تغییر میز از نمای ۳۶۰ درجه
           </button>
@@ -533,7 +533,7 @@ export function BookingFlow({
                         setActiveDate(dateIso);
                         setSlotConflictNotice(null);
                       }}
-                      className="min-h-[40px] text-xs"
+                      className="min-h-10 text-[13px] tabular-nums"
                     >
                       {formatJalaliFromIsoDate(dateIso)}
                     </Button>
@@ -598,7 +598,7 @@ export function BookingFlow({
                             slotEndIso: slot.end,
                           });
                         }}
-                        className={`flex flex-col items-start gap-1 rounded-base border-2 border-border p-3 text-right transition ${
+                        className={`flex flex-col items-start gap-1 rounded-base border-2 border-border p-3 text-start tabular-nums transition-[transform,box-shadow,background-color] duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] ${
                           isSelected
                             ? "bg-main text-main-foreground shadow-shadow"
                             : selectable
@@ -607,9 +607,9 @@ export function BookingFlow({
                         }`}
                       >
                         <span className="text-sm font-heading">{timeRangeLabel}</span>
-                        <span className="text-xs">{jalaliDateLabel}</span>
+                        <span className="text-[13px]">{jalaliDateLabel}</span>
                         {!selectable ? (
-                          <span className="text-[11px] font-heading">
+                          <span className="text-[13px] font-heading">
                             {!meetsLeadTime ? "کمتر از ۲۴ ساعت تا شروع" : "غیرقابل رزرو"}
                           </span>
                         ) : null}
@@ -644,7 +644,7 @@ export function BookingFlow({
                   return (
                     <label
                       key={addon.id}
-                      className={`flex cursor-pointer items-center justify-between gap-3 rounded-base border-2 border-border p-3 transition ${
+                      className={`flex cursor-pointer items-center justify-between gap-3 rounded-base border-2 border-border p-3 transition-[background-color,box-shadow] duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] ${
                         checked
                           ? "bg-main/30 shadow-shadow"
                           : "bg-secondary-background hover:bg-background"
@@ -659,10 +659,10 @@ export function BookingFlow({
                         />
                         <div>
                           <div className="text-sm font-heading">{addon.title}</div>
-                          <div className="text-xs text-foreground/75">پرداخت حضوری در کافه</div>
+                          <div className="text-[13px] text-foreground/75">پرداخت حضوری در کافه</div>
                         </div>
                       </div>
-                      <Badge variant="neutral" className="font-heading">
+                      <Badge variant="neutral" className="font-heading tabular-nums">
                         {formatToman(addon.fee)}
                       </Badge>
                     </label>
@@ -683,7 +683,7 @@ export function BookingFlow({
                 type="button"
                 size="lg"
                 onClick={() => dispatch({ type: "PROCEED_TO_REVIEW" })}
-                className="min-h-[44px]"
+                className="min-h-11"
               >
                 ادامه به مرور و تایید
               </Button>
@@ -733,7 +733,7 @@ export function BookingFlow({
                   </span>
                 </div>
                 {selectedAddons.length > 0 ? (
-                  <ul className="space-y-1 pr-4 text-xs text-foreground/80">
+                  <ul className="space-y-1 ps-4 text-[13px] tabular-nums text-foreground/80">
                     {selectedAddons.map((addon) => (
                       <li key={addon.id} className="flex justify-between">
                         <span>{addon.title}</span>
@@ -746,7 +746,7 @@ export function BookingFlow({
 
               <hr className="my-2 border-t-2 border-border" />
 
-              <div className="flex justify-between gap-2 text-base font-heading">
+              <div className="flex justify-between gap-2 text-base font-heading tabular-nums">
                 <span>مبلغ قابل پرداخت آنلاین همین الان:</span>
                 <span>{formatToman(summary.onlineTotalToman)}</span>
               </div>
@@ -771,10 +771,10 @@ export function BookingFlow({
                 size="lg"
                 disabled={submittingLock || authLoading}
                 onClick={() => void handleConfirmAndLock()}
-                className="min-h-[44px]"
+                className="min-h-11"
               >
                 {submittingLock
-                  ? "در حال قفل کردن میز..."
+                  ? "در حال قفل کردن میز"
                   : !user
                     ? "ورود و تایید رزرو"
                     : "تایید و قفل موقت میز"}
@@ -788,13 +788,13 @@ export function BookingFlow({
             <div className="flex flex-wrap items-center justify-between gap-3 rounded-base border-2 border-border bg-main/30 p-4 shadow-shadow">
               <div className="space-y-1">
                 <h3 className="text-sm font-heading">میز برای شما به‌صورت موقت قفل شد</h3>
-                <p className="text-xs text-foreground/85">
+                <p className="text-[13px] text-foreground/85">
                   لطفاً پیش از پایان زمان باقی‌مانده، پرداخت آنلاین را تکمیل کنید.
                 </p>
               </div>
               <div className="rounded-base border-2 border-border bg-secondary-background px-3 py-1.5 text-center shadow-shadow">
-                <div className="text-[11px] text-foreground/75">زمان باقی‌مانده</div>
-                <div dir="ltr" className="font-mono text-lg font-heading">
+                <div className="text-[13px] text-foreground/75">زمان باقی‌مانده</div>
+                <div dir="ltr" className="font-mono text-lg font-heading tabular-nums">
                   {formatCountdownMmSs(remainingSeconds)}
                 </div>
               </div>
@@ -927,12 +927,12 @@ export function BookingFlow({
                 (selectedPaymentMethod === "wallet" && !walletAvailability.enabled)
               }
               onClick={handleSubmitPayment}
-              className="min-h-[44px] w-full"
+              className="min-h-11 w-full"
             >
               {submittingPayment || state.step === "paying"
                 ? selectedPaymentMethod === "wallet"
-                  ? "در حال پرداخت با کیف پول..."
-                  : "در حال انتقال به درگاه پرداخت..."
+                  ? "در حال پرداخت با کیف پول"
+                  : "در حال انتقال به درگاه پرداخت"
                 : selectedPaymentMethod === "wallet"
                   ? "پرداخت با کیف پول"
                   : "پرداخت آنلاین (درگاه آزمایشی)"}
@@ -949,10 +949,12 @@ export function BookingFlow({
               </AlertDescription>
             </Alert>
 
-            <div className="space-y-2 rounded-base border-2 border-border bg-background p-4 text-sm">
+            <div className="space-y-2 rounded-base border-2 border-border bg-background p-4 text-sm tabular-nums">
               <div className="flex justify-between gap-2">
                 <span className="text-foreground/75">کافه:</span>
-                <span className="font-heading">{venueName}</span>
+                <span className="font-heading">
+                  <bdi>{venueName}</bdi>
+                </span>
               </div>
               <div className="flex justify-between gap-2">
                 <span className="text-foreground/75">میز:</span>
@@ -971,13 +973,13 @@ export function BookingFlow({
               {walletConfirmedTx?.tracking_code ? (
                 <div className="flex justify-between gap-2">
                   <span className="text-foreground/75">کد پیگیری:</span>
-                  <span dir="ltr" className="font-mono font-heading">
+                  <bdi dir="ltr" className="font-mono font-heading">
                     {walletConfirmedTx.tracking_code}
-                  </span>
+                  </bdi>
                 </div>
               ) : null}
               {(state.amountInPersonToman ?? summary.inPersonTotalToman) > 0 ? (
-                <div className="flex justify-between gap-2 text-xs text-foreground/80">
+                <div className="flex justify-between gap-2 text-[13px] text-foreground/80">
                   <span>پرداخت حضوری در کافه:</span>
                   <span>
                     {formatToman(state.amountInPersonToman ?? summary.inPersonTotalToman)}
@@ -1010,7 +1012,7 @@ export function BookingFlow({
               type="button"
               size="lg"
               onClick={handleRestartBooking}
-              className="min-h-[44px]"
+              className="min-h-11"
             >
               شروع مجدد رزرو
             </Button>

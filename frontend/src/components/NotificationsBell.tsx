@@ -137,14 +137,14 @@ export function NotificationsBell() {
         aria-label="اعلان‌ها"
         aria-expanded={open}
         onClick={() => void handleToggleOpen()}
-        className="relative gap-1.5 text-xs"
+        className="relative gap-1.5 text-[13px]"
       >
-        <Bell className="size-3.5" />
+        <Bell className="size-4" strokeWidth={1.5} />
         <span>اعلان‌ها</span>
         {unreadCount > 0 ? (
           <span
             data-testid="notifications-unread-badge"
-            className="inline-flex min-w-[18px] items-center justify-center rounded-base border border-border bg-main px-1.5 py-0.5 text-[11px] font-heading text-main-foreground"
+            className="inline-flex min-w-5 items-center justify-center rounded-base border border-border bg-main px-1.5 py-0.5 text-[13px] font-heading tabular-nums text-main-foreground"
           >
             {unreadCount}
           </span>
@@ -155,7 +155,7 @@ export function NotificationsBell() {
         <div
           role="region"
           aria-label="فهرست اعلان‌ها"
-          className="absolute left-0 z-30 mt-2 w-80 space-y-3 rounded-base border-2 border-border bg-secondary-background p-4 shadow-shadow sm:w-96"
+          className="absolute end-0 z-30 mt-2 w-80 space-y-3 rounded-base border-2 border-border bg-secondary-background p-4 shadow-shadow sm:w-96"
         >
           <div className="flex items-center justify-between gap-2 border-b-2 border-border pb-2">
             <h2 className="text-sm font-heading">اعلان‌ها</h2>
@@ -164,23 +164,23 @@ export function NotificationsBell() {
                 type="button"
                 disabled={markingAll}
                 onClick={() => void handleMarkAllRead()}
-                className="text-xs font-heading underline hover:opacity-75 disabled:opacity-50"
+                className="text-[13px] font-heading underline hover:opacity-75 disabled:opacity-50"
               >
-                {markingAll ? "در حال ثبت..." : "علامت‌گذاری همه به‌عنوان خوانده‌شده"}
+                {markingAll ? "در حال ثبت" : "علامت‌گذاری همه به‌عنوان خوانده‌شده"}
               </button>
             ) : null}
           </div>
 
           {errorMessage ? (
-            <Alert className="bg-red-100 p-2.5 text-xs text-red-950">
+            <Alert className="bg-red-100 p-2.5 text-[13px] text-red-950">
               <AlertDescription>{errorMessage}</AlertDescription>
             </Alert>
           ) : null}
 
           {loadingList ? (
-            <p className="text-xs text-foreground/70">در حال دریافت اعلان‌ها...</p>
+            <p className="text-[13px] text-foreground/75">در حال دریافت اعلان‌ها</p>
           ) : notifications.length === 0 ? (
-            <p className="text-xs text-foreground/70">اعلانی وجود ندارد.</p>
+            <p className="text-[13px] text-foreground/75">اعلانی وجود ندارد.</p>
           ) : (
             <div className="max-h-80 space-y-2 overflow-y-auto">
               {notifications.map((n) => (
@@ -189,7 +189,7 @@ export function NotificationsBell() {
                   type="button"
                   onClick={() => void handleMarkRead(n)}
                   data-unread={n.is_read ? "false" : "true"}
-                  className={`w-full space-y-1 rounded-base border-2 border-border p-3 text-right text-xs transition ${
+                  className={`w-full space-y-1 rounded-base border-2 border-border p-3 text-start text-[13px] transition-[background-color,box-shadow] duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] ${
                     n.is_read
                       ? "bg-secondary-background text-foreground/70"
                       : "bg-background text-foreground shadow-shadow"
@@ -198,13 +198,13 @@ export function NotificationsBell() {
                   <div className="flex items-center justify-between gap-2">
                     <span className={n.is_read ? "font-base" : "font-heading"}>{n.title}</span>
                     {!n.is_read ? (
-                      <Badge variant="default" className="bg-main text-[10px] font-heading">
+                      <Badge variant="default" className="bg-main text-[13px] font-heading">
                         خوانده‌نشده
                       </Badge>
                     ) : null}
                   </div>
                   <p>{n.body}</p>
-                  <div className="text-[11px] text-foreground/65">
+                  <div className="text-[13px] text-foreground/70 tabular-nums">
                     {formatJalaliDate(n.created_at, { includeTime: true })}
                   </div>
                 </button>
@@ -219,7 +219,7 @@ export function NotificationsBell() {
                   onClick={() => void handleLoadMore()}
                   className="w-full"
                 >
-                  {loadingMore ? "در حال بارگذاری..." : "نمایش اعلان‌های بیشتر"}
+                  {loadingMore ? "در حال بارگذاری" : "نمایش اعلان‌های بیشتر"}
                 </Button>
               ) : null}
             </div>

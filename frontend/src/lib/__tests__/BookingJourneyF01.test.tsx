@@ -235,10 +235,10 @@ describe("F-01 reproduction tests (M1, M6, m30)", () => {
     });
 
     await waitFor(() => {
-      const card102 = screen.getByText("#102 — کافه 102").closest("[data-slot='card']");
+      const card102 = screen.getByText("کافه 102").closest("[data-slot='card']");
       expect(card102).toHaveTextContent("sandbox-102");
     });
-    const card101 = screen.getByText("#101 — کافه 101").closest("[data-slot='card']");
+    const card101 = screen.getByText("کافه 101").closest("[data-slot='card']");
     expect(card101).not.toHaveTextContent("sandbox-101");
   });
 
@@ -634,7 +634,12 @@ describe("F-01 booking-journey fixes", () => {
     mockedListMyReviews.mockResolvedValueOnce([]);
 
     const { rerender } = render(React.createElement(MyBookingsPage));
-    expect(await screen.findByText(/301 — کافه 301/)).toBeInTheDocument();
+    expect(
+      await screen.findByText(
+        (_, el) =>
+          el?.getAttribute("data-slot") === "card-title" && /#301،?\s*کافه 301/.test(el.textContent ?? "")
+      )
+    ).toBeInTheDocument();
 
     mockAuthState = {
       user: { id: 2, phone_number: "09120000002", full_name: "رضا", role: "CUSTOMER" },
@@ -646,7 +651,7 @@ describe("F-01 booking-journey fixes", () => {
 
     rerender(React.createElement(MyBookingsPage));
     expect(await screen.findByRole("button", { name: "تلاش مجدد" })).toBeInTheDocument();
-    expect(screen.queryByText(/301 — کافه 301/)).not.toBeInTheDocument();
+    expect(screen.queryByText("کافه 301")).not.toBeInTheDocument();
   });
 
   it("m18: returning to slot selection shows loading state until fresh slots arrive", async () => {

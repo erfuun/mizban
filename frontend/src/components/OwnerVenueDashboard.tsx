@@ -703,8 +703,8 @@ export function OwnerVenueDashboard({ venueId }: OwnerVenueDashboardProps) {
   if (authLoading || (!user && !authLoading)) {
     return (
       <div className="space-y-4">
-        <div className="h-10 w-64 animate-pulse rounded-base border-2 border-border bg-secondary-background shadow-shadow" />
-        <div className="h-48 animate-pulse rounded-base border-2 border-border bg-secondary-background shadow-shadow" />
+        <div className="h-10 w-64 rounded-base border-2 border-border bg-secondary-background shadow-shadow" />
+        <div className="h-48 rounded-base border-2 border-border bg-secondary-background shadow-shadow" />
       </div>
     );
   }
@@ -731,9 +731,9 @@ export function OwnerVenueDashboard({ venueId }: OwnerVenueDashboardProps) {
   if (loading) {
     return (
       <div className="space-y-4">
-        <div className="h-10 w-64 animate-pulse rounded-base border-2 border-border bg-secondary-background shadow-shadow" />
-        <div className="h-48 animate-pulse rounded-base border-2 border-border bg-secondary-background shadow-shadow" />
-        <div className="h-48 animate-pulse rounded-base border-2 border-border bg-secondary-background shadow-shadow" />
+        <div className="h-10 w-64 rounded-base border-2 border-border bg-secondary-background shadow-shadow" />
+        <div className="h-48 rounded-base border-2 border-border bg-secondary-background shadow-shadow" />
+        <div className="h-48 rounded-base border-2 border-border bg-secondary-background shadow-shadow" />
       </div>
     );
   }
@@ -895,7 +895,9 @@ export function OwnerVenueDashboard({ venueId }: OwnerVenueDashboardProps) {
         <CardHeader className="flex flex-wrap items-start justify-between gap-4 sm:flex-row">
           <div className="space-y-1.5">
             <div className="flex flex-wrap items-center gap-2">
-              <CardTitle className="text-2xl">{venue.name}</CardTitle>
+              <CardTitle className="text-2xl">
+                <bdi>{venue.name}</bdi>
+              </CardTitle>
               <Badge variant="default" className="bg-stone-200 text-foreground">
                 {getVenueTypeLabel(venue.venue_type)}
               </Badge>
@@ -904,7 +906,7 @@ export function OwnerVenueDashboard({ venueId }: OwnerVenueDashboardProps) {
               </Badge>
             </div>
             <CardDescription className="text-foreground/80">
-              {venue.city} — {venue.address}
+              {venue.city}، {venue.address}
             </CardDescription>
           </div>
 
@@ -1608,7 +1610,7 @@ export function OwnerVenueDashboard({ venueId }: OwnerVenueDashboardProps) {
                               aria-label={`عنوان ${addon.title}`}
                               className="h-8 w-44"
                             />
-                            <p className="text-[11px] font-base text-foreground/75">
+                            <p className="text-[13px] font-base text-foreground/75">
                               تغییر هزینه فقط برای رزروهای آینده اعمال می‌شود و مبلغ رزروهای قبلی
                               تغییر نمی‌کند.
                             </p>

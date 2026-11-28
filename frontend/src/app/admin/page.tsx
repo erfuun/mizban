@@ -146,7 +146,7 @@ export default function AdminDashboardPage() {
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <h1 className="flex items-center gap-2 text-2xl font-heading">
-            <ShieldCheck className="size-6" />
+            <ShieldCheck className="size-5" strokeWidth={1.5} />
             پنل مدیریت پلتفرم
           </h1>
           <p className="text-sm text-foreground/80">
@@ -161,15 +161,15 @@ export default function AdminDashboardPage() {
       <AdminNav current="overview" pendingVenuesCount={pendingVenues.length} />
 
       {/* Live KPI Summary */}
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="grid gap-4 tabular-nums sm:grid-cols-2 lg:grid-cols-4">
         <Card className={pendingVenues.length > 0 ? "bg-amber-200" : "bg-secondary-background"}>
           <CardHeader className="pb-1">
             <CardDescription className="text-foreground/80">در انتظار بررسی</CardDescription>
             <CardTitle className="text-2xl">
-              {loadingStats ? "..." : pendingVenues.length} مجموعه
+              {loadingStats ? "در حال بررسی" : `${pendingVenues.length} مجموعه`}
             </CardTitle>
           </CardHeader>
-          <CardContent className="pt-0 text-xs">
+          <CardContent className="pt-0 text-[13px]">
             <Link href="/admin/venues" className="font-heading underline">
               مشاهده صف بررسی
             </Link>
@@ -180,7 +180,7 @@ export default function AdminDashboardPage() {
           <CardHeader className="pb-1">
             <CardDescription>مجموعه‌های فعال و تاییدشده</CardDescription>
             <CardTitle className="text-2xl">
-              {loadingStats ? "..." : `${approvedCount} از ${venues.length}`}
+              {loadingStats ? "در حال بررسی" : `${approvedCount} از ${venues.length}`}
             </CardTitle>
           </CardHeader>
         </Card>
@@ -189,10 +189,10 @@ export default function AdminDashboardPage() {
           <CardHeader className="pb-1">
             <CardDescription>فروش موفق درگاه آنلاین</CardDescription>
             <CardTitle className="text-xl">
-              {loadingStats || !report ? "..." : formatToman(report.payments.total_toman)}
+              {loadingStats || !report ? "در حال بررسی" : formatToman(report.payments.total_toman)}
             </CardTitle>
           </CardHeader>
-          <CardContent className="pt-0 text-xs">
+          <CardContent className="pt-0 text-[13px]">
             <Link href="/admin/financial-report" className="font-heading underline">
               جزئیات تراکنش‌ها
             </Link>
@@ -203,10 +203,10 @@ export default function AdminDashboardPage() {
           <CardHeader className="pb-1">
             <CardDescription>نظرات (کل / پنهان)</CardDescription>
             <CardTitle className="text-2xl">
-              {loadingStats ? "..." : `${reviews.length} / ${hiddenReviewsCount}`}
+              {loadingStats ? "در حال بررسی" : `${reviews.length} / ${hiddenReviewsCount}`}
             </CardTitle>
           </CardHeader>
-          <CardContent className="pt-0 text-xs">
+          <CardContent className="pt-0 text-[13px]">
             <Link href="/admin/reviews" className="font-heading underline">
               بررسی نظرات
             </Link>
@@ -241,13 +241,15 @@ export default function AdminDashboardPage() {
                   className="flex flex-wrap items-center justify-between gap-3 rounded-base border-2 border-border bg-background p-3 text-sm"
                 >
                   <div className="flex flex-wrap items-center gap-2">
-                    <span className="font-heading">{venue.name}</span>
+                    <span className="font-heading">
+                      <bdi>{venue.name}</bdi>
+                    </span>
                     <Badge variant="default" className={badge.toneClass}>
                       {badge.label}
                     </Badge>
-                    <span className="font-mono text-xs text-foreground/70" dir="ltr">
+                    <bdi dir="ltr" className="font-mono text-[13px] text-foreground/70">
                       /{venue.slug}
-                    </span>
+                    </bdi>
                   </div>
                   <div className="flex items-center gap-2">
                     <Link

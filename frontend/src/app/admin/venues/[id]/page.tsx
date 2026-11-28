@@ -198,7 +198,6 @@ export default function AdminVenueReviewDetailPage() {
   if (loading) {
     return (
       <section className="space-y-6">
-        <AdminNav current="venues" />
         <Card className="bg-secondary-background p-6 text-sm font-heading">
           در حال دریافت جزئیات بررسی مجموعه...
         </Card>
@@ -209,7 +208,6 @@ export default function AdminVenueReviewDetailPage() {
   if (!venue) {
     return (
       <section className="space-y-6">
-        <AdminNav current="venues" />
         <Alert className="bg-red-100 text-red-950">
           <AlertDescription>{errorMessage ?? "مجموعه یافت نشد."}</AlertDescription>
         </Alert>
@@ -222,25 +220,42 @@ export default function AdminVenueReviewDetailPage() {
 
   return (
     <section className="space-y-6">
+      <AdminNav current="venues" />
+
+      <nav
+        aria-label="مسیر صفحه"
+        className="flex flex-wrap items-center gap-1.5 rounded-base border-2 border-border bg-secondary-background px-4 py-2.5 text-xs font-heading shadow-shadow"
+      >
+        <Link href="/admin" className="underline hover:opacity-75">
+          داشبورد مدیریت
+        </Link>
+        <span className="text-foreground/60">/</span>
+        <Link href="/admin/venues" className="underline hover:opacity-75">
+          مدیریت کافه‌ها
+        </Link>
+        <span className="text-foreground/60">/</span>
+        <span>بررسی جزئیات</span>
+      </nav>
+
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <div className="flex flex-wrap items-center gap-2">
-            <h1 className="text-2xl font-heading">بررسی مجموعه: {venue.name}</h1>
+            <h1 className="text-2xl font-heading">
+              بررسی مجموعه: <bdi>{venue.name}</bdi>
+            </h1>
             <Badge variant="default" className={reviewBadge.toneClass}>
               {reviewBadge.label}
             </Badge>
           </div>
-          <p className="text-xs font-mono text-foreground/70" dir="ltr">
-            /{venue.slug}
+          <p className="text-[13px] font-mono text-foreground/70">
+            <bdi dir="ltr">/{venue.slug}</bdi>
           </p>
         </div>
         <Link href="/admin/venues" className={buttonVariants({ variant: "neutral", size: "sm" })}>
-          <ArrowRight className="size-4" />
+          <ArrowRight className="size-4" strokeWidth={1.5} />
           بازگشت به صف بررسی کافه‌ها
         </Link>
       </div>
-
-      <AdminNav current="venues" />
 
       {errorMessage ? (
         <Alert className="bg-red-100 text-red-950">
@@ -338,9 +353,9 @@ export default function AdminVenueReviewDetailPage() {
               <Badge variant="neutral">{getVenueTypeLabel(venue.venue_type)}</Badge>
             </div>
             <div className="flex items-center gap-1.5 text-foreground/85">
-              <MapPin className="size-4 shrink-0" />
+              <MapPin className="size-4 shrink-0" strokeWidth={1.5} />
               <span>
-                {venue.city} — {venue.address}
+                {venue.city}، {venue.address}
               </span>
             </div>
             {venue.description ? (

@@ -477,7 +477,7 @@ export default function OwnerSpaceStudioPage() {
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <h1 className="flex items-center gap-2 text-2xl font-heading">
-            <Compass className="size-6" />
+            <Compass className="size-5" strokeWidth={1.5} />
             استودیوی فضا: {space.name}
           </h1>
           <p className="text-sm text-foreground/80">
@@ -709,8 +709,11 @@ export default function OwnerSpaceStudioPage() {
                 }}
               />
               {livePreviewCoords ? (
-                <p className="text-xs font-heading text-foreground/80" dir="ltr">
-                  Selected pin preview: pitch={livePreviewCoords.pitch}, yaw={livePreviewCoords.yaw}
+                <p className="text-[13px] font-heading tabular-nums text-foreground/80">
+                  مختصات انتخاب‌شده:{" "}
+                  <bdi dir="ltr">
+                    pitch={livePreviewCoords.pitch}, yaw={livePreviewCoords.yaw}
+                  </bdi>
                 </p>
               ) : null}
             </div>
@@ -809,6 +812,7 @@ export default function OwnerSpaceStudioPage() {
                     setPickedCoords(null);
                     setNewPinPitch(e.target.value);
                   }}
+                  className="text-end tabular-nums"
                 />
               </div>
 
@@ -828,6 +832,7 @@ export default function OwnerSpaceStudioPage() {
                     setPickedCoords(null);
                     setNewPinYaw(e.target.value);
                   }}
+                  className="text-end tabular-nums"
                 />
               </div>
 
@@ -900,14 +905,18 @@ export default function OwnerSpaceStudioPage() {
                   return (
                     <TableRow key={pin.id} className="bg-secondary-background">
                       <TableCell className="font-heading">{pin.table_number}</TableCell>
-                      <TableCell>{pin.capacity} نفر</TableCell>
-                      <TableCell className="font-heading">
+                      <TableCell className="tabular-nums">{pin.capacity} نفر</TableCell>
+                      <TableCell className="font-heading tabular-nums">
                         {formatToman(pin.reservation_fee_toman)}
                       </TableCell>
-                      <TableCell className="font-mono text-xs" dir="ltr">
-                        {pin.pitch !== null && pin.yaw !== null
-                          ? `${pin.pitch}, ${pin.yaw}`
-                          : "—"}
+                      <TableCell className="font-mono text-[13px] tabular-nums">
+                        {pin.pitch !== null && pin.yaw !== null ? (
+                          <bdi dir="ltr">
+                            {pin.pitch}, {pin.yaw}
+                          </bdi>
+                        ) : (
+                          "—"
+                        )}
                       </TableCell>
                       <TableCell>{smokingStatusLabel(pin.is_smoking)}</TableCell>
                       <TableCell>
