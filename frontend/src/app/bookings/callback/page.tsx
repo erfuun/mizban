@@ -3,7 +3,19 @@
 import Link from "next/link";
 import React, { Suspense, useEffect, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
+import { CheckCircle2, XCircle } from "lucide-react";
 
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Badge } from "@/components/ui/badge";
+import { Button, buttonVariants } from "@/components/ui/button";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardFooter,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
 import { ApiError, getBookingReceipt, initiatePayment, type SplitReceiptOut } from "@/lib/api";
 import {
   getOrCreateBookingIdempotencyKey,
@@ -102,206 +114,208 @@ function BookingCallbackContent() {
 
   if (!hasValidBookingId) {
     return (
-      <div className="mx-auto max-w-xl space-y-4 rounded-xl border border-red-200 bg-white p-6">
-        <h1 className="text-lg font-bold text-red-900">اطلاعات بازگشت از درگاه ناقص است</h1>
-        <p className="text-sm text-stone-700">
-          شناسه رزرو معتبر نیست. لطفاً مجدداً فرآیند رزرو را شروع کنید.
-        </p>
-        <Link
-          href={restartHref}
-          className="inline-block rounded-lg bg-stone-900 px-4 py-2 text-sm font-medium text-white hover:bg-stone-800"
-        >
-          شروع مجدد رزرو
-        </Link>
-      </div>
+      <Card className="mx-auto max-w-xl bg-secondary-background">
+        <CardHeader>
+          <CardTitle className="text-lg text-red-700">اطلاعات بازگشت از درگاه ناقص است</CardTitle>
+          <CardDescription>
+            شناسه رزرو معتبر نیست. لطفاً مجدداً فرآیند رزرو را شروع کنید.
+          </CardDescription>
+        </CardHeader>
+        <CardFooter>
+          <Link href={restartHref} className={buttonVariants({ variant: "default" })}>
+            شروع مجدد رزرو
+          </Link>
+        </CardFooter>
+      </Card>
     );
   }
 
   if (isConfirmed) {
     if (loadingReceipt) {
       return (
-        <div className="mx-auto max-w-xl rounded-xl border border-stone-200 bg-white p-6 text-sm text-stone-600">
+        <Card className="mx-auto max-w-xl bg-secondary-background p-6 text-sm font-heading">
           در حال دریافت رسید رزرو...
-        </div>
+        </Card>
       );
     }
 
     if (receiptError || !receipt) {
       return (
-        <div className="mx-auto max-w-xl space-y-4 rounded-xl border border-red-200 bg-white p-6">
-          <h1 className="text-lg font-bold text-red-900">دریافت رسید رزرو ناموفق بود</h1>
-          <p className="text-sm text-red-800">
-            {receiptError ?? "دریافت جزئیات رسید با خطا مواجه شد."}
-          </p>
-          <Link
-            href={restartHref}
-            className="inline-block rounded-lg bg-stone-900 px-4 py-2 text-sm font-medium text-white hover:bg-stone-800"
-          >
-            بازگشت به صفحه مجموعه
-          </Link>
-        </div>
+        <Card className="mx-auto max-w-xl bg-secondary-background">
+          <CardHeader>
+            <CardTitle className="text-lg text-red-700">دریافت رسید رزرو ناموفق بود</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <Alert className="bg-red-100 text-red-950">
+              <AlertDescription>
+                {receiptError ?? "دریافت جزئیات رسید با خطا مواجه شد."}
+              </AlertDescription>
+            </Alert>
+          </CardContent>
+          <CardFooter>
+            <Link href={restartHref} className={buttonVariants({ variant: "default" })}>
+              بازگشت به صفحه مجموعه
+            </Link>
+          </CardFooter>
+        </Card>
       );
     }
 
     const isReceiptConfirmed = resolveCallbackReceiptConfirmed(receipt, receiptError);
 
     return (
-      <div className="mx-auto max-w-2xl space-y-5 rounded-xl border border-emerald-200 bg-white p-6 shadow-sm">
-        <div className="space-y-1 border-b border-stone-200 pb-4">
+      <Card className="mx-auto max-w-2xl bg-secondary-background">
+        <CardHeader className="border-b-2 border-border bg-main/25 space-y-2">
           {isReceiptConfirmed ? (
-            <div className="inline-block rounded-full bg-emerald-100 px-3 py-1 text-xs font-semibold text-emerald-900">
+            <Badge variant="default" className="bg-main gap-1.5 font-heading">
+              <CheckCircle2 className="size-3.5" />
               رزرو تایید شد
-            </div>
+            </Badge>
           ) : null}
-          <h1 className="text-xl font-bold text-stone-900">
-            رسید تفکیک‌شده رزرو #{receipt.booking_id}
-          </h1>
-          <p className="text-sm text-stone-600">
+          <CardTitle className="text-xl">رسید تفکیک‌شده رزرو #{receipt.booking_id}</CardTitle>
+          <CardDescription className="text-foreground">
             {receipt.venue_name} — میز {receipt.table_number}
-          </p>
-          <p className="text-xs text-stone-500">
+          </CardDescription>
+          <p className="text-xs text-foreground/75">
             تاریخ: {receipt.jalali_date} | بازه زمانی: {receipt.jalali_start_datetime} تا{" "}
             {receipt.jalali_end_datetime}
           </p>
-        </div>
+        </CardHeader>
 
-        {/* Paid Online Section */}
-        <div className="space-y-2 rounded-lg border border-stone-200 bg-stone-50 p-4">
-          <div className="flex items-center justify-between gap-2">
-            <h2 className="text-sm font-bold text-stone-900">{receipt.paid_online.label}</h2>
-            <span className="text-sm font-bold text-emerald-800">
-              {formatToman(receipt.paid_online.amount_online_toman)}
-            </span>
-          </div>
-          <p className="text-xs text-stone-600">{receipt.paid_online.description}</p>
-          {receipt.paid_online.provider_name ? (
-            <p className="text-xs text-stone-600">
-              درگاه پرداخت: {receipt.paid_online.provider_name}
-            </p>
-          ) : null}
-          {receipt.paid_online.card_pan_masked ? (
-            <p className="text-xs text-stone-600">
-              شماره کارت: <span dir="ltr">{receipt.paid_online.card_pan_masked}</span>
-            </p>
-          ) : null}
-        </div>
-
-        {/* Payable In Person Section */}
-        <div className="space-y-2 rounded-lg border border-stone-200 bg-stone-50 p-4">
-          <div className="flex items-center justify-between gap-2">
-            <h2 className="text-sm font-bold text-stone-900">
-              {receipt.payable_in_person.label} (پرداخت حضوری در کافه)
-            </h2>
-            <span className="text-sm font-bold text-stone-900">
-              {formatToman(receipt.payable_in_person.total_in_person_toman)}
-            </span>
+        <CardContent className="space-y-4">
+          <div className="space-y-2 rounded-base border-2 border-border bg-background p-4">
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="text-sm font-heading">{receipt.paid_online.label}</h2>
+              <span className="text-sm font-heading">
+                {formatToman(receipt.paid_online.amount_online_toman)}
+              </span>
+            </div>
+            <p className="text-xs text-foreground/80">{receipt.paid_online.description}</p>
+            {receipt.paid_online.provider_name ? (
+              <p className="text-xs text-foreground/75">
+                درگاه پرداخت: {receipt.paid_online.provider_name}
+              </p>
+            ) : null}
+            {receipt.paid_online.card_pan_masked ? (
+              <p className="text-xs text-foreground/75">
+                شماره کارت: <span dir="ltr">{receipt.paid_online.card_pan_masked}</span>
+              </p>
+            ) : null}
           </div>
 
-          {receipt.payable_in_person.items.length === 0 ? (
-            <p className="text-xs text-stone-600">بدون افزودنی — پرداخت حضوری در کافه</p>
-          ) : (
-            <ul className="space-y-1 text-xs text-stone-700">
-              {receipt.payable_in_person.items.map((item) => (
-                <li key={item.addon_id} className="flex justify-between gap-2">
-                  <span>{item.title}</span>
-                  <span>{formatToman(item.line_total_toman)}</span>
-                </li>
-              ))}
-            </ul>
-          )}
-        </div>
+          <div className="space-y-2 rounded-base border-2 border-border bg-background p-4">
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="text-sm font-heading">
+                {receipt.payable_in_person.label} (پرداخت حضوری در کافه)
+              </h2>
+              <span className="text-sm font-heading">
+                {formatToman(receipt.payable_in_person.total_in_person_toman)}
+              </span>
+            </div>
 
-        {/* Totals */}
-        <div className="space-y-1.5 rounded-lg border border-stone-200 bg-white p-4 text-sm">
-          <div className="flex justify-between">
-            <span className="text-stone-600">جمع پرداخت آنلاین:</span>
-            <span className="font-semibold text-stone-900">
-              {formatToman(receipt.total_online_toman)}
-            </span>
+            {receipt.payable_in_person.items.length === 0 ? (
+              <p className="text-xs text-foreground/75">بدون افزودنی — پرداخت حضوری در کافه</p>
+            ) : (
+              <ul className="space-y-1 text-xs">
+                {receipt.payable_in_person.items.map((item) => (
+                  <li key={item.addon_id} className="flex justify-between gap-2">
+                    <span>{item.title}</span>
+                    <span className="font-heading">{formatToman(item.line_total_toman)}</span>
+                  </li>
+                ))}
+              </ul>
+            )}
           </div>
-          <div className="flex justify-between">
-            <span className="text-stone-600">جمع پرداخت حضوری در کافه:</span>
-            <span className="font-semibold text-stone-900">
-              {formatToman(receipt.total_in_person_toman)}
-            </span>
-          </div>
-          <hr className="my-1 border-stone-200" />
-          <div className="flex justify-between text-base font-bold text-stone-900">
-            <span>مبلغ کل رزرو:</span>
-            <span>{formatToman(receipt.grand_total_toman)}</span>
-          </div>
-        </div>
 
-        <div className="flex flex-wrap gap-3">
+          <div className="space-y-1.5 rounded-base border-2 border-border bg-secondary-background p-4 text-sm">
+            <div className="flex justify-between">
+              <span className="text-foreground/75">جمع پرداخت آنلاین:</span>
+              <span className="font-heading">{formatToman(receipt.total_online_toman)}</span>
+            </div>
+            <div className="flex justify-between">
+              <span className="text-foreground/75">جمع پرداخت حضوری در کافه:</span>
+              <span className="font-heading">{formatToman(receipt.total_in_person_toman)}</span>
+            </div>
+            <hr className="my-2 border-t-2 border-border" />
+            <div className="flex justify-between text-base font-heading">
+              <span>مبلغ کل رزرو:</span>
+              <span>{formatToman(receipt.grand_total_toman)}</span>
+            </div>
+          </div>
+        </CardContent>
+
+        <CardFooter className="flex flex-wrap gap-3">
           <Link
             href={
               receipt.venue_slug ? `/venues/${encodeURIComponent(receipt.venue_slug)}` : restartHref
             }
-            className="rounded-lg bg-stone-900 px-4 py-2 text-sm font-medium text-white hover:bg-stone-800"
+            className={buttonVariants({ variant: "default" })}
           >
             بازگشت به صفحه مجموعه
           </Link>
-          <Link
-            href="/"
-            className="rounded-lg border border-stone-300 px-4 py-2 text-sm font-medium text-stone-700 hover:bg-stone-100"
-          >
+          <Link href="/" className={buttonVariants({ variant: "neutral" })}>
             صفحه اصلی
           </Link>
-        </div>
-      </div>
+        </CardFooter>
+      </Card>
     );
   }
 
-  // FAILED / TIMEOUT or non-CONFIRMED
   const isTimeout = paymentStatus === "TIMEOUT";
   const showRefundNotice = refundRequired === "true" || refundRequired === "1";
 
   return (
-    <div className="mx-auto max-w-xl space-y-4 rounded-xl border border-red-200 bg-white p-6 shadow-sm">
-      <h1 className="text-lg font-bold text-red-900">
-        {isTimeout ? "زمان پرداخت در درگاه به پایان رسید" : "پرداخت آنلاین ناموفق بود"}
-      </h1>
-      <p className="text-sm text-stone-700">
-        {isTimeout
-          ? "به دلیل اتمام زمان تراکنش، پرداخت تکمیل نشد."
-          : "تراکنش بانکی تکمیل نشد. در صورت فعال بودن قفل رزرو می‌توانید دوباره تلاش کنید."}
-      </p>
-
-      {showRefundNotice ? (
-        <div className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">
-          در صورت کسر وجه از حساب شما، مبلغ به‌صورت خودکار به کارت بانکی شما بازگردانده می‌شود.
+    <Card className="mx-auto max-w-xl bg-secondary-background">
+      <CardHeader className="border-b-2 border-border bg-red-100">
+        <div className="mb-1 inline-flex size-10 items-center justify-center rounded-base border-2 border-border bg-secondary-background">
+          <XCircle className="size-5 text-red-700" />
         </div>
-      ) : null}
+        <CardTitle className="text-lg text-red-900">
+          {isTimeout ? "زمان پرداخت در درگاه به پایان رسید" : "پرداخت آنلاین ناموفق بود"}
+        </CardTitle>
+        <CardDescription className="text-foreground">
+          {isTimeout
+            ? "به دلیل اتمام زمان تراکنش، پرداخت تکمیل نشد."
+            : "تراکنش بانکی تکمیل نشد. در صورت فعال بودن قفل رزرو می‌توانید دوباره تلاش کنید."}
+        </CardDescription>
+      </CardHeader>
 
-      {retryError ? (
-        <div
-          role="alert"
-          className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800"
-        >
-          {retryError}
-        </div>
-      ) : null}
+      <CardContent className="space-y-3">
+        {showRefundNotice ? (
+          <Alert className="bg-amber-100 text-xs">
+            <AlertDescription>
+              در صورت کسر وجه از حساب شما، مبلغ به‌صورت خودکار به کارت بانکی شما بازگردانده می‌شود.
+            </AlertDescription>
+          </Alert>
+        ) : null}
 
-      <div className="flex flex-wrap gap-3 pt-2">
+        {retryError ? (
+          <Alert className="bg-red-100 text-red-950">
+            <AlertDescription>{retryError}</AlertDescription>
+          </Alert>
+        ) : null}
+      </CardContent>
+
+      <CardFooter className="flex flex-wrap gap-3">
         {!lockExpired ? (
-          <button
+          <Button
             type="button"
             disabled={retryingPayment}
             onClick={() => void handleRetryPayment()}
-            className="min-h-[44px] rounded-lg bg-stone-900 px-5 py-2.5 text-sm font-medium text-white hover:bg-stone-800 disabled:opacity-50"
+            className="min-h-[44px]"
           >
             {retryingPayment ? "در حال انتقال به درگاه..." : "تلاش مجدد پرداخت"}
-          </button>
+          </Button>
         ) : null}
 
         <Link
           href={restartHref}
-          className="inline-flex min-h-[44px] items-center rounded-lg border border-stone-300 px-5 py-2.5 text-sm font-medium text-stone-700 hover:bg-stone-100"
+          className={buttonVariants({ variant: "neutral", size: "lg" })}
         >
           شروع مجدد رزرو
         </Link>
-      </div>
-    </div>
+      </CardFooter>
+    </Card>
   );
 }
 
@@ -309,9 +323,9 @@ export default function BookingCallbackPage() {
   return (
     <Suspense
       fallback={
-        <div className="mx-auto max-w-xl rounded-xl border border-stone-200 bg-white p-6 text-sm text-stone-600">
+        <Card className="mx-auto max-w-xl bg-secondary-background p-6 text-sm font-heading">
           در حال بررسی وضعیت پرداخت...
-        </div>
+        </Card>
       }
     >
       <BookingCallbackContent />

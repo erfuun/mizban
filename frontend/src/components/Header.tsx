@@ -1,53 +1,81 @@
 "use client";
 
 import Link from "next/link";
+import { LogOut, User } from "lucide-react";
+
 import { NotificationsBell } from "@/components/NotificationsBell";
+import { Badge } from "@/components/ui/badge";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { useAuth } from "@/lib/auth";
+import { cn } from "@/lib/utils";
+
+const navLinkClass =
+  "rounded-base border-2 border-transparent px-3 py-1.5 text-sm font-heading text-foreground transition hover:border-border hover:bg-background";
 
 export function Header() {
   const { user, loading, logout } = useAuth();
 
   return (
-    <header className="border-b border-stone-200 bg-white">
-      <div className="mx-auto flex max-w-5xl items-center justify-between px-4 py-4">
-        <Link href="/" className="text-xl font-bold text-stone-900">
+    <header className="sticky top-0 z-40 border-b-2 border-border bg-secondary-background">
+      <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-3 px-4 py-3.5">
+        <Link
+          href="/"
+          className="inline-flex items-center gap-2 rounded-base border-2 border-border bg-main px-3.5 py-1.5 text-lg font-heading text-main-foreground shadow-shadow transition hover:translate-x-boxShadowX hover:translate-y-boxShadowY hover:shadow-none"
+        >
           میزبان
         </Link>
-        <nav className="flex items-center gap-6 text-sm font-medium text-stone-700">
-          <Link href="/" className="hover:text-stone-900">
+
+        <nav className="flex flex-wrap items-center gap-2 sm:gap-3">
+          <Link href="/" className={navLinkClass}>
             کافه‌ها
           </Link>
+
+          {!loading && user ? (
+            <Link href="/my-bookings" className={navLinkClass}>
+              رزروهای من
+            </Link>
+          ) : null}
+
+          {!loading && user?.role === "VENUE_OWNER" ? (
+            <Link href="/owner" className={navLinkClass}>
+              پنل کافه‌دار
+            </Link>
+          ) : null}
+
           {!loading && user?.role === "ADMIN" ? (
             <>
-              <Link href="/admin/reviews" className="hover:text-stone-900">
+              <Link href="/admin/reviews" className={navLinkClass}>
                 مدیریت نظرها
               </Link>
-              <Link href="/admin/financial-report" className="hover:text-stone-900">
+              <Link href="/admin/financial-report" className={navLinkClass}>
                 گزارش مالی
               </Link>
             </>
           ) : null}
+
           {!loading && user?.role === "VENUE_OWNER" ? <NotificationsBell /> : null}
+
           {loading ? (
-            <span className="text-stone-400">...</span>
+            <span className="px-2 text-sm font-heading text-foreground/60">...</span>
           ) : user ? (
-            <div className="flex items-center gap-4">
-              <span className="text-stone-600" dir="ltr">
+            <div className="flex items-center gap-2">
+              <Badge variant="default" className="gap-1.5 py-1 text-xs font-heading" dir="ltr">
+                <User className="size-3.5" />
                 {user.phone}
-              </span>
-              <button
+              </Badge>
+              <Button
                 type="button"
+                variant="neutral"
+                size="sm"
                 onClick={() => void logout()}
-                className="rounded-md border border-stone-300 px-3 py-1.5 text-stone-800 hover:bg-stone-100"
+                className="gap-1.5"
               >
+                <LogOut className="size-3.5" />
                 خروج
-              </button>
+              </Button>
             </div>
           ) : (
-            <Link
-              href="/login"
-              className="rounded-md bg-stone-900 px-4 py-1.5 text-white hover:bg-stone-800"
-            >
+            <Link href="/login" className={cn(buttonVariants({ variant: "default", size: "sm" }))}>
               ورود
             </Link>
           )}

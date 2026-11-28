@@ -15,11 +15,11 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="fa" dir="rtl">
-      <body className="flex min-h-screen flex-col bg-stone-50 text-stone-900 antialiased">
+      <body className="flex min-h-screen flex-col bg-background text-foreground antialiased">
         <AuthProvider>
           <Header />
           <main className="mx-auto w-full max-w-5xl flex-1 px-4 py-8">{children}</main>
-          <footer className="border-t border-stone-200 bg-white py-6 text-center text-xs text-stone-500">
+          <footer className="border-t-2 border-border bg-secondary-background py-6 text-center text-xs font-base text-foreground/80">
             میزبان — رزرو آنلاین میز کافه و رستوران
           </footer>
         </AuthProvider>

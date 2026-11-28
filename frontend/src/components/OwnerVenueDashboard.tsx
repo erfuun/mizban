@@ -5,6 +5,27 @@ import { useRouter } from "next/navigation";
 import React, { useEffect, useMemo, useState } from "react";
 
 import { OwnerForbidden } from "@/components/OwnerForbidden";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Badge } from "@/components/ui/badge";
+import { Button, buttonVariants } from "@/components/ui/button";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
 import {
   ApiError,
   createPinBlockedSlot,
@@ -489,8 +510,8 @@ export function OwnerVenueDashboard({ venueId }: OwnerVenueDashboardProps) {
   if (authLoading || (!user && !authLoading)) {
     return (
       <div className="space-y-4">
-        <div className="h-10 w-64 animate-pulse rounded bg-stone-200" />
-        <div className="h-48 animate-pulse rounded-xl bg-stone-200" />
+        <div className="h-10 w-64 animate-pulse rounded-base border-2 border-border bg-secondary-background shadow-shadow" />
+        <div className="h-48 animate-pulse rounded-base border-2 border-border bg-secondary-background shadow-shadow" />
       </div>
     );
   }
@@ -501,33 +522,34 @@ export function OwnerVenueDashboard({ venueId }: OwnerVenueDashboardProps) {
 
   if (notFoundError) {
     return (
-      <div className="mx-auto max-w-lg space-y-4 rounded-xl border border-stone-200 bg-white p-6">
-        <h1 className="text-lg font-bold text-stone-900">مجموعه یافت نشد</h1>
-        <Link href="/owner" className="text-sm font-medium text-stone-700 underline">
-          بازگشت به فهرست مجموعه‌ها
-        </Link>
-      </div>
+      <Card className="mx-auto max-w-lg bg-secondary-background">
+        <CardHeader>
+          <CardTitle className="text-lg">مجموعه یافت نشد</CardTitle>
+        </CardHeader>
+        <CardContent>
+          <Link href="/owner" className={buttonVariants({ variant: "default" })}>
+            بازگشت به فهرست مجموعه‌ها
+          </Link>
+        </CardContent>
+      </Card>
     );
   }
 
   if (loading) {
     return (
       <div className="space-y-4">
-        <div className="h-10 w-64 animate-pulse rounded bg-stone-200" />
-        <div className="h-48 animate-pulse rounded-xl bg-stone-200" />
-        <div className="h-48 animate-pulse rounded-xl bg-stone-200" />
+        <div className="h-10 w-64 animate-pulse rounded-base border-2 border-border bg-secondary-background shadow-shadow" />
+        <div className="h-48 animate-pulse rounded-base border-2 border-border bg-secondary-background shadow-shadow" />
+        <div className="h-48 animate-pulse rounded-base border-2 border-border bg-secondary-background shadow-shadow" />
       </div>
     );
   }
 
   if (loadError || !venue) {
     return (
-      <div
-        role="alert"
-        className="rounded-xl border border-red-200 bg-red-50 p-6 text-sm text-red-900"
-      >
-        {loadError ?? "بارگذاری داشبورد ناموفق بود."}
-      </div>
+      <Alert className="bg-red-100 p-6 text-red-950">
+        <AlertDescription>{loadError ?? "بارگذاری داشبورد ناموفق بود."}</AlertDescription>
+      </Alert>
     );
   }
 
@@ -572,250 +594,251 @@ export function OwnerVenueDashboard({ venueId }: OwnerVenueDashboardProps) {
   return (
     <section className="space-y-8">
       {/* Header */}
-      <div className="flex flex-wrap items-start justify-between gap-4 rounded-xl border border-stone-200 bg-white p-5">
-        <div className="space-y-1">
-          <div className="flex flex-wrap items-center gap-2">
-            <h1 className="text-2xl font-bold text-stone-900">{venue.name}</h1>
-            <span
-              className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${reviewBadge.toneClass}`}
-            >
-              {reviewBadge.label}
-            </span>
+      <Card className="bg-secondary-background">
+        <CardHeader className="flex flex-wrap items-start justify-between gap-4 sm:flex-row">
+          <div className="space-y-1.5">
+            <div className="flex flex-wrap items-center gap-2">
+              <CardTitle className="text-2xl">{venue.name}</CardTitle>
+              <Badge variant="default" className={`${reviewBadge.toneClass} font-heading`}>
+                {reviewBadge.label}
+              </Badge>
+            </div>
+            <CardDescription className="text-foreground/80">
+              {venue.city} — {venue.address}
+            </CardDescription>
           </div>
-          <p className="text-sm text-stone-600">
-            {venue.city} — {venue.address}
-          </p>
-        </div>
 
-        <Link
-          href="/owner"
-          className="text-sm font-medium text-stone-700 underline hover:text-stone-900"
-        >
-          بازگشت به مجموعه‌های من
-        </Link>
-      </div>
+          <Link href="/owner" className={buttonVariants({ variant: "neutral", size: "sm" })}>
+            بازگشت به مجموعه‌های من
+          </Link>
+        </CardHeader>
+      </Card>
 
       {/* Review Status Panel */}
-      <div className="rounded-xl border border-stone-200 bg-white p-5 space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <h2 className="text-lg font-bold text-stone-900">وضعیت بررسی مجموعه</h2>
+      <Card className="bg-secondary-background">
+        <CardHeader className="flex flex-wrap items-center justify-between gap-3 sm:flex-row">
+          <CardTitle className="text-lg">وضعیت بررسی مجموعه</CardTitle>
           {venue.review_status === "DRAFT" || venue.review_status === "REJECTED" ? (
-            <button
+            <Button
               type="button"
+              size="sm"
               disabled={submittingReview}
               onClick={() => void handleSubmitForReview()}
-              className="rounded-lg bg-stone-900 px-4 py-2 text-xs font-medium text-white hover:bg-stone-800 disabled:opacity-50"
             >
               {submittingReview
                 ? "در حال ارسال..."
                 : venue.review_status === "REJECTED"
                   ? "ارسال دوباره برای بررسی"
                   : "ارسال برای بررسی"}
-            </button>
+            </Button>
           ) : null}
-        </div>
+        </CardHeader>
 
-        {reviewError ? (
-          <div
-            role="alert"
-            className="rounded-lg border border-red-200 bg-red-50 p-3 text-xs text-red-800"
-          >
-            {reviewError}
-          </div>
-        ) : null}
-        {reviewSuccess ? (
-          <div
-            role="status"
-            className="rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-xs text-emerald-800"
-          >
-            {reviewSuccess}
-          </div>
-        ) : null}
+        <CardContent className="space-y-3">
+          {reviewError ? (
+            <Alert className="bg-red-100 p-3 text-xs text-red-950">
+              <AlertDescription>{reviewError}</AlertDescription>
+            </Alert>
+          ) : null}
+          {reviewSuccess ? (
+            <Alert role="status" className="bg-main/30 p-3 text-xs">
+              <AlertDescription>{reviewSuccess}</AlertDescription>
+            </Alert>
+          ) : null}
 
-        {venue.review_status === "DRAFT" ? (
-          <p className="text-sm text-stone-700">
-            این مجموعه در حالت پیش‌نویس قرار دارد و هنوز برای بررسی مدیر ارسال نشده است.
-          </p>
-        ) : null}
-
-        {venue.review_status === "PENDING_REVIEW" ? (
-          <div className="space-y-1 text-sm text-amber-900">
-            <p>مجموعه شما ارسال شده و در انتظار بررسی مدیر پلتفرم است.</p>
-            {venue.submitted_for_review_at ? (
-              <p className="text-xs text-stone-600">
-                زمان ارسال:{" "}
-                {formatJalaliDate(venue.submitted_for_review_at, { includeTime: true })}
-              </p>
-            ) : null}
-          </div>
-        ) : null}
-
-        {venue.review_status === "APPROVED" ? (
-          <p className="text-sm text-emerald-900">
-            مجموعه شما توسط مدیر پلتفرم تایید شده است.
-          </p>
-        ) : null}
-
-        {venue.review_status === "REJECTED" ? (
-          <div className="space-y-2 text-sm">
-            <p className="text-red-900">
-              درخواست بررسی مجموعه رد شده است. پس از اصلاح موارد زیر می‌توانید دوباره ارسال
-              کنید.
+          {venue.review_status === "DRAFT" ? (
+            <p className="text-sm text-foreground/85">
+              این مجموعه در حالت پیش‌نویس قرار دارد و هنوز برای بررسی مدیر ارسال نشده است.
             </p>
-            {venue.rejection_reason ? (
-              <div className="rounded-lg border border-red-200 bg-red-50 p-3 text-xs text-red-950">
-                <div className="mb-1 font-semibold">دلیل رد:</div>
-                <p className="whitespace-pre-wrap">{venue.rejection_reason}</p>
-              </div>
-            ) : null}
-            {venue.submitted_for_review_at ? (
-              <p className="text-xs text-stone-600">
-                زمان آخرین ارسال:{" "}
-                {formatJalaliDate(venue.submitted_for_review_at, { includeTime: true })}
+          ) : null}
+
+          {venue.review_status === "PENDING_REVIEW" ? (
+            <div className="space-y-1 rounded-base border-2 border-border bg-amber-100 p-3 text-sm text-amber-950">
+              <p className="font-heading">مجموعه شما ارسال شده و در انتظار بررسی مدیر پلتفرم است.</p>
+              {venue.submitted_for_review_at ? (
+                <p className="text-xs">
+                  زمان ارسال:{" "}
+                  {formatJalaliDate(venue.submitted_for_review_at, { includeTime: true })}
+                </p>
+              ) : null}
+            </div>
+          ) : null}
+
+          {venue.review_status === "APPROVED" ? (
+            <p className="text-sm font-heading text-emerald-900">
+              مجموعه شما توسط مدیر پلتفرم تایید شده است.
+            </p>
+          ) : null}
+
+          {venue.review_status === "REJECTED" ? (
+            <div className="space-y-2 text-sm">
+              <p className="font-heading text-red-900">
+                درخواست بررسی مجموعه رد شده است. پس از اصلاح موارد زیر می‌توانید دوباره ارسال
+                کنید.
               </p>
-            ) : null}
-          </div>
-        ) : null}
-      </div>
+              {venue.rejection_reason ? (
+                <div className="rounded-base border-2 border-border bg-red-100 p-3 text-xs text-red-950">
+                  <div className="mb-1 font-heading">دلیل رد:</div>
+                  <p className="whitespace-pre-wrap">{venue.rejection_reason}</p>
+                </div>
+              ) : null}
+              {venue.submitted_for_review_at ? (
+                <p className="text-xs text-foreground/75">
+                  زمان آخرین ارسال:{" "}
+                  {formatJalaliDate(venue.submitted_for_review_at, { includeTime: true })}
+                </p>
+              ) : null}
+            </div>
+          ) : null}
+        </CardContent>
+      </Card>
 
       {/* (d) Read-only Subscription Card */}
-      <div className="rounded-xl border border-stone-200 bg-white p-5 space-y-3">
-        <h2 className="text-lg font-bold text-stone-900">وضعیت اشتراک (فقط نمایش)</h2>
-        {subscription && subBadge ? (
-          <div className="grid gap-3 text-sm sm:grid-cols-4">
-            <div className="rounded-lg bg-stone-50 p-3">
-              <div className="text-xs text-stone-500">وضعیت</div>
-              <div className="mt-1 font-bold text-stone-900">
-                {subscription.is_active ? "ACTIVE" : "INACTIVE"} ({subBadge.label})
+      <Card className="bg-secondary-background">
+        <CardHeader>
+          <CardTitle className="text-lg">وضعیت اشتراک (فقط نمایش)</CardTitle>
+        </CardHeader>
+        <CardContent>
+          {subscription && subBadge ? (
+            <div className="grid gap-3 text-sm sm:grid-cols-4">
+              <div className="rounded-base border-2 border-border bg-background p-3">
+                <div className="text-xs text-foreground/75">وضعیت</div>
+                <div className="mt-1 font-heading">
+                  {subscription.is_active ? "ACTIVE" : "INACTIVE"} ({subBadge.label})
+                </div>
+              </div>
+              <div className="rounded-base border-2 border-border bg-background p-3">
+                <div className="text-xs text-foreground/75">طرح</div>
+                <div className="mt-1 font-heading">{subscription.plan_name ?? "بدون طرح"}</div>
+              </div>
+              <div className="rounded-base border-2 border-border bg-background p-3">
+                <div className="text-xs text-foreground/75">روزهای باقی‌مانده</div>
+                <div className="mt-1 font-heading">{subBadge.detail}</div>
+              </div>
+              <div className="rounded-base border-2 border-border bg-background p-3">
+                <div className="text-xs text-foreground/75">تاریخ انقضا</div>
+                <div className="mt-1 font-heading">{subscription.jalali_expires_at ?? "—"}</div>
               </div>
             </div>
-            <div className="rounded-lg bg-stone-50 p-3">
-              <div className="text-xs text-stone-500">طرح</div>
-              <div className="mt-1 font-medium text-stone-900">
-                {subscription.plan_name ?? "بدون طرح"}
-              </div>
-            </div>
-            <div className="rounded-lg bg-stone-50 p-3">
-              <div className="text-xs text-stone-500">روزهای باقی‌مانده</div>
-              <div className="mt-1 font-medium text-stone-900">{subBadge.detail}</div>
-            </div>
-            <div className="rounded-lg bg-stone-50 p-3">
-              <div className="text-xs text-stone-500">تاریخ انقضا</div>
-              <div className="mt-1 font-medium text-stone-900">
-                {subscription.jalali_expires_at ?? "—"}
-              </div>
-            </div>
-          </div>
-        ) : (
-          <p className="text-sm text-stone-500">اطلاعات اشتراک در دسترس نیست.</p>
-        )}
-      </div>
+          ) : (
+            <p className="text-sm text-foreground/70">اطلاعات اشتراک در دسترس نیست.</p>
+          )}
+        </CardContent>
+      </Card>
 
       {/* (a) Spaces & Panorama Status */}
-      <div className="rounded-xl border border-stone-200 bg-white p-5 space-y-3">
-        <h2 className="text-lg font-bold text-stone-900">فضاها و وضعیت پانوراما ۳۶۰ درجه</h2>
-        {spaces.length === 0 ? (
-          <p className="text-sm text-stone-500">هنوز فضایی برای این مجموعه ثبت نشده است.</p>
-        ) : (
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-            {spaces.map((space) => (
-              <div
-                key={space.id}
-                className="flex items-center justify-between rounded-lg border border-stone-200 p-3 text-sm"
-              >
-                <div>
-                  <div className="font-semibold text-stone-900">{space.name}</div>
-                  <div className="text-xs text-stone-500">
-                    {space.is_active ? "فعال" : "غیرفعال"}
-                  </div>
-                </div>
-                <span
-                  className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${
-                    space.panorama_status === "READY"
-                      ? "bg-emerald-100 text-emerald-900"
-                      : space.panorama_status === "FAILED"
-                        ? "bg-red-100 text-red-900"
-                        : "bg-stone-100 text-stone-700"
-                  }`}
+      <Card className="bg-secondary-background">
+        <CardHeader>
+          <CardTitle className="text-lg">فضاها و وضعیت پانوراما ۳۶۰ درجه</CardTitle>
+        </CardHeader>
+        <CardContent>
+          {spaces.length === 0 ? (
+            <p className="text-sm text-foreground/70">هنوز فضایی برای این مجموعه ثبت نشده است.</p>
+          ) : (
+            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+              {spaces.map((space) => (
+                <div
+                  key={space.id}
+                  className="flex items-center justify-between rounded-base border-2 border-border bg-background p-3 text-sm"
                 >
-                  {getPanoramaStatusLabel(space.panorama_status)}
-                </span>
-              </div>
-            ))}
-          </div>
-        )}
-      </div>
+                  <div>
+                    <div className="font-heading">{space.name}</div>
+                    <div className="text-xs text-foreground/75">
+                      {space.is_active ? "فعال" : "غیرفعال"}
+                    </div>
+                  </div>
+                  <Badge
+                    variant="default"
+                    className={
+                      space.panorama_status === "READY"
+                        ? "bg-main font-heading"
+                        : space.panorama_status === "FAILED"
+                          ? "bg-red-200 text-red-950 font-heading"
+                          : "bg-stone-200"
+                    }
+                  >
+                    {getPanoramaStatusLabel(space.panorama_status)}
+                  </Badge>
+                </div>
+              ))}
+            </div>
+          )}
+        </CardContent>
+      </Card>
 
       {/* (b) Table Pins Manager (Edit only) */}
-      <div className="rounded-xl border border-stone-200 bg-white p-5 space-y-4">
-        <h2 className="text-lg font-bold text-stone-900">مدیریت میزها (ویرایش تعرفه و ظرفیت)</h2>
-        {pinError ? (
-          <div className="rounded-lg border border-red-200 bg-red-50 p-3 text-xs text-red-800">
-            {pinError}
-          </div>
-        ) : null}
-        {pinSuccess ? (
-          <div className="rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-xs text-emerald-800">
-            {pinSuccess}
-          </div>
-        ) : null}
+      <Card className="bg-secondary-background">
+        <CardHeader>
+          <CardTitle className="text-lg">مدیریت میزها (ویرایش تعرفه و ظرفیت)</CardTitle>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          {pinError ? (
+            <Alert className="bg-red-100 p-3 text-xs text-red-950">
+              <AlertDescription>{pinError}</AlertDescription>
+            </Alert>
+          ) : null}
+          {pinSuccess ? (
+            <Alert role="status" className="bg-main/30 p-3 text-xs">
+              <AlertDescription>{pinSuccess}</AlertDescription>
+            </Alert>
+          ) : null}
 
-        {pins.length === 0 ? (
-          <p className="text-sm text-stone-500">هنوز میزی برای این مجموعه ثبت نشده است.</p>
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-right text-sm">
-              <thead>
-                <tr className="border-b border-stone-200 text-xs text-stone-500">
-                  <th className="py-2 pl-3">شماره میز</th>
-                  <th className="py-2 pl-3">ظرفیت</th>
-                  <th className="py-2 pl-3">هزینه رزرو آنلاین</th>
-                  <th className="py-2 pl-3">دخانیات</th>
-                  <th className="py-2">عملیات</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-stone-100">
+          {pins.length === 0 ? (
+            <p className="text-sm text-foreground/70">هنوز میزی برای این مجموعه ثبت نشده است.</p>
+          ) : (
+            <Table>
+              <TableHeader>
+                <TableRow className="bg-main/25">
+                  <TableHead>شماره میز</TableHead>
+                  <TableHead>ظرفیت</TableHead>
+                  <TableHead>هزینه رزرو آنلاین</TableHead>
+                  <TableHead>دخانیات</TableHead>
+                  <TableHead>عملیات</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
                 {pins.map((pin) => {
                   const isEditing = editingPinId === pin.id;
                   return (
-                    <tr key={pin.id}>
-                      <td className="py-3 pl-3 font-medium text-stone-900">{pin.table_number}</td>
-                      <td className="py-3 pl-3">
+                    <TableRow key={pin.id} className="bg-secondary-background">
+                      <TableCell className="font-heading">{pin.table_number}</TableCell>
+                      <TableCell>
                         {isEditing ? (
-                          <input
+                          <Input
                             type="number"
                             min={1}
                             value={editCapacity}
                             onChange={(e) => setEditCapacity(e.target.value)}
                             aria-label={`ظرفیت ${pin.table_number}`}
-                            className="w-20 rounded border border-stone-300 px-2 py-1 text-sm"
+                            className="h-8 w-20"
                           />
                         ) : (
                           `${pin.capacity} نفر`
                         )}
-                      </td>
-                      <td className="py-3 pl-3">
+                      </TableCell>
+                      <TableCell>
                         {isEditing ? (
-                          <input
+                          <Input
                             type="number"
                             min={0}
                             step={1000}
                             value={editFee}
                             onChange={(e) => setEditFee(e.target.value)}
                             aria-label={`هزینه رزرو ${pin.table_number}`}
-                            className="w-32 rounded border border-stone-300 px-2 py-1 text-sm"
+                            className="h-8 w-32"
                           />
                         ) : (
                           formatToman(pin.reservation_fee_toman)
                         )}
-                      </td>
-                      <td className="py-3 pl-3">
+                      </TableCell>
+                      <TableCell>
                         {isEditing ? (
                           <label className="inline-flex items-center gap-1.5 text-xs">
                             <input
                               type="checkbox"
                               checked={editSmoking}
                               onChange={(e) => setEditSmoking(e.target.checked)}
+                              className="accent-black"
                             />
                             سیگار آزاد
                           </label>
@@ -824,185 +847,175 @@ export function OwnerVenueDashboard({ venueId }: OwnerVenueDashboardProps) {
                         ) : (
                           "ممنوع"
                         )}
-                      </td>
-                      <td className="py-3">
+                      </TableCell>
+                      <TableCell>
                         {isEditing ? (
                           <div className="flex items-center gap-2">
-                            <button
+                            <Button
                               type="button"
+                              size="xs"
                               disabled={savingPin}
                               onClick={() => void handleSavePin(pin.id)}
-                              className="rounded bg-stone-900 px-3 py-1.5 text-xs font-medium text-white hover:bg-stone-800 disabled:opacity-50"
                             >
                               {savingPin ? "در حال ذخیره..." : "ذخیره"}
-                            </button>
-                            <button
+                            </Button>
+                            <Button
                               type="button"
+                              variant="neutral"
+                              size="xs"
                               onClick={() => setEditingPinId(null)}
-                              className="rounded border border-stone-300 px-3 py-1.5 text-xs text-stone-700"
                             >
                               انصراف
-                            </button>
+                            </Button>
                           </div>
                         ) : (
-                          <button
+                          <Button
                             type="button"
+                            variant="neutral"
+                            size="xs"
                             onClick={() => startEditPin(pin)}
-                            className="rounded border border-stone-300 px-3 py-1.5 text-xs font-medium text-stone-800 hover:bg-stone-100"
                           >
                             ویرایش
-                          </button>
+                          </Button>
                         )}
-                      </td>
-                    </tr>
+                      </TableCell>
+                    </TableRow>
                   );
                 })}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </div>
+              </TableBody>
+            </Table>
+          )}
+        </CardContent>
+      </Card>
 
       {/* (b2) Design Add-ons Manager */}
-      <div className="rounded-xl border border-stone-200 bg-white p-5 space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <h2 className="text-lg font-bold text-stone-900">مدیریت افزودنی‌های طراحی</h2>
+      <Card className="bg-secondary-background">
+        <CardHeader className="flex flex-wrap items-center justify-between gap-3 sm:flex-row">
+          <CardTitle className="text-lg">مدیریت افزودنی‌های طراحی</CardTitle>
           {!showCreateAddon ? (
-            <button
+            <Button
               type="button"
+              size="sm"
               onClick={() => {
                 setShowCreateAddon(true);
                 setAddonError(null);
                 setAddonSuccess(null);
               }}
-              className="rounded-lg bg-stone-900 px-3.5 py-2 text-xs font-medium text-white hover:bg-stone-800"
             >
               افزودن افزودنی جدید
-            </button>
+            </Button>
           ) : null}
-        </div>
+        </CardHeader>
 
-        {addonError ? (
-          <div
-            role="alert"
-            className="rounded-lg border border-red-200 bg-red-50 p-3 text-xs text-red-800"
-          >
-            {addonError}
-          </div>
-        ) : null}
-        {addonSuccess ? (
-          <div
-            role="status"
-            className="rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-xs text-emerald-800"
-          >
-            {addonSuccess}
-          </div>
-        ) : null}
+        <CardContent className="space-y-4">
+          {addonError ? (
+            <Alert className="bg-red-100 p-3 text-xs text-red-950">
+              <AlertDescription>{addonError}</AlertDescription>
+            </Alert>
+          ) : null}
+          {addonSuccess ? (
+            <Alert role="status" className="bg-main/30 p-3 text-xs">
+              <AlertDescription>{addonSuccess}</AlertDescription>
+            </Alert>
+          ) : null}
 
-        {showCreateAddon ? (
-          <form
-            onSubmit={(e) => void handleCreateAddon(e)}
-            className="rounded-lg border border-stone-200 bg-stone-50 p-4 space-y-3"
-          >
-            <div className="grid gap-3 sm:grid-cols-3">
-              <div>
-                <label className="mb-1 block text-xs font-medium text-stone-700">
-                  عنوان افزودنی
-                </label>
-                <input
-                  type="text"
-                  maxLength={200}
-                  value={newAddonTitle}
-                  onChange={(e) => setNewAddonTitle(e.target.value)}
-                  aria-label="عنوان افزودنی جدید"
-                  placeholder="مثلاً گل‌آرایی میز"
-                  className="w-full rounded border border-stone-300 bg-white px-2.5 py-1.5 text-sm"
-                />
-              </div>
-              <div>
-                <label className="mb-1 block text-xs font-medium text-stone-700">
-                  هزینه (تومان)
-                </label>
-                <input
-                  type="text"
-                  inputMode="numeric"
-                  value={newAddonFee}
-                  onChange={(e) => setNewAddonFee(e.target.value)}
-                  aria-label="هزینه افزودنی جدید"
-                  placeholder="مثلاً 150000"
-                  className="w-full rounded border border-stone-300 bg-white px-2.5 py-1.5 text-sm"
-                />
-              </div>
-              <div className="flex items-end pb-1.5">
-                <label className="inline-flex items-center gap-2 text-xs text-stone-700">
-                  <input
-                    type="checkbox"
-                    checked={newAddonActive}
-                    onChange={(e) => setNewAddonActive(e.target.checked)}
-                    aria-label="وضعیت فعال افزودنی جدید"
+          {showCreateAddon ? (
+            <form
+              onSubmit={(e) => void handleCreateAddon(e)}
+              className="space-y-3 rounded-base border-2 border-border bg-background p-4"
+            >
+              <div className="grid gap-3 sm:grid-cols-3">
+                <div className="space-y-1">
+                  <Label className="text-xs">عنوان افزودنی</Label>
+                  <Input
+                    type="text"
+                    maxLength={200}
+                    value={newAddonTitle}
+                    onChange={(e) => setNewAddonTitle(e.target.value)}
+                    aria-label="عنوان افزودنی جدید"
+                    placeholder="مثلاً گل‌آرایی میز"
+                    className="h-9"
                   />
-                  فعال برای انتخاب مشتری
-                </label>
+                </div>
+                <div className="space-y-1">
+                  <Label className="text-xs">هزینه (تومان)</Label>
+                  <Input
+                    type="text"
+                    inputMode="numeric"
+                    value={newAddonFee}
+                    onChange={(e) => setNewAddonFee(e.target.value)}
+                    aria-label="هزینه افزودنی جدید"
+                    placeholder="مثلاً 150000"
+                    className="h-9"
+                  />
+                </div>
+                <div className="flex items-end pb-1.5">
+                  <label className="inline-flex items-center gap-2 text-xs font-heading">
+                    <input
+                      type="checkbox"
+                      checked={newAddonActive}
+                      onChange={(e) => setNewAddonActive(e.target.checked)}
+                      aria-label="وضعیت فعال افزودنی جدید"
+                      className="accent-black"
+                    />
+                    فعال برای انتخاب مشتری
+                  </label>
+                </div>
               </div>
-            </div>
-            <div className="flex items-center gap-2">
-              <button
-                type="submit"
-                disabled={creatingAddon}
-                className="rounded-lg bg-stone-900 px-4 py-2 text-xs font-medium text-white hover:bg-stone-800 disabled:opacity-50"
-              >
-                {creatingAddon ? "در حال ثبت..." : "ثبت افزودنی"}
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setShowCreateAddon(false);
-                  setAddonError(null);
-                }}
-                className="rounded-lg border border-stone-300 px-4 py-2 text-xs text-stone-700"
-              >
-                انصراف
-              </button>
-            </div>
-          </form>
-        ) : null}
+              <div className="flex items-center gap-2">
+                <Button type="submit" size="sm" disabled={creatingAddon}>
+                  {creatingAddon ? "در حال ثبت..." : "ثبت افزودنی"}
+                </Button>
+                <Button
+                  type="button"
+                  variant="neutral"
+                  size="sm"
+                  onClick={() => {
+                    setShowCreateAddon(false);
+                    setAddonError(null);
+                  }}
+                >
+                  انصراف
+                </Button>
+              </div>
+            </form>
+          ) : null}
 
-        {addons.length === 0 ? (
-          <div className="space-y-2 py-2">
-            <p className="text-sm text-stone-500">
-              هنوز افزودنی طراحی برای این مجموعه ثبت نشده است.
-            </p>
-          </div>
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-right text-sm">
-              <thead>
-                <tr className="border-b border-stone-200 text-xs text-stone-500">
-                  <th className="py-2 pl-3">عنوان</th>
-                  <th className="py-2 pl-3">هزینه (پرداخت در محل)</th>
-                  <th className="py-2 pl-3">وضعیت</th>
-                  <th className="py-2">عملیات</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-stone-100">
+          {addons.length === 0 ? (
+            <div className="space-y-2 py-2">
+              <p className="text-sm text-foreground/70">
+                هنوز افزودنی طراحی برای این مجموعه ثبت نشده است.
+              </p>
+            </div>
+          ) : (
+            <Table>
+              <TableHeader>
+                <TableRow className="bg-main/25">
+                  <TableHead>عنوان</TableHead>
+                  <TableHead>هزینه (پرداخت در محل)</TableHead>
+                  <TableHead>وضعیت</TableHead>
+                  <TableHead>عملیات</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
                 {addons.map((addon) => {
                   const isEditing = editingAddonId === addon.id;
                   const isConfirmingDelete = confirmDeleteAddonId === addon.id;
                   const isInUse = inUseAddonId === addon.id;
                   return (
-                    <tr key={addon.id}>
-                      <td className="py-3 pl-3 font-medium text-stone-900">
+                    <TableRow key={addon.id} className="bg-secondary-background">
+                      <TableCell className="font-heading">
                         {isEditing ? (
                           <div className="space-y-1">
-                            <input
+                            <Input
                               type="text"
                               maxLength={200}
                               value={editAddonTitle}
                               onChange={(e) => setEditAddonTitle(e.target.value)}
                               aria-label={`عنوان ${addon.title}`}
-                              className="w-44 rounded border border-stone-300 px-2 py-1 text-sm"
+                              className="h-8 w-44"
                             />
-                            <p className="text-[11px] text-stone-500">
+                            <p className="text-[11px] font-base text-foreground/75">
                               تغییر هزینه فقط برای رزروهای آینده اعمال می‌شود و مبلغ رزروهای قبلی
                               تغییر نمی‌کند.
                             </p>
@@ -1010,22 +1023,22 @@ export function OwnerVenueDashboard({ venueId }: OwnerVenueDashboardProps) {
                         ) : (
                           addon.title
                         )}
-                      </td>
-                      <td className="py-3 pl-3">
+                      </TableCell>
+                      <TableCell>
                         {isEditing ? (
-                          <input
+                          <Input
                             type="text"
                             inputMode="numeric"
                             value={editAddonFee}
                             onChange={(e) => setEditAddonFee(e.target.value)}
                             aria-label={`هزینه ${addon.title}`}
-                            className="w-32 rounded border border-stone-300 px-2 py-1 text-sm"
+                            className="h-8 w-32"
                           />
                         ) : (
                           formatToman(addon.fee)
                         )}
-                      </td>
-                      <td className="py-3 pl-3">
+                      </TableCell>
+                      <TableCell>
                         {isEditing ? (
                           <label className="inline-flex items-center gap-1.5 text-xs">
                             <input
@@ -1033,64 +1046,73 @@ export function OwnerVenueDashboard({ venueId }: OwnerVenueDashboardProps) {
                               checked={editAddonActive}
                               onChange={(e) => setEditAddonActive(e.target.checked)}
                               aria-label={`وضعیت فعال ${addon.title}`}
+                              className="accent-black"
                             />
                             فعال
                           </label>
                         ) : addon.is_active ? (
-                          "فعال"
+                          <Badge variant="default" className="bg-main font-heading">
+                            فعال
+                          </Badge>
                         ) : (
-                          "غیرفعال"
+                          <Badge variant="neutral">غیرفعال</Badge>
                         )}
-                      </td>
-                      <td className="py-3">
+                      </TableCell>
+                      <TableCell>
                         {isEditing ? (
                           <div className="flex items-center gap-2">
-                            <button
+                            <Button
                               type="button"
+                              size="xs"
                               disabled={savingAddon}
                               onClick={() => void handleSaveAddon(addon.id)}
-                              className="rounded bg-stone-900 px-3 py-1.5 text-xs font-medium text-white hover:bg-stone-800 disabled:opacity-50"
                             >
                               {savingAddon ? "در حال ذخیره..." : "ذخیره"}
-                            </button>
-                            <button
+                            </Button>
+                            <Button
                               type="button"
+                              variant="neutral"
+                              size="xs"
                               onClick={() => setEditingAddonId(null)}
-                              className="rounded border border-stone-300 px-3 py-1.5 text-xs text-stone-700"
                             >
                               انصراف
-                            </button>
+                            </Button>
                           </div>
                         ) : isConfirmingDelete ? (
                           <div className="flex flex-wrap items-center gap-2">
-                            <span className="text-xs text-stone-700">حذف شود؟</span>
-                            <button
+                            <span className="text-xs font-heading">حذف شود؟</span>
+                            <Button
                               type="button"
+                              size="xs"
                               disabled={deletingAddonId === addon.id}
                               onClick={() => void handleDeleteAddon(addon)}
-                              className="rounded bg-red-600 px-2.5 py-1 text-xs font-medium text-white hover:bg-red-700 disabled:opacity-50"
+                              className="bg-red-500 text-white"
                             >
                               {deletingAddonId === addon.id ? "در حال حذف..." : "تایید حذف"}
-                            </button>
-                            <button
+                            </Button>
+                            <Button
                               type="button"
+                              variant="neutral"
+                              size="xs"
                               onClick={() => setConfirmDeleteAddonId(null)}
-                              className="rounded border border-stone-300 px-2.5 py-1 text-xs text-stone-700"
                             >
                               انصراف
-                            </button>
+                            </Button>
                           </div>
                         ) : (
                           <div className="flex flex-wrap items-center gap-2">
-                            <button
+                            <Button
                               type="button"
+                              variant="neutral"
+                              size="xs"
                               onClick={() => startEditAddon(addon)}
-                              className="rounded border border-stone-300 px-3 py-1.5 text-xs font-medium text-stone-800 hover:bg-stone-100"
                             >
                               ویرایش
-                            </button>
-                            <button
+                            </Button>
+                            <Button
                               type="button"
+                              variant="neutral"
+                              size="xs"
                               onClick={() => {
                                 setConfirmDeleteAddonId(addon.id);
                                 setEditingAddonId(null);
@@ -1098,236 +1120,249 @@ export function OwnerVenueDashboard({ venueId }: OwnerVenueDashboardProps) {
                                 setAddonError(null);
                                 setAddonSuccess(null);
                               }}
-                              className="rounded border border-red-200 px-3 py-1.5 text-xs font-medium text-red-700 hover:bg-red-50"
+                              className="bg-red-200 text-red-950"
                             >
                               حذف
-                            </button>
+                            </Button>
                             {isInUse && addon.is_active ? (
-                              <button
+                              <Button
                                 type="button"
+                                variant="neutral"
+                                size="xs"
                                 disabled={savingAddon}
                                 onClick={() => void handleDeactivateAddon(addon)}
-                                className="rounded border border-amber-300 bg-amber-50 px-3 py-1.5 text-xs font-medium text-amber-900 hover:bg-amber-100 disabled:opacity-50"
+                                className="bg-amber-200"
                               >
                                 غیرفعال کردن افزودنی
-                              </button>
+                              </Button>
                             ) : null}
                           </div>
                         )}
-                      </td>
-                    </tr>
+                      </TableCell>
+                    </TableRow>
                   );
                 })}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </div>
+              </TableBody>
+            </Table>
+          )}
+        </CardContent>
+      </Card>
 
       {/* (c) BlockedSlot Manager */}
-      <div className="rounded-xl border border-stone-200 bg-white p-5 space-y-4">
-        <div className="space-y-1">
-          <h2 className="text-lg font-bold text-stone-900">مسدودسازی اسلات‌ها (BlockedSlot)</h2>
-          <p className="text-xs text-stone-500">
+      <Card className="bg-secondary-background">
+        <CardHeader className="space-y-1">
+          <CardTitle className="text-lg">مسدودسازی اسلات‌ها (BlockedSlot)</CardTitle>
+          <CardDescription>
             دلیل مسدودسازی فقط برای مالک قابل مشاهده است و هرگز به مشتریان نمایش داده نمی‌شود.
-          </p>
-        </div>
+          </CardDescription>
+        </CardHeader>
 
-        {pins.length === 0 ? (
-          <p className="text-sm text-stone-500">ابتدا باید میزی برای مجموعه تعریف شده باشد.</p>
-        ) : (
-          <>
-            <div className="grid gap-3 sm:grid-cols-3">
-              <div>
-                <label className="mb-1 block text-xs font-medium text-stone-700">انتخاب میز</label>
-                <select
-                  value={selectedPinId ?? ""}
-                  onChange={(e) => setSelectedPinId(Number(e.target.value))}
-                  className="w-full rounded-lg border border-stone-300 bg-white px-3 py-2 text-sm"
-                >
-                  {pins.map((p) => (
-                    <option key={p.id} value={p.id}>
-                      {p.table_number}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div>
-                <label className="mb-1 block text-xs font-medium text-stone-700">
-                  تاریخ (جلالی)
-                </label>
-                <select
-                  value={selectedDate}
-                  onChange={(e) => setSelectedDate(e.target.value)}
-                  className="w-full rounded-lg border border-stone-300 bg-white px-3 py-2 text-sm"
-                >
-                  {dateOptions.map((d) => (
-                    <option key={d} value={d}>
-                      {formatJalaliFromIsoDate(d)}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div>
-                <label className="mb-1 block text-xs font-medium text-stone-700">
-                  دلیل مسدودسازی (اختیاری و محرمانه)
-                </label>
-                <input
-                  type="text"
-                  maxLength={255}
-                  value={blockReason}
-                  onChange={(e) => setBlockReason(e.target.value)}
-                  placeholder="مثلاً: رزرو خصوصی یا تعمیرات"
-                  className="w-full rounded-lg border border-stone-300 px-3 py-2 text-sm"
-                />
-              </div>
-            </div>
-
-            {blockError || scheduleState.fetchError ? (
-              <div className="rounded-lg border border-red-200 bg-red-50 p-3 text-xs text-red-800">
-                {blockError ?? scheduleState.fetchError}
-              </div>
-            ) : null}
-            {blockSuccess ? (
-              <div className="rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-xs text-emerald-800">
-                {blockSuccess}
-              </div>
-            ) : null}
-
-            {loadingSchedule ? (
-              <p className="text-sm text-stone-500">در حال بارگذاری اسلات‌ها...</p>
-            ) : (
-              <div className="space-y-4">
-                {dayBlocks.length > 0 ? (
-                  <div className="space-y-2">
-                    <h3 className="text-sm font-semibold text-stone-800">
-                      اسلات‌های مسدودشده این روز
-                    </h3>
-                    <div className="grid gap-2 sm:grid-cols-2">
-                      {dayBlocks.map((block) => (
-                        <div
-                          key={block.id}
-                          className="flex items-center justify-between rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs"
-                        >
-                          <div>
-                            <div className="font-semibold text-amber-950">
-                              {block.jalali_start_at}
-                            </div>
-                            {block.reason ? (
-                              <div className="text-amber-800">دلیل: {block.reason}</div>
-                            ) : null}
-                          </div>
-                          <button
-                            type="button"
-                            disabled={mutatingBlockKey === `del-${block.id}`}
-                            onClick={() => void handleUnblockSlot(block.id)}
-                            className="rounded bg-white px-3 py-1.5 font-medium text-red-700 border border-red-200 hover:bg-red-50 disabled:opacity-50"
-                          >
-                            {mutatingBlockKey === `del-${block.id}`
-                              ? "در حال حذف..."
-                              : "رفع مسدودیت"}
-                          </button>
-                        </div>
+        <CardContent className="space-y-4">
+          {pins.length === 0 ? (
+            <p className="text-sm text-foreground/70">ابتدا باید میزی برای مجموعه تعریف شده باشد.</p>
+          ) : (
+            <>
+              <div className="grid gap-3 sm:grid-cols-3">
+                <div className="space-y-1">
+                  <Label className="text-xs">انتخاب میز</Label>
+                  <Select
+                    value={selectedPinId !== null ? String(selectedPinId) : ""}
+                    onValueChange={(val) => {
+                      if (val) setSelectedPinId(Number(val));
+                    }}
+                  >
+                    <SelectTrigger aria-label="انتخاب میز">
+                      <SelectValue>
+                        {pins.find((p) => p.id === selectedPinId)?.table_number ?? "انتخاب میز"}
+                      </SelectValue>
+                    </SelectTrigger>
+                    <SelectContent>
+                      {pins.map((p) => (
+                        <SelectItem key={p.id} value={String(p.id)}>
+                          {p.table_number}
+                        </SelectItem>
                       ))}
-                    </div>
-                  </div>
-                ) : null}
+                    </SelectContent>
+                  </Select>
+                </div>
 
-                {daySlots.length === 0 ? (
-                  <p className="text-sm text-stone-500">
-                    هیچ اسلات فعالی برای این تاریخ و میز باقی نمانده است.
-                  </p>
-                ) : (
-                  <div className="grid gap-2 sm:grid-cols-3">
-                    {daySlots.map((slot) => {
-                      const existingBlock = blockedByStartMs.get(Date.parse(slot.start));
-                      return (
-                        <div
-                          key={slot.start}
-                          className="flex items-center justify-between rounded-lg border border-stone-200 p-3 text-xs"
-                        >
-                          <div>
-                            <div className="font-semibold text-stone-900">
-                              {slot.start_jalali} تا {slot.end_jalali}
-                            </div>
-                            <div className="text-stone-500">
-                              {existingBlock ? "مسدود شده" : "آزاد در دسترس"}
-                            </div>
-                          </div>
-                          {existingBlock ? (
-                            <button
-                              type="button"
-                              disabled={mutatingBlockKey === `del-${existingBlock.id}`}
-                              onClick={() => void handleUnblockSlot(existingBlock.id)}
-                              className="rounded border border-red-200 px-2.5 py-1.5 font-medium text-red-700 hover:bg-red-50"
-                            >
-                              رفع مسدودیت
-                            </button>
-                          ) : (
-                            <button
-                              type="button"
-                              disabled={mutatingBlockKey === slot.start}
-                              onClick={() => void handleBlockSlot(slot.start)}
-                              className="rounded bg-stone-900 px-2.5 py-1.5 font-medium text-white hover:bg-stone-800 disabled:opacity-50"
-                            >
-                              {mutatingBlockKey === slot.start ? "در حال ثبت..." : "مسدود کن"}
-                            </button>
-                          )}
-                        </div>
-                      );
-                    })}
-                  </div>
-                )}
+                <div className="space-y-1">
+                  <Label className="text-xs">تاریخ (جلالی)</Label>
+                  <Select
+                    value={selectedDate}
+                    onValueChange={(val) => {
+                      if (val) setSelectedDate(val);
+                    }}
+                  >
+                    <SelectTrigger aria-label="تاریخ (جلالی)">
+                      <SelectValue>{formatJalaliFromIsoDate(selectedDate)}</SelectValue>
+                    </SelectTrigger>
+                    <SelectContent>
+                      {dateOptions.map((d) => (
+                        <SelectItem key={d} value={d}>
+                          {formatJalaliFromIsoDate(d)}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+
+                <div className="space-y-1">
+                  <Label className="text-xs">دلیل مسدودسازی (اختیاری و محرمانه)</Label>
+                  <Input
+                    type="text"
+                    maxLength={255}
+                    value={blockReason}
+                    onChange={(e) => setBlockReason(e.target.value)}
+                    placeholder="مثلاً: رزرو خصوصی یا تعمیرات"
+                  />
+                </div>
               </div>
-            )}
-          </>
-        )}
-      </div>
+
+              {blockError || scheduleState.fetchError ? (
+                <Alert className="bg-red-100 p-3 text-xs text-red-950">
+                  <AlertDescription>{blockError ?? scheduleState.fetchError}</AlertDescription>
+                </Alert>
+              ) : null}
+              {blockSuccess ? (
+                <Alert role="status" className="bg-main/30 p-3 text-xs">
+                  <AlertDescription>{blockSuccess}</AlertDescription>
+                </Alert>
+              ) : null}
+
+              {loadingSchedule ? (
+                <p className="text-sm text-foreground/70">در حال بارگذاری اسلات‌ها...</p>
+              ) : (
+                <div className="space-y-4">
+                  {dayBlocks.length > 0 ? (
+                    <div className="space-y-2">
+                      <h3 className="text-sm font-heading">اسلات‌های مسدودشده این روز</h3>
+                      <div className="grid gap-2 sm:grid-cols-2">
+                        {dayBlocks.map((block) => (
+                          <div
+                            key={block.id}
+                            className="flex items-center justify-between rounded-base border-2 border-border bg-amber-100 p-3 text-xs shadow-shadow"
+                          >
+                            <div>
+                              <div className="font-heading">{block.jalali_start_at}</div>
+                              {block.reason ? <div>دلیل: {block.reason}</div> : null}
+                            </div>
+                            <Button
+                              type="button"
+                              variant="neutral"
+                              size="xs"
+                              disabled={mutatingBlockKey === `del-${block.id}`}
+                              onClick={() => void handleUnblockSlot(block.id)}
+                              className="bg-red-200 text-red-950"
+                            >
+                              {mutatingBlockKey === `del-${block.id}`
+                                ? "در حال حذف..."
+                                : "رفع مسدودیت"}
+                            </Button>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  ) : null}
+
+                  {daySlots.length === 0 ? (
+                    <p className="text-sm text-foreground/70">
+                      هیچ اسلات فعالی برای این تاریخ و میز باقی نمانده است.
+                    </p>
+                  ) : (
+                    <div className="grid gap-3 sm:grid-cols-3">
+                      {daySlots.map((slot) => {
+                        const existingBlock = blockedByStartMs.get(Date.parse(slot.start));
+                        return (
+                          <div
+                            key={slot.start}
+                            className="flex items-center justify-between rounded-base border-2 border-border bg-background p-3 text-xs"
+                          >
+                            <div>
+                              <div className="font-heading">
+                                {slot.start_jalali} تا {slot.end_jalali}
+                              </div>
+                              <div className="text-foreground/70">
+                                {existingBlock ? "مسدود شده" : "آزاد در دسترس"}
+                              </div>
+                            </div>
+                            {existingBlock ? (
+                              <Button
+                                type="button"
+                                variant="neutral"
+                                size="xs"
+                                disabled={mutatingBlockKey === `del-${existingBlock.id}`}
+                                onClick={() => void handleUnblockSlot(existingBlock.id)}
+                                className="bg-red-200 text-red-950"
+                              >
+                                رفع مسدودیت
+                              </Button>
+                            ) : (
+                              <Button
+                                type="button"
+                                size="xs"
+                                disabled={mutatingBlockKey === slot.start}
+                                onClick={() => void handleBlockSlot(slot.start)}
+                              >
+                                {mutatingBlockKey === slot.start ? "در حال ثبت..." : "مسدود کن"}
+                              </Button>
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              )}
+            </>
+          )}
+        </CardContent>
+      </Card>
 
       {/* (e) Bookings Overview (Read-only, masked phone, no money actions) */}
-      <div className="rounded-xl border border-stone-200 bg-white p-5 space-y-4">
-        <h2 className="text-lg font-bold text-stone-900">نمای کلی رزروها</h2>
-        {bookings.length === 0 ? (
-          <p className="text-sm text-stone-500">هنوز رزروی برای این مجموعه ثبت نشده است.</p>
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-right text-sm">
-              <thead>
-                <tr className="border-b border-stone-200 text-xs text-stone-500">
-                  <th className="py-2 pl-3">شناسه</th>
-                  <th className="py-2 pl-3">وضعیت</th>
-                  <th className="py-2 pl-3">میز</th>
-                  <th className="py-2 pl-3">تاریخ و ساعت (جلالی)</th>
-                  <th className="py-2 pl-3">پرداخت آنلاین</th>
-                  <th className="py-2 pl-3">پرداخت حضوری</th>
-                  <th className="py-2">شماره مشتری</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-stone-100">
+      <Card className="bg-secondary-background">
+        <CardHeader>
+          <CardTitle className="text-lg">نمای کلی رزروها</CardTitle>
+        </CardHeader>
+        <CardContent>
+          {bookings.length === 0 ? (
+            <p className="text-sm text-foreground/70">هنوز رزروی برای این مجموعه ثبت نشده است.</p>
+          ) : (
+            <Table>
+              <TableHeader>
+                <TableRow className="bg-main/25">
+                  <TableHead>شناسه</TableHead>
+                  <TableHead>وضعیت</TableHead>
+                  <TableHead>میز</TableHead>
+                  <TableHead>تاریخ و ساعت (جلالی)</TableHead>
+                  <TableHead>پرداخت آنلاین</TableHead>
+                  <TableHead>پرداخت حضوری</TableHead>
+                  <TableHead>شماره مشتری</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
                 {bookings.map((b) => (
-                  <tr key={b.booking_id}>
-                    <td className="py-3 pl-3 font-medium text-stone-900">#{b.booking_id}</td>
-                    <td className="py-3 pl-3 text-xs font-medium text-stone-800">
+                  <TableRow key={b.booking_id} className="bg-secondary-background">
+                    <TableCell className="font-heading">#{b.booking_id}</TableCell>
+                    <TableCell className="text-xs font-heading">
                       {getBookingStatusLabel(b.status)}
-                    </td>
-                    <td className="py-3 pl-3">{b.table_number}</td>
-                    <td className="py-3 pl-3 text-xs text-stone-700">
+                    </TableCell>
+                    <TableCell>{b.table_number}</TableCell>
+                    <TableCell className="text-xs">
                       {b.start_jalali || formatJalaliDate(b.start_at, { includeTime: true })}
-                    </td>
-                    <td className="py-3 pl-3">{formatToman(b.amount_online_toman)}</td>
-                    <td className="py-3 pl-3">{formatToman(b.amount_in_person_toman)}</td>
-                    <td className="py-3 text-xs font-mono text-stone-700" dir="ltr">
+                    </TableCell>
+                    <TableCell>{formatToman(b.amount_online_toman)}</TableCell>
+                    <TableCell>{formatToman(b.amount_in_person_toman)}</TableCell>
+                    <TableCell className="text-xs font-mono" dir="ltr">
                       {formatMaskedPhone(b.customer_phone_masked)}
-                    </td>
-                  </tr>
+                    </TableCell>
+                  </TableRow>
                 ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </div>
+              </TableBody>
+            </Table>
+          )}
+        </CardContent>
+      </Card>
     </section>
   );
 }

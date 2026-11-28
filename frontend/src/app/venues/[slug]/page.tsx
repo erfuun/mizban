@@ -1,7 +1,11 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
+import { ArrowRight, MapPin } from "lucide-react";
 
+import { Badge } from "@/components/ui/badge";
+import { buttonVariants } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { VenuePanoramaExplorer } from "@/components/VenuePanoramaExplorer";
 import {
   ApiError,
@@ -82,33 +86,39 @@ export default async function VenueDetailPage({
 
   return (
     <section className="space-y-6">
-      <div className="flex flex-wrap items-start justify-between gap-4 rounded-xl border border-stone-200 bg-white p-5">
-        <div className="space-y-1">
-          <div className="flex items-center gap-2">
-            <h1 className="text-2xl font-bold text-stone-900">{venue.name}</h1>
-            <span className="rounded-full bg-stone-100 px-3 py-0.5 text-xs text-stone-700">
-              {VENUE_TYPE_LABELS[venue.venue_type] ?? venue.venue_type}
-            </span>
+      <Card className="bg-secondary-background">
+        <CardHeader className="flex flex-wrap items-start justify-between gap-4 sm:flex-row">
+          <div className="space-y-2">
+            <div className="flex flex-wrap items-center gap-2">
+              <CardTitle className="text-2xl">{venue.name}</CardTitle>
+              <Badge variant="default" className="bg-main font-heading">
+                {VENUE_TYPE_LABELS[venue.venue_type] ?? venue.venue_type}
+              </Badge>
+            </div>
+            <p className="flex items-center gap-1.5 text-sm text-foreground/80">
+              <MapPin className="size-4 shrink-0" />
+              <span>
+                {venue.city} — {venue.address}
+              </span>
+            </p>
+            {venue.description ? (
+              <p className="pt-1 text-sm text-foreground/85">{venue.description}</p>
+            ) : null}
           </div>
-          <p className="text-sm text-stone-600">
-            {venue.city} — {venue.address}
-          </p>
-          {venue.description ? (
-            <p className="pt-1 text-sm text-stone-600">{venue.description}</p>
-          ) : null}
-        </div>
 
-        <Link
-          href="/"
-          className="text-sm font-medium text-stone-700 underline hover:text-stone-900"
-        >
-          بازگشت به فهرست کافه‌ها
-        </Link>
-      </div>
+          <Link
+            href="/"
+            className={buttonVariants({ variant: "neutral", size: "sm" })}
+          >
+            <ArrowRight className="size-4" />
+            بازگشت به فهرست کافه‌ها
+          </Link>
+        </CardHeader>
+      </Card>
 
       <Suspense
         fallback={
-          <div className="flex h-[380px] w-full items-center justify-center rounded-xl border border-stone-200 bg-stone-100 text-sm text-stone-600 sm:h-[480px]">
+          <div className="flex h-[380px] w-full items-center justify-center rounded-base border-2 border-border bg-secondary-background text-sm font-heading shadow-shadow sm:h-[480px]">
             در حال بارگذاری...
           </div>
         }
@@ -124,58 +134,62 @@ export default async function VenueDetailPage({
         />
       </Suspense>
 
-      <div className="rounded-xl border border-stone-200 bg-white p-5 space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <h2 className="text-lg font-bold text-stone-900">نظرات مشتریان</h2>
+      <Card className="bg-secondary-background">
+        <CardHeader className="flex flex-wrap items-center justify-between gap-3 border-b-2 border-border sm:flex-row">
+          <CardTitle className="text-lg">نظرات مشتریان</CardTitle>
           {venueReviews.average_rating !== null ? (
             <div className="flex items-center gap-2 text-sm">
-              <span className="font-bold text-amber-600">
+              <Badge variant="default" className="bg-amber-300 font-heading">
                 ★ {venueReviews.average_rating.toFixed(1)}
-              </span>
-              <span className="text-stone-600">({venueReviews.review_count} نظر)</span>
+              </Badge>
+              <span className="text-foreground/75">({venueReviews.review_count} نظر)</span>
             </div>
           ) : (
-            <span className="text-xs text-stone-500">({venueReviews.review_count} نظر)</span>
+            <span className="text-xs text-foreground/70">({venueReviews.review_count} نظر)</span>
           )}
-        </div>
+        </CardHeader>
 
-        {venueReviews.review_count === 0 ? (
-          <p className="text-sm text-stone-500">هنوز نظری ثبت نشده است.</p>
-        ) : (
-          <div className="space-y-3">
-            {venueReviews.reviews.map((review) => (
-              <div
-                key={review.id}
-                className="rounded-lg border border-stone-200 bg-stone-50 p-4 space-y-1.5 text-sm"
-              >
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex items-center gap-2">
-                    <span className="font-semibold text-stone-900">{review.reviewer_name}</span>
-                    <span className="text-xs text-stone-500">میز {review.table_number}</span>
-                  </div>
-                  <div className="flex items-center gap-3 text-xs">
-                    <span className="font-bold text-amber-600">★ {review.rating} از ۵</span>
-                    <span className="text-stone-500">{formatJalaliDate(review.created_at)}</span>
-                  </div>
-                </div>
-                <p className="text-stone-700">{review.text}</p>
-              </div>
-            ))}
-
-            {venueReviews.reviews.length < venueReviews.review_count && reviewsLimit < 100 ? (
-              <div>
-                <Link
-                  href={`/venues/${encodeURIComponent(venue.slug)}?reviews_limit=${Math.min(100, reviewsLimit + 20)}`}
-                  scroll={false}
-                  className="inline-block rounded-lg border border-stone-300 px-4 py-2 text-xs font-medium text-stone-800 hover:bg-stone-100"
+        <CardContent>
+          {venueReviews.review_count === 0 ? (
+            <p className="text-sm text-foreground/70">هنوز نظری ثبت نشده است.</p>
+          ) : (
+            <div className="space-y-3">
+              {venueReviews.reviews.map((review) => (
+                <div
+                  key={review.id}
+                  className="space-y-2 rounded-base border-2 border-border bg-background p-4 text-sm"
                 >
-                  نمایش نظرات بیشتر
-                </Link>
-              </div>
-            ) : null}
-          </div>
-        )}
-      </div>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <span className="font-heading">{review.reviewer_name}</span>
+                      <Badge variant="neutral">میز {review.table_number}</Badge>
+                    </div>
+                    <div className="flex items-center gap-3 text-xs">
+                      <Badge variant="default" className="bg-amber-300 font-heading">
+                        ★ {review.rating} از ۵
+                      </Badge>
+                      <span className="text-foreground/70">{formatJalaliDate(review.created_at)}</span>
+                    </div>
+                  </div>
+                  <p className="text-foreground/90">{review.text}</p>
+                </div>
+              ))}
+
+              {venueReviews.reviews.length < venueReviews.review_count && reviewsLimit < 100 ? (
+                <div className="pt-2">
+                  <Link
+                    href={`/venues/${encodeURIComponent(venue.slug)}?reviews_limit=${Math.min(100, reviewsLimit + 20)}`}
+                    scroll={false}
+                    className={buttonVariants({ variant: "neutral", size: "sm" })}
+                  >
+                    نمایش نظرات بیشتر
+                  </Link>
+                </div>
+              ) : null}
+            </div>
+          )}
+        </CardContent>
+      </Card>
     </section>
   );
 }

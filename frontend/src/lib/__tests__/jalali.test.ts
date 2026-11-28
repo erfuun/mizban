@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest";
 
-import { formatJalaliDate } from "../jalali";
+import {
+  formatJalaliDate,
+  formatJalaliFromIsoDate,
+  getJalaliMonthLength,
+  getJalaliPartsFromIsoDate,
+  jalaliToIsoDate,
+} from "../jalali";
 
 describe("formatJalaliDate (ARCH-006 presentation-only Jalali)", () => {
   it("converts known ISO UTC dates across the Persian New Year boundary", () => {
@@ -25,5 +31,15 @@ describe("formatJalaliDate (ARCH-006 presentation-only Jalali)", () => {
 
   it("throws RangeError on invalid date input", () => {
     expect(() => formatJalaliDate("not-a-date")).toThrow(RangeError);
+  });
+
+  it("converts between Gregorian YYYY-MM-DD and Jalali parts accurately including leap years", () => {
+    expect(getJalaliMonthLength(1403, 12)).toBe(30);
+    expect(getJalaliMonthLength(1404, 12)).toBe(29);
+    expect(jalaliToIsoDate(1405, 9, 1)).toBe("2026-11-22");
+    expect(getJalaliPartsFromIsoDate("2026-11-22")).toEqual({ jy: 1405, jm: 9, jd: 1 });
+    expect(formatJalaliFromIsoDate(jalaliToIsoDate(1403, 12, 30), { latinDigits: true })).toBe(
+      "1403/12/30"
+    );
   });
 });

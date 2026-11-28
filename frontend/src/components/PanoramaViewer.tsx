@@ -3,6 +3,7 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import "pannellum/build/pannellum.css";
 
+import { Alert, AlertDescription } from "@/components/ui/alert";
 import type { PublicTablePinOut } from "@/lib/api";
 import { mapPinsToHotspots } from "@/lib/panorama";
 import type { PannellumViewerInstance } from "@/types/pannellum";
@@ -55,11 +56,11 @@ export default function PanoramaViewer({
       const isSelected = Number(btn.dataset.pinId) === selectedPinId;
       btn.setAttribute("aria-pressed", String(isSelected));
       if (isSelected) {
-        btn.classList.add("ring-4", "ring-amber-400", "bg-amber-600");
-        btn.classList.remove("bg-stone-900/90");
+        btn.classList.add("bg-main", "text-main-foreground", "scale-105", "ring-2", "ring-black");
+        btn.classList.remove("bg-secondary-background", "text-foreground");
       } else {
-        btn.classList.remove("ring-4", "ring-amber-400", "bg-amber-600");
-        btn.classList.add("bg-stone-900/90");
+        btn.classList.remove("bg-main", "text-main-foreground", "scale-105", "ring-2", "ring-black");
+        btn.classList.add("bg-secondary-background", "text-foreground");
       }
     });
   }, [selectedPinId]);
@@ -101,7 +102,7 @@ export default function PanoramaViewer({
               btn.dataset.pinId = String(hs.pinId);
               btn.setAttribute("aria-label", `میز ${hs.label}`);
               btn.className =
-                "flex min-h-[44px] min-w-[44px] items-center justify-center gap-1.5 rounded-full border-2 border-white bg-stone-900/90 px-3 py-1.5 text-xs font-bold text-white shadow-lg transition hover:scale-105 focus:outline-none";
+                "flex min-h-[44px] min-w-[44px] items-center justify-center gap-1.5 rounded-base border-2 border-border bg-secondary-background px-3 py-1.5 text-xs font-heading text-foreground shadow-shadow transition hover:scale-105 focus:outline-none";
               btn.textContent = `${index + 1}. ${hs.label}`;
 
               btn.addEventListener("click", (e) => {
@@ -152,18 +153,17 @@ export default function PanoramaViewer({
 
   if (!webglSupported) {
     return (
-      <div
-        role="alert"
-        className="flex h-80 items-center justify-center rounded-xl border border-amber-200 bg-amber-50 p-6 text-center text-sm text-amber-900"
-      >
-        مرورگر یا دستگاه شما از نمایشگر سه‌بعدی (WebGL) پشتیبانی نمی‌کند.
-      </div>
+      <Alert className="flex h-80 items-center justify-center bg-amber-100 p-6 text-center">
+        <AlertDescription>
+          مرورگر یا دستگاه شما از نمایشگر سه‌بعدی (WebGL) پشتیبانی نمی‌کند.
+        </AlertDescription>
+      </Alert>
     );
   }
 
   return (
     <div
-      className="relative h-[380px] w-full overflow-hidden rounded-xl border border-stone-200 bg-stone-900 sm:h-[480px]"
+      className="relative h-[380px] w-full overflow-hidden rounded-base border-2 border-border bg-black shadow-shadow sm:h-[480px]"
       onPointerDown={(e) => {
         pointerDownPosRef.current = { x: e.clientX, y: e.clientY };
       }}
@@ -184,7 +184,7 @@ export default function PanoramaViewer({
       <div ref={containerRef} className="h-full w-full" />
 
       {loading ? (
-        <div className="pointer-events-none absolute inset-0 flex items-center justify-center bg-stone-900/75 text-sm text-white">
+        <div className="pointer-events-none absolute inset-0 flex items-center justify-center bg-black/75 text-sm font-heading text-white">
           در حال بارگذاری نمای ۳۶۰ درجه...
         </div>
       ) : null}
@@ -192,7 +192,7 @@ export default function PanoramaViewer({
       {loadError ? (
         <div
           role="alert"
-          className="absolute inset-0 flex items-center justify-center bg-stone-900/90 p-6 text-center text-sm text-red-200"
+          className="absolute inset-0 flex items-center justify-center bg-black/90 p-6 text-center text-sm font-heading text-red-200"
         >
           {loadError}
         </div>

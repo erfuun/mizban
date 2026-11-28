@@ -3,7 +3,13 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import React, { useEffect, useReducer, useState } from "react";
+import { Wallet } from "lucide-react";
 
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Badge } from "@/components/ui/badge";
+import { Button, buttonVariants } from "@/components/ui/button";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Textarea } from "@/components/ui/textarea";
 import {
   ApiError,
   cancelBooking,
@@ -201,24 +207,25 @@ export default function MyBookingsPage() {
   if (authLoading || (!user && !authLoading)) {
     return (
       <div className="space-y-4">
-        <div className="h-8 w-40 animate-pulse rounded bg-stone-200" />
-        <div className="h-32 animate-pulse rounded-xl bg-stone-200" />
+        <div className="h-10 w-44 animate-pulse rounded-base border-2 border-border bg-secondary-background shadow-shadow" />
+        <div className="h-32 animate-pulse rounded-base border-2 border-border bg-secondary-background shadow-shadow" />
       </div>
     );
   }
 
   if (!isCustomer) {
     return (
-      <div
-        role="alert"
-        className="mx-auto max-w-lg space-y-3 rounded-xl border border-amber-200 bg-white p-6"
-      >
-        <h1 className="text-lg font-bold text-stone-900">دسترسی مشتری</h1>
-        <p className="text-sm text-stone-700">این صفحه مخصوص حساب‌های مشتری است.</p>
-        <Link href="/" className="text-sm font-medium text-stone-900 underline">
-          بازگشت به صفحه اصلی
-        </Link>
-      </div>
+      <Card role="alert" className="mx-auto max-w-lg bg-secondary-background">
+        <CardHeader>
+          <CardTitle className="text-lg">دسترسی مشتری</CardTitle>
+          <CardDescription>این صفحه مخصوص حساب‌های مشتری است.</CardDescription>
+        </CardHeader>
+        <CardContent>
+          <Link href="/" className={buttonVariants({ variant: "default" })}>
+            بازگشت به صفحه اصلی
+          </Link>
+        </CardContent>
+      </Card>
     );
   }
 
@@ -226,362 +233,345 @@ export default function MyBookingsPage() {
     <section className="space-y-8">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold text-stone-900">رزروهای من</h1>
-          <p className="text-sm text-stone-600">
+          <h1 className="text-2xl font-heading">رزروهای من</h1>
+          <p className="text-sm text-foreground/80">
             مشاهده رزروها، رسید تفکیک‌شده، لغو رزرو و موجودی کیف پول درون‌برنامه‌ای
           </p>
         </div>
-        <Link
-          href="/"
-          className="text-sm font-medium text-stone-700 underline hover:text-stone-900"
-        >
+        <Link href="/" className={buttonVariants({ variant: "neutral", size: "sm" })}>
           مشاهده کافه‌ها
         </Link>
       </div>
 
       {loadError ? (
-        <div
-          role="alert"
-          className="rounded-xl border border-red-200 bg-red-50 p-5 text-sm text-red-900"
-        >
-          {loadError}
-        </div>
+        <Alert className="bg-red-100 text-red-950">
+          <AlertDescription>{loadError}</AlertDescription>
+        </Alert>
       ) : null}
 
-      {/* Wallet Section (display-only, non-withdrawable) */}
-      <div className="rounded-xl border border-stone-200 bg-white p-5 space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <h2 className="text-lg font-bold text-stone-900">کیف پول درون‌برنامه‌ای</h2>
-            <p className="text-xs text-stone-600">{WALLET_NON_WITHDRAWABLE_NOTE}</p>
+      <Card className="bg-secondary-background">
+        <CardHeader className="flex flex-wrap items-center justify-between gap-3 sm:flex-row">
+          <div className="space-y-1">
+            <CardTitle className="flex items-center gap-2 text-lg">
+              <Wallet className="size-5" />
+              کیف پول درون‌برنامه‌ای
+            </CardTitle>
+            <CardDescription>{WALLET_NON_WITHDRAWABLE_NOTE}</CardDescription>
           </div>
-          <div className="rounded-lg bg-stone-100 px-4 py-2 text-left">
-            <div className="text-xs text-stone-500">موجودی فعلی</div>
-            <div className="text-lg font-bold text-stone-900">
+          <div className="rounded-base border-2 border-border bg-main px-4 py-2 text-left shadow-shadow">
+            <div className="text-xs font-base">موجودی فعلی</div>
+            <div className="text-lg font-heading">
               {loading ? "..." : formatToman(wallet?.balance_toman ?? 0)}
             </div>
           </div>
-        </div>
+        </CardHeader>
 
-        {wallet && wallet.entries.length > 0 ? (
-          <div className="space-y-2 border-t border-stone-100 pt-3">
-            <h3 className="text-xs font-semibold text-stone-600">تراکنش‌های اخیر</h3>
-            <ul className="divide-y divide-stone-100 text-xs">
-              {wallet.entries.map((entry) => (
-                <li
-                  key={entry.id}
-                  className="flex flex-wrap items-center justify-between gap-2 py-2"
-                >
-                  <div>
-                    <span className="font-semibold text-stone-900">
-                      {getWalletDirectionLabel(entry.direction)}
-                    </span>
-                    <span className="mx-2 text-stone-400">•</span>
-                    <span className="text-stone-700">{entry.reason}</span>
-                  </div>
-                  <div className="flex items-center gap-3">
-                    <span className="text-stone-500">{entry.jalali_date}</span>
-                    <span className="font-bold text-stone-900">
-                      {formatToman(entry.amount_toman)}
-                    </span>
-                  </div>
-                </li>
-              ))}
-            </ul>
-          </div>
-        ) : !loading ? (
-          <p className="text-xs text-stone-500">هنوز تراکنشی در کیف پول شما ثبت نشده است.</p>
-        ) : null}
-      </div>
+        <CardContent>
+          {wallet && wallet.entries.length > 0 ? (
+            <div className="space-y-2 border-t-2 border-border pt-3">
+              <h3 className="text-xs font-heading text-foreground/80">تراکنش‌های اخیر</h3>
+              <ul className="divide-y-2 divide-border text-xs">
+                {wallet.entries.map((entry) => (
+                  <li
+                    key={entry.id}
+                    className="flex flex-wrap items-center justify-between gap-2 py-2.5"
+                  >
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Badge variant="default">{getWalletDirectionLabel(entry.direction)}</Badge>
+                      <span>{entry.reason}</span>
+                    </div>
+                    <div className="flex items-center gap-3">
+                      <span className="text-foreground/70">{entry.jalali_date}</span>
+                      <span className="font-heading">{formatToman(entry.amount_toman)}</span>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ) : !loading ? (
+            <p className="text-xs text-foreground/70">هنوز تراکنشی در کیف پول شما ثبت نشده است.</p>
+          ) : null}
+        </CardContent>
+      </Card>
 
-      {/* Cancel confirmation / result banner */}
       {cancelState.step !== "idle" && cancelState.targetBooking ? (
-        <div
+        <Card
           role="region"
           aria-label="تایید لغو رزرو"
-          className="rounded-xl border border-amber-300 bg-amber-50 p-5 space-y-3"
+          className="bg-amber-100"
         >
-          {cancelState.step === "done" && cancelState.result ? (
-            <div className="space-y-2">
-              <h3 className="text-base font-bold text-emerald-900">
-                رزرو #{cancelState.result.booking_id} لغو شد
-              </h3>
-              <p className="text-sm text-stone-800">
-                {cancelState.result.refunded_to_wallet_toman > 0
-                  ? `مبلغ ${formatToman(cancelState.result.refunded_to_wallet_toman)} به کیف پول شما واریز شد. موجودی جدید: ${formatToman(cancelState.result.wallet_balance_toman ?? wallet?.balance_toman ?? 0)}`
-                  : "بدون بازپرداخت — قفل رزرو با موفقیت آزاد شد."}
-              </p>
-              <button
-                type="button"
-                onClick={() => dispatchCancel({ type: "RESET" })}
-                className="rounded-lg bg-stone-900 px-4 py-2 text-xs font-medium text-white"
-              >
-                بستن
-              </button>
-            </div>
-          ) : (
-            (() => {
-              const summary = getCancelConfirmationSummary(cancelState.targetBooking);
-              return (
-                <div className="space-y-3">
-                  <h3 className="text-base font-bold text-stone-900">
-                    تایید لغو رزرو #{cancelState.targetBooking.booking_id} —{" "}
-                    {cancelState.targetBooking.venue_name}
-                  </h3>
-                  <p className="text-sm text-stone-800">{summary.refundText}</p>
-                  <p className="text-xs text-stone-700">{summary.addonsNote}</p>
-                  {cancelState.errorMessage ? (
-                    <div className="rounded-lg border border-red-200 bg-red-50 p-3 text-xs text-red-800">
-                      {cancelState.errorMessage}
+          <CardContent className="space-y-3">
+            {cancelState.step === "done" && cancelState.result ? (
+              <div className="space-y-3">
+                <h3 className="text-base font-heading">
+                  رزرو #{cancelState.result.booking_id} لغو شد
+                </h3>
+                <p className="text-sm">
+                  {cancelState.result.refunded_to_wallet_toman > 0
+                    ? `مبلغ ${formatToman(cancelState.result.refunded_to_wallet_toman)} به کیف پول شما واریز شد. موجودی جدید: ${formatToman(cancelState.result.wallet_balance_toman ?? wallet?.balance_toman ?? 0)}`
+                    : "بدون بازپرداخت — قفل رزرو با موفقیت آزاد شد."}
+                </p>
+                <Button type="button" size="sm" onClick={() => dispatchCancel({ type: "RESET" })}>
+                  بستن
+                </Button>
+              </div>
+            ) : (
+              (() => {
+                const summary = getCancelConfirmationSummary(cancelState.targetBooking);
+                return (
+                  <div className="space-y-3">
+                    <h3 className="text-base font-heading">
+                      تایید لغو رزرو #{cancelState.targetBooking.booking_id} —{" "}
+                      {cancelState.targetBooking.venue_name}
+                    </h3>
+                    <p className="text-sm">{summary.refundText}</p>
+                    <p className="text-xs text-foreground/80">{summary.addonsNote}</p>
+                    {cancelState.errorMessage ? (
+                      <Alert className="bg-red-100 p-3 text-xs text-red-950">
+                        <AlertDescription>{cancelState.errorMessage}</AlertDescription>
+                      </Alert>
+                    ) : null}
+                    <div className="flex flex-wrap gap-2">
+                      <Button
+                        type="button"
+                        disabled={cancelState.step === "cancelling"}
+                        onClick={() => void handleConfirmCancel()}
+                        className="min-h-[44px] bg-red-500 text-white"
+                      >
+                        {cancelState.step === "cancelling" ? "در حال لغو..." : "تایید نهایی لغو رزرو"}
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="neutral"
+                        onClick={() => dispatchCancel({ type: "RESET" })}
+                        className="min-h-[44px]"
+                      >
+                        انصراف
+                      </Button>
                     </div>
-                  ) : null}
-                  <div className="flex flex-wrap gap-2">
-                    <button
-                      type="button"
-                      disabled={cancelState.step === "cancelling"}
-                      onClick={() => void handleConfirmCancel()}
-                      className="min-h-[44px] rounded-lg bg-red-700 px-4 py-2 text-xs font-semibold text-white hover:bg-red-800 disabled:opacity-50"
-                    >
-                      {cancelState.step === "cancelling" ? "در حال لغو..." : "تایید نهایی لغو رزرو"}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => dispatchCancel({ type: "RESET" })}
-                      className="min-h-[44px] rounded-lg border border-stone-300 bg-white px-4 py-2 text-xs font-medium text-stone-700"
-                    >
-                      انصراف
-                    </button>
                   </div>
-                </div>
-              );
-            })()
-          )}
-        </div>
+                );
+              })()
+            )}
+          </CardContent>
+        </Card>
       ) : null}
 
-      {/* Bookings List */}
       {loading ? (
         <div className="space-y-3">
-          <div className="h-28 animate-pulse rounded-xl bg-stone-200" />
-          <div className="h-28 animate-pulse rounded-xl bg-stone-200" />
+          <div className="h-28 animate-pulse rounded-base border-2 border-border bg-secondary-background shadow-shadow" />
+          <div className="h-28 animate-pulse rounded-base border-2 border-border bg-secondary-background shadow-shadow" />
         </div>
       ) : bookings.length === 0 ? (
-        <div className="rounded-xl border border-stone-200 bg-white p-8 text-center text-sm text-stone-600">
-          هنوز رزروی ثبت نکرده‌اید.
-        </div>
+        <Card className="bg-secondary-background p-8 text-center">
+          <p className="text-sm font-heading text-foreground/75">هنوز رزروی ثبت نکرده‌اید.</p>
+        </Card>
       ) : (
         <div className="space-y-4">
           {bookings.map((b) => (
-            <div
-              key={b.booking_id}
-              className="rounded-xl border border-stone-200 bg-white p-5 shadow-sm space-y-3"
-            >
-              <div className="flex flex-wrap items-start justify-between gap-3">
+            <Card key={b.booking_id} className="bg-secondary-background">
+              <CardHeader className="flex flex-wrap items-start justify-between gap-3 sm:flex-row">
                 <div className="space-y-1">
                   <div className="flex flex-wrap items-center gap-2">
-                    <h2 className="text-base font-bold text-stone-900">
+                    <CardTitle className="text-base">
                       #{b.booking_id} — {b.venue_name}
-                    </h2>
-                    <span className="rounded-full bg-stone-100 px-2.5 py-0.5 text-xs font-medium text-stone-800">
-                      {getCustomerBookingStatusLabel(b.status)}
-                    </span>
+                    </CardTitle>
+                    <Badge variant="default">{getCustomerBookingStatusLabel(b.status)}</Badge>
                   </div>
-                  <p className="text-xs text-stone-600">
+                  <CardDescription>
                     میز: {b.table_number} • زمان: {b.start_jalali} تا {b.end_jalali}
-                  </p>
+                  </CardDescription>
                 </div>
 
                 <div className="flex flex-wrap gap-2">
-                  <button
+                  <Button
                     type="button"
+                    variant="neutral"
+                    size="sm"
                     onClick={() => void handleOpenReceipt(b.booking_id)}
-                    className="min-h-[40px] rounded-lg border border-stone-300 px-3 py-1.5 text-xs font-medium text-stone-800 hover:bg-stone-100"
+                    className="min-h-[40px]"
                   >
                     مشاهده رسید
-                  </button>
+                  </Button>
                   {b.is_cancellable ? (
-                    <button
+                    <Button
                       type="button"
+                      variant="neutral"
+                      size="sm"
                       onClick={() => dispatchCancel({ type: "OPEN_CONFIRM", booking: b })}
-                      className="min-h-[40px] rounded-lg bg-red-50 px-3 py-1.5 text-xs font-semibold text-red-800 border border-red-200 hover:bg-red-100"
+                      className="min-h-[40px] bg-red-200 text-red-950"
                     >
                       لغو رزرو
-                    </button>
+                    </Button>
                   ) : null}
                   {b.status === "COMPLETED" && !reviewsByBookingId[b.booking_id] ? (
-                    <button
+                    <Button
                       type="button"
+                      size="sm"
                       onClick={() => openReviewForm(b.booking_id)}
-                      className="min-h-[40px] rounded-lg bg-stone-900 px-3 py-1.5 text-xs font-semibold text-white hover:bg-stone-800"
+                      className="min-h-[40px]"
                     >
                       ثبت نظر
-                    </button>
+                    </Button>
                   ) : null}
                 </div>
-              </div>
+              </CardHeader>
 
-              <div className="grid gap-2 rounded-lg bg-stone-50 p-3 text-xs sm:grid-cols-2">
-                <div className="flex justify-between">
-                  <span className="text-stone-600">مبلغ آنلاین (هزینه میز):</span>
-                  <strong className="text-stone-900">{formatToman(b.amount_online_toman)}</strong>
+              <CardContent className="space-y-3">
+                <div className="grid gap-2 rounded-base border-2 border-border bg-background p-3 text-xs sm:grid-cols-2">
+                  <div className="flex justify-between">
+                    <span className="text-foreground/75">مبلغ آنلاین (هزینه میز):</span>
+                    <strong>{formatToman(b.amount_online_toman)}</strong>
+                  </div>
+                  <div className="flex justify-between">
+                    <span className="text-foreground/75">پرداخت حضوری در کافه (افزودنی‌ها):</span>
+                    <strong>{formatToman(b.amount_in_person_toman)}</strong>
+                  </div>
                 </div>
-                <div className="flex justify-between">
-                  <span className="text-stone-600">پرداخت حضوری در کافه (افزودنی‌ها):</span>
-                  <strong className="text-stone-900">
-                    {formatToman(b.amount_in_person_toman)}
-                  </strong>
-                </div>
-              </div>
 
-              {reviewsByBookingId[b.booking_id] ? (
-                <div className="rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-xs space-y-1">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="font-semibold text-emerald-950">نظر ثبت‌شده شما</span>
+                {reviewsByBookingId[b.booking_id] ? (
+                  <div className="space-y-1 rounded-base border-2 border-border bg-main/25 p-3 text-xs">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="font-heading">نظر ثبت‌شده شما</span>
+                      <div className="flex items-center gap-2">
+                        <Badge variant="default" className="bg-amber-300 font-heading">
+                          ★ {reviewsByBookingId[b.booking_id]!.rating} از ۵
+                        </Badge>
+                        <span className="text-foreground/75">
+                          {formatJalaliDate(reviewsByBookingId[b.booking_id]!.created_at)}
+                        </span>
+                      </div>
+                    </div>
+                    <p>{reviewsByBookingId[b.booking_id]!.text}</p>
+                  </div>
+                ) : null}
+
+                {reviewFormBookingId === b.booking_id && !reviewsByBookingId[b.booking_id] ? (
+                  <form
+                    onSubmit={(e) => void handleSubmitReview(e, b.booking_id)}
+                    className="space-y-3 rounded-base border-2 border-border bg-background p-4 text-xs"
+                  >
+                    <div className="space-y-1.5">
+                      <div className="font-heading">امتیاز شما (۱ تا ۵ ستاره):</div>
+                      <div
+                        role="radiogroup"
+                        aria-label="امتیاز از ۱ تا ۵ ستاره"
+                        className="flex flex-wrap gap-2"
+                      >
+                        {[1, 2, 3, 4, 5].map((star) => (
+                          <Button
+                            key={star}
+                            type="button"
+                            role="radio"
+                            aria-checked={reviewRating === star}
+                            aria-label={`${star} ستاره`}
+                            variant={reviewRating === star ? "default" : "neutral"}
+                            size="xs"
+                            onClick={() => setReviewRating(star)}
+                            className={reviewRating === star ? "bg-amber-300" : ""}
+                          >
+                            ★ {star}
+                          </Button>
+                        ))}
+                      </div>
+                    </div>
+
+                    <div className="space-y-1">
+                      <div className="flex items-center justify-between">
+                        <label htmlFor={`review-text-${b.booking_id}`} className="font-heading">
+                          متن نظر
+                        </label>
+                        <span className="text-[11px] text-foreground/70">
+                          {reviewText.trim().length} / ۱۰۰۰
+                        </span>
+                      </div>
+                      <Textarea
+                        id={`review-text-${b.booking_id}`}
+                        aria-label="متن نظر"
+                        rows={3}
+                        value={reviewText}
+                        onChange={(e) => setReviewText(e.target.value)}
+                        placeholder="تجربه خود از این میز و کافه را بنویسید..."
+                      />
+                    </div>
+
+                    {reviewError ? (
+                      <Alert className="bg-red-100 p-2.5 text-xs text-red-950">
+                        <AlertDescription>{reviewError}</AlertDescription>
+                      </Alert>
+                    ) : null}
+
                     <div className="flex items-center gap-2">
-                      <span className="font-bold text-amber-700">
-                        ★ {reviewsByBookingId[b.booking_id]!.rating} از ۵
-                      </span>
-                      <span className="text-stone-600">
-                        {formatJalaliDate(reviewsByBookingId[b.booking_id]!.created_at)}
-                      </span>
+                      <Button type="submit" size="sm" disabled={submittingReview}>
+                        {submittingReview ? "در حال ثبت..." : "ارسال نظر"}
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="neutral"
+                        size="sm"
+                        onClick={() => {
+                          setReviewFormBookingId(null);
+                          setReviewError(null);
+                        }}
+                      >
+                        انصراف
+                      </Button>
                     </div>
-                  </div>
-                  <p className="text-stone-800">{reviewsByBookingId[b.booking_id]!.text}</p>
-                </div>
-              ) : null}
+                  </form>
+                ) : null}
 
-              {reviewFormBookingId === b.booking_id && !reviewsByBookingId[b.booking_id] ? (
-                <form
-                  onSubmit={(e) => void handleSubmitReview(e, b.booking_id)}
-                  className="rounded-lg border border-stone-200 bg-stone-50 p-4 space-y-3 text-xs"
-                >
-                  <div className="space-y-1.5">
-                    <div className="font-semibold text-stone-800">امتیاز شما (۱ تا ۵ ستاره):</div>
-                    <div
-                      role="radiogroup"
-                      aria-label="امتیاز از ۱ تا ۵ ستاره"
-                      className="flex flex-wrap gap-2"
-                    >
-                      {[1, 2, 3, 4, 5].map((star) => (
-                        <button
-                          key={star}
-                          type="button"
-                          role="radio"
-                          aria-checked={reviewRating === star}
-                          aria-label={`${star} ستاره`}
-                          onClick={() => setReviewRating(star)}
-                          className={`rounded-lg border px-3 py-1.5 font-medium ${
-                            reviewRating === star
-                              ? "border-amber-500 bg-amber-50 text-amber-900"
-                              : "border-stone-300 bg-white text-stone-700"
-                          }`}
-                        >
-                          ★ {star}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
+                {selectedBookingId === b.booking_id ? (
+                  <div className="space-y-3 rounded-base border-2 border-border bg-background p-4 text-xs">
+                    {loadingReceipt ? (
+                      <p className="text-foreground/75">در حال دریافت رسید...</p>
+                    ) : receiptError || !receipt ? (
+                      <p className="font-heading text-amber-900">
+                        {receiptError ?? "رسید برای این رزرو در دسترس نیست."}
+                      </p>
+                    ) : (
+                      <div className="space-y-3">
+                        <div className="flex justify-between border-b-2 border-border pb-2">
+                          <span className="font-heading">بخش پرداخت آنلاین</span>
+                          <span className="font-heading">
+                            {formatToman(receipt.total_online_toman)}
+                          </span>
+                        </div>
+                        <div className="text-foreground/80">
+                          درگاه: {receipt.paid_online.provider_name ?? "نامشخص"} • کارت:{" "}
+                          <span dir="ltr">{receipt.paid_online.card_pan_masked ?? "—"}</span>
+                        </div>
 
-                  <div className="space-y-1">
-                    <div className="flex items-center justify-between">
-                      <label htmlFor={`review-text-${b.booking_id}`} className="font-semibold text-stone-800">
-                        متن نظر
-                      </label>
-                      <span className="text-[11px] text-stone-500">
-                        {reviewText.trim().length} / ۱۰۰۰
-                      </span>
-                    </div>
-                    <textarea
-                      id={`review-text-${b.booking_id}`}
-                      aria-label="متن نظر"
-                      rows={3}
-                      value={reviewText}
-                      onChange={(e) => setReviewText(e.target.value)}
-                      placeholder="تجربه خود از این میز و کافه را بنویسید..."
-                      className="w-full rounded-lg border border-stone-300 bg-white p-2.5 text-sm"
-                    />
-                  </div>
+                        <div className="flex justify-between border-b-2 border-border pb-2 pt-1">
+                          <span className="font-heading">پرداخت حضوری در کافه</span>
+                          <span className="font-heading">
+                            {formatToman(receipt.total_in_person_toman)}
+                          </span>
+                        </div>
+                        {receipt.payable_in_person.items.length === 0 ? (
+                          <p className="text-foreground/70">بدون افزودنی</p>
+                        ) : (
+                          <ul className="space-y-1">
+                            {receipt.payable_in_person.items.map((item) => (
+                              <li key={item.addon_id} className="flex justify-between">
+                                <span>{item.title}</span>
+                                <span className="font-heading">
+                                  {formatToman(item.line_total_toman)}
+                                </span>
+                              </li>
+                            ))}
+                          </ul>
+                        )}
 
-                  {reviewError ? (
-                    <div
-                      role="alert"
-                      className="rounded-lg border border-red-200 bg-red-50 p-2.5 text-xs text-red-800"
-                    >
-                      {reviewError}
-                    </div>
-                  ) : null}
-
-                  <div className="flex items-center gap-2">
-                    <button
-                      type="submit"
-                      disabled={submittingReview}
-                      className="min-h-[38px] rounded-lg bg-stone-900 px-4 py-1.5 text-xs font-medium text-white hover:bg-stone-800 disabled:opacity-50"
-                    >
-                      {submittingReview ? "در حال ثبت..." : "ارسال نظر"}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setReviewFormBookingId(null);
-                        setReviewError(null);
-                      }}
-                      className="min-h-[38px] rounded-lg border border-stone-300 bg-white px-4 py-1.5 text-xs text-stone-700"
-                    >
-                      انصراف
-                    </button>
-                  </div>
-                </form>
-              ) : null}
-
-              {selectedBookingId === b.booking_id ? (
-                <div className="rounded-lg border border-stone-200 bg-stone-50 p-4 text-xs space-y-3">
-                  {loadingReceipt ? (
-                    <p className="text-stone-600">در حال دریافت رسید...</p>
-                  ) : receiptError || !receipt ? (
-                    <p className="text-amber-900">
-                      {receiptError ?? "رسید برای این رزرو در دسترس نیست."}
-                    </p>
-                  ) : (
-                    <div className="space-y-3">
-                      <div className="flex justify-between border-b border-stone-200 pb-2">
-                        <span className="font-semibold text-stone-900">بخش پرداخت آنلاین</span>
-                        <span className="font-bold text-stone-900">
-                          {formatToman(receipt.total_online_toman)}
-                        </span>
+                        <div className="flex justify-between border-t-2 border-border pt-2 font-heading">
+                          <span>جمع کل:</span>
+                          <span>{formatToman(receipt.grand_total_toman)}</span>
+                        </div>
                       </div>
-                      <div className="text-stone-600">
-                        درگاه: {receipt.paid_online.provider_name ?? "نامشخص"} • کارت:{" "}
-                        <span dir="ltr">{receipt.paid_online.card_pan_masked ?? "—"}</span>
-                      </div>
-
-                      <div className="flex justify-between border-b border-stone-200 pb-2 pt-1">
-                        <span className="font-semibold text-stone-900">پرداخت حضوری در کافه</span>
-                        <span className="font-bold text-stone-900">
-                          {formatToman(receipt.total_in_person_toman)}
-                        </span>
-                      </div>
-                      {receipt.payable_in_person.items.length === 0 ? (
-                        <p className="text-stone-500">بدون افزودنی</p>
-                      ) : (
-                        <ul className="space-y-1">
-                          {receipt.payable_in_person.items.map((item) => (
-                            <li key={item.addon_id} className="flex justify-between text-stone-700">
-                              <span>{item.title}</span>
-                              <span>{formatToman(item.line_total_toman)}</span>
-                            </li>
-                          ))}
-                        </ul>
-                      )}
-
-                      <div className="flex justify-between border-t border-stone-300 pt-2 font-bold text-stone-900">
-                        <span>جمع کل:</span>
-                        <span>{formatToman(receipt.grand_total_toman)}</span>
-                      </div>
-                    </div>
-                  )}
-                </div>
-              ) : null}
-            </div>
+                    )}
+                  </div>
+                ) : null}
+              </CardContent>
+            </Card>
           ))}
         </div>
       )}

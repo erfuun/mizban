@@ -1,6 +1,7 @@
 import React from "react";
 
 import { OwnerVenueDashboard } from "@/components/OwnerVenueDashboard";
+import { Alert, AlertDescription } from "@/components/ui/alert";
 
 export default async function OwnerVenueDetailPage({
   params,
@@ -12,9 +13,9 @@ export default async function OwnerVenueDetailPage({
 
   if (!Number.isInteger(venueId) || venueId <= 0) {
     return (
-      <div className="mx-auto max-w-lg rounded-xl border border-red-200 bg-white p-6 text-sm text-red-800">
-        شناسه مجموعه معتبر نیست.
-      </div>
+      <Alert className="mx-auto max-w-lg bg-red-100 text-red-950">
+        <AlertDescription>شناسه مجموعه معتبر نیست.</AlertDescription>
+      </Alert>
     );
   }
 

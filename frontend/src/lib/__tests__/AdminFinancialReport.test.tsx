@@ -3,12 +3,19 @@ import "@testing-library/jest-dom/vitest";
 
 import React from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 import AdminFinancialReportPage from "@/app/admin/financial-report/page";
 import { Header } from "@/components/Header";
 import { ApiError, getFinancialReport, type FinancialReportOut } from "@/lib/api";
+import {
+  formatPersianDigits,
+  getJalaliPartsFromIsoDate,
+  getTehranDateIso,
+  JALALI_MONTH_NAMES,
+  jalaliToIsoDate,
+} from "@/lib/jalali";
 
 const mockRouter = {
   push: vi.fn(),
@@ -197,7 +204,8 @@ describe("T-040 frontend: Admin financial report page & Header", () => {
     render(React.createElement(AdminFinancialReportPage));
     await screen.findByText("گزارش مالی پلتفرم");
 
-    await user.selectOptions(screen.getByLabelText("وضعیت پرداخت"), "FAILED");
+    await user.click(screen.getByLabelText("وضعیت پرداخت"));
+    await user.click(await screen.findByRole("option", { name: "FAILED" }));
 
     await waitFor(() =>
       expect(mockedGetFinancialReport).toHaveBeenLastCalledWith({
@@ -211,8 +219,14 @@ describe("T-040 frontend: Admin financial report page & Header", () => {
     expect(screen.queryByText("۵۰٬۰۰۰ تومان")).toBeInTheDocument();
   });
 
-  it("sends from_date and to_date as picked and omits unset date bounds", async () => {
+  it("sends from_date and to_date as picked from Jalali datepicker and omits unset date bounds", async () => {
+    const user = userEvent.setup();
     mockedGetFinancialReport.mockResolvedValue(makeReport());
+
+    const todayIso = getTehranDateIso(0);
+    const todayParts = getJalaliPartsFromIsoDate(todayIso);
+    const firstDayIso = jalaliToIsoDate(todayParts.jy, todayParts.jm, 1);
+    const firstDayAria = `${formatPersianDigits(1)} ${JALALI_MONTH_NAMES[todayParts.jm - 1]} ${formatPersianDigits(todayParts.jy)}`;
 
     render(React.createElement(AdminFinancialReportPage));
     await screen.findByText("گزارش مالی پلتفرم");
@@ -222,24 +236,22 @@ describe("T-040 frontend: Admin financial report page & Header", () => {
       offset: 0,
     });
 
-    fireEvent.change(screen.getByLabelText("از تاریخ"), {
-      target: { value: "2026-11-01" },
-    });
+    await user.click(screen.getByLabelText("از تاریخ"));
+    await user.click(await screen.findByRole("button", { name: firstDayAria }));
     await waitFor(() =>
       expect(mockedGetFinancialReport).toHaveBeenLastCalledWith({
-        from_date: "2026-11-01",
+        from_date: firstDayIso,
         limit: 50,
         offset: 0,
       })
     );
 
-    fireEvent.change(screen.getByLabelText("تا تاریخ"), {
-      target: { value: "2026-11-28" },
-    });
+    await user.click(screen.getByLabelText("تا تاریخ"));
+    await user.click(await screen.findByRole("button", { name: "امروز" }));
     await waitFor(() =>
       expect(mockedGetFinancialReport).toHaveBeenLastCalledWith({
-        from_date: "2026-11-01",
-        to_date: "2026-11-28",
+        from_date: firstDayIso,
+        to_date: todayIso,
         limit: 50,
         offset: 0,
       })

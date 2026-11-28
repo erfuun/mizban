@@ -1,7 +1,11 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
+import { Bell } from "lucide-react";
 
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import {
   ApiError,
   getUnreadCount,
@@ -114,38 +118,41 @@ export function NotificationsBell() {
 
   return (
     <div className="relative">
-      <button
+      <Button
         type="button"
+        variant="neutral"
+        size="sm"
         aria-label="اعلان‌ها"
         aria-expanded={open}
         onClick={() => void handleToggleOpen()}
-        className="relative inline-flex items-center gap-1.5 rounded-md border border-stone-300 px-3 py-1.5 text-xs font-medium text-stone-800 hover:bg-stone-100"
+        className="relative gap-1.5 text-xs"
       >
+        <Bell className="size-3.5" />
         <span>اعلان‌ها</span>
         {unreadCount > 0 ? (
           <span
             data-testid="notifications-unread-badge"
-            className="inline-flex min-w-[18px] items-center justify-center rounded-full bg-red-600 px-1.5 py-0.5 text-[11px] font-bold text-white"
+            className="inline-flex min-w-[18px] items-center justify-center rounded-base border border-border bg-main px-1.5 py-0.5 text-[11px] font-heading text-main-foreground"
           >
             {unreadCount}
           </span>
         ) : null}
-      </button>
+      </Button>
 
       {open ? (
         <div
           role="region"
           aria-label="فهرست اعلان‌ها"
-          className="absolute left-0 z-30 mt-2 w-80 sm:w-96 rounded-xl border border-stone-200 bg-white p-4 shadow-lg space-y-3"
+          className="absolute left-0 z-30 mt-2 w-80 space-y-3 rounded-base border-2 border-border bg-secondary-background p-4 shadow-shadow sm:w-96"
         >
-          <div className="flex items-center justify-between gap-2 border-b border-stone-200 pb-2">
-            <h2 className="text-sm font-bold text-stone-900">اعلان‌ها</h2>
+          <div className="flex items-center justify-between gap-2 border-b-2 border-border pb-2">
+            <h2 className="text-sm font-heading">اعلان‌ها</h2>
             {notifications.some((n) => !n.is_read) || unreadCount > 0 ? (
               <button
                 type="button"
                 disabled={markingAll}
                 onClick={() => void handleMarkAllRead()}
-                className="text-xs font-medium text-stone-700 underline hover:text-stone-900 disabled:opacity-50"
+                className="text-xs font-heading underline hover:opacity-75 disabled:opacity-50"
               >
                 {markingAll ? "در حال ثبت..." : "علامت‌گذاری همه به‌عنوان خوانده‌شده"}
               </button>
@@ -153,18 +160,15 @@ export function NotificationsBell() {
           </div>
 
           {errorMessage ? (
-            <div
-              role="alert"
-              className="rounded-lg border border-red-200 bg-red-50 p-2.5 text-xs text-red-800"
-            >
-              {errorMessage}
-            </div>
+            <Alert className="bg-red-100 p-2.5 text-xs text-red-950">
+              <AlertDescription>{errorMessage}</AlertDescription>
+            </Alert>
           ) : null}
 
           {loadingList ? (
-            <p className="text-xs text-stone-500">در حال دریافت اعلان‌ها...</p>
+            <p className="text-xs text-foreground/70">در حال دریافت اعلان‌ها...</p>
           ) : notifications.length === 0 ? (
-            <p className="text-xs text-stone-500">اعلانی وجود ندارد.</p>
+            <p className="text-xs text-foreground/70">اعلانی وجود ندارد.</p>
           ) : (
             <div className="max-h-80 space-y-2 overflow-y-auto">
               {notifications.map((n) => (
@@ -173,36 +177,38 @@ export function NotificationsBell() {
                   type="button"
                   onClick={() => void handleMarkRead(n)}
                   data-unread={n.is_read ? "false" : "true"}
-                  className={`w-full rounded-lg border p-3 text-right text-xs space-y-1 transition ${
+                  className={`w-full space-y-1 rounded-base border-2 border-border p-3 text-right text-xs transition ${
                     n.is_read
-                      ? "border-stone-200 bg-white text-stone-600"
-                      : "border-amber-200 bg-amber-50 text-stone-900"
+                      ? "bg-secondary-background text-foreground/70"
+                      : "bg-background text-foreground shadow-shadow"
                   }`}
                 >
                   <div className="flex items-center justify-between gap-2">
-                    <span className={n.is_read ? "font-medium" : "font-bold"}>{n.title}</span>
+                    <span className={n.is_read ? "font-base" : "font-heading"}>{n.title}</span>
                     {!n.is_read ? (
-                      <span className="rounded-full bg-amber-200 px-1.5 py-0.5 text-[10px] font-semibold text-amber-950">
+                      <Badge variant="default" className="bg-main text-[10px] font-heading">
                         خوانده‌نشده
-                      </span>
+                      </Badge>
                     ) : null}
                   </div>
                   <p>{n.body}</p>
-                  <div className="text-[11px] text-stone-500">
+                  <div className="text-[11px] text-foreground/65">
                     {formatJalaliDate(n.created_at, { includeTime: true })}
                   </div>
                 </button>
               ))}
 
               {hasMore ? (
-                <button
+                <Button
                   type="button"
+                  variant="neutral"
+                  size="xs"
                   disabled={loadingMore}
                   onClick={() => void handleLoadMore()}
-                  className="w-full rounded-lg border border-stone-300 py-1.5 text-xs font-medium text-stone-700 hover:bg-stone-100 disabled:opacity-50"
+                  className="w-full"
                 >
                   {loadingMore ? "در حال بارگذاری..." : "نمایش اعلان‌های بیشتر"}
-                </button>
+                </Button>
               ) : null}
             </div>
           )}

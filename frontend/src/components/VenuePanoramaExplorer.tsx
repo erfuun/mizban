@@ -3,8 +3,13 @@
 import dynamic from "next/dynamic";
 import { useSearchParams } from "next/navigation";
 import React, { useEffect, useMemo, useState } from "react";
+import { Users } from "lucide-react";
 
 import { BookingFlow } from "@/components/BookingFlow";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import {
   ApiError,
   getPublicSpacePanorama,
@@ -22,7 +27,7 @@ import { formatToman, smokingStatusLabel } from "@/lib/panorama";
 const PanoramaViewer = dynamic(() => import("@/components/PanoramaViewer"), {
   ssr: false,
   loading: () => (
-    <div className="flex h-[380px] w-full items-center justify-center rounded-xl border border-stone-200 bg-stone-100 text-sm text-stone-600 sm:h-[480px]">
+    <div className="flex h-[380px] w-full items-center justify-center rounded-base border-2 border-border bg-secondary-background text-sm font-heading shadow-shadow sm:h-[480px]">
       در حال آماده‌سازی نمایشگر ۳۶۰ درجه...
     </div>
   ),
@@ -132,9 +137,9 @@ export function VenuePanoramaExplorer({
 
   if (spaces.length === 0) {
     return (
-      <div className="rounded-xl border border-stone-200 bg-white p-8 text-center text-sm text-stone-600">
-        هنوز فضایی برای این مجموعه ثبت نشده است.
-      </div>
+      <Card className="bg-secondary-background p-8 text-center">
+        <p className="text-sm font-heading text-foreground/75">هنوز فضایی برای این مجموعه ثبت نشده است.</p>
+      </Card>
     );
   }
 
@@ -145,42 +150,40 @@ export function VenuePanoramaExplorer({
           {spaces.map((space) => {
             const active = space.id === selectedSpaceId;
             return (
-              <button
+              <Button
                 key={space.id}
                 type="button"
                 role="tab"
                 aria-selected={active}
+                variant={active ? "default" : "neutral"}
+                size="sm"
                 onClick={() => void handleSelectSpace(space.id)}
-                className={`rounded-lg px-4 py-2 text-sm font-medium transition ${
-                  active
-                    ? "bg-stone-900 text-white"
-                    : "border border-stone-300 bg-white text-stone-700 hover:bg-stone-100"
-                }`}
               >
                 {space.name}
-              </button>
+              </Button>
             );
           })}
         </div>
       ) : (
-        <div className="text-sm font-medium text-stone-700">فضا: {spaces[0]?.name}</div>
+        <Badge variant="neutral" className="py-1 text-xs font-heading">
+          فضا: {spaces[0]?.name}
+        </Badge>
       )}
 
       {loadingSpace ? (
-        <div className="flex h-[380px] w-full items-center justify-center rounded-xl border border-stone-200 bg-stone-100 text-sm text-stone-600 sm:h-[480px]">
+        <div className="flex h-[380px] w-full items-center justify-center rounded-base border-2 border-border bg-secondary-background text-sm font-heading shadow-shadow sm:h-[480px]">
           در حال دریافت تصویر ۳۶۰ درجه...
         </div>
       ) : spaceError ? (
-        <div
-          role="alert"
-          className="rounded-xl border border-red-200 bg-red-50 p-6 text-center text-sm text-red-800"
-        >
-          {spaceError}
-        </div>
+        <Alert className="bg-red-100 p-6 text-center text-red-950">
+          <AlertDescription>{spaceError}</AlertDescription>
+        </Alert>
       ) : !panorama ? (
-        <div className="rounded-xl border border-stone-200 bg-white p-8 text-center text-sm text-stone-600">
-          برای این فضا هنوز تصویر ۳۶۰ درجه ثبت نشده است.
-        </div>
+        <Card className="bg-secondary-background p-8 text-center">
+          <p className="text-sm font-heading text-foreground/75">
+            برای این فضا هنوز تصویر ۳۶۰ درجه ثبت نشده است.
+          </p>
+        </Card>
       ) : (
         <div className="space-y-4">
           <PanoramaViewer
@@ -192,93 +195,102 @@ export function VenuePanoramaExplorer({
             }}
           />
 
-          <p className="text-xs text-stone-500">
+          <p className="text-xs font-base text-foreground/80">
             برای مشاهده جزئیات و هزینه رزرو، روی نشانگر میز داخل تصویر ۳۶۰ درجه بزنید.
           </p>
 
           {selectedPin ? (
-            <div
+            <Card
               role="region"
               aria-label="جزئیات میز انتخاب‌شده"
-              className="rounded-xl border border-stone-300 bg-white p-5 shadow-sm"
+              className="bg-secondary-background"
             >
-              <div className="flex flex-wrap items-start justify-between gap-4">
-                <div className="space-y-1.5">
-                  <h2 className="text-lg font-bold text-stone-900">{selectedPin.table_number}</h2>
-                  <p className="text-sm text-stone-600">ظرفیت: {selectedPin.capacity} نفر</p>
-                  <p className="text-sm font-medium text-stone-900">
+              <CardHeader className="flex flex-wrap items-start justify-between gap-4 sm:flex-row">
+                <div className="space-y-2">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <CardTitle className="text-lg">{selectedPin.table_number}</CardTitle>
+                    <Badge variant="default" className="gap-1">
+                      <Users className="size-3" />
+                      ظرفیت: {selectedPin.capacity} نفر
+                    </Badge>
+                    <Badge variant="neutral">
+                      {smokingStatusLabel(selectedPin.is_smoking)}
+                    </Badge>
+                  </div>
+                  <p className="text-sm font-heading">
                     هزینه رزرو آنلاین: {formatToman(selectedPin.reservation_fee_toman)}
                   </p>
-                  <p className="text-sm text-stone-700">
+                  <p className="text-sm text-foreground/80">
                     وضعیت دخانیات: {smokingStatusLabel(selectedPin.is_smoking)}
                   </p>
                   {selectedPin.description ? (
-                    <p className="text-xs text-stone-500">{selectedPin.description}</p>
+                    <p className="text-xs text-foreground/75">{selectedPin.description}</p>
                   ) : null}
                 </div>
 
                 <div className="flex flex-col items-end gap-2">
-                  <button
+                  <Button
                     type="button"
+                    size="lg"
                     onClick={() => {
                       setBookingPin(selectedPin);
                       setBookingSelectionNonce((prev) => prev + 1);
                     }}
-                    className="min-h-[44px] rounded-lg bg-stone-900 px-5 py-2.5 text-sm font-medium text-white hover:bg-stone-800"
+                    className="min-h-[44px]"
                   >
                     انتخاب این میز
-                  </button>
+                  </Button>
                   <button
                     type="button"
                     onClick={() => setSelectedPin(null)}
-                    className="text-xs text-stone-500 underline"
+                    className="text-xs font-heading underline hover:opacity-75"
                   >
                     بستن
                   </button>
                 </div>
-              </div>
+              </CardHeader>
 
-              <div className="mt-4 border-t border-stone-200 pt-3 space-y-2">
+              <CardContent className="border-t-2 border-border pt-4 space-y-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <h3 className="text-sm font-bold text-stone-900">نظرات این میز</h3>
+                  <h3 className="text-sm font-heading">نظرات این میز</h3>
                   {tableReviewsState.pinId === selectedPin.id &&
                   tableReviewsState.data?.average_rating !== null &&
                   tableReviewsState.data?.average_rating !== undefined ? (
-                    <span className="text-xs font-bold text-amber-600">
+                    <Badge variant="default" className="bg-amber-300 font-heading">
                       ★ {tableReviewsState.data.average_rating.toFixed(1)} (
                       {tableReviewsState.data.review_count} نظر)
-                    </span>
+                    </Badge>
                   ) : null}
                 </div>
                 {tableReviewsState.loading && tableReviewsState.pinId === selectedPin.id ? (
-                  <p className="text-xs text-stone-500">در حال بارگذاری نظرات...</p>
+                  <p className="text-xs text-foreground/70">در حال بارگذاری نظرات...</p>
                 ) : !tableReviewsState.data || tableReviewsState.data.review_count === 0 ? (
-                  <p className="text-xs text-stone-500">هنوز نظری برای این میز ثبت نشده است.</p>
+                  <p className="text-xs text-foreground/70">هنوز نظری برای این میز ثبت نشده است.</p>
                 ) : (
                   <div className="space-y-2">
                     {tableReviewsState.data.reviews.map((review) => (
                       <div
                         key={review.id}
-                        className="rounded-lg border border-stone-200 bg-stone-50 p-3 text-xs space-y-1"
+                        className="space-y-1 rounded-base border-2 border-border bg-background p-3 text-xs"
                       >
                         <div className="flex items-center justify-between gap-2">
-                          <span className="font-semibold text-stone-900">
-                            {review.reviewer_name}
-                          </span>
+                          <span className="font-heading">{review.reviewer_name}</span>
                           <div className="flex items-center gap-2">
-                            <span className="font-bold text-amber-600">★ {review.rating} از ۵</span>
-                            <span className="text-stone-500">
+                            <Badge variant="default" className="bg-amber-300 text-[11px] font-heading">
+                              ★ {review.rating} از ۵
+                            </Badge>
+                            <span className="text-foreground/70">
                               {formatJalaliDate(review.created_at)}
                             </span>
                           </div>
                         </div>
-                        <p className="text-stone-700">{review.text}</p>
+                        <p className="text-foreground/90">{review.text}</p>
                       </div>
                     ))}
                   </div>
                 )}
-              </div>
-            </div>
+              </CardContent>
+            </Card>
           ) : null}
 
           {bookingPin ? (

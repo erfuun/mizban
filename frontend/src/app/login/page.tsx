@@ -2,7 +2,19 @@
 
 import React, { Suspense, useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
+import { KeyRound, Smartphone } from "lucide-react";
 
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { ApiError, otpRequest } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 
@@ -93,96 +105,90 @@ function LoginForm() {
   }
 
   return (
-    <div className="mx-auto max-w-md rounded-xl border border-stone-200 bg-white p-6">
-      <h1 className="mb-2 text-xl font-bold text-stone-900">ورود با شماره موبایل</h1>
-      <p className="mb-6 text-sm text-stone-600">
-        کد تایید یک‌بارمصرف به شماره موبایل شما ارسال می‌شود.
-      </p>
-
-      {errorMessage ? (
-        <div
-          role="alert"
-          className="mb-4 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800"
-        >
-          {errorMessage}
+    <Card className="mx-auto max-w-md bg-secondary-background">
+      <CardHeader className="border-b-2 border-border bg-main/30">
+        <div className="mb-1 inline-flex size-10 items-center justify-center rounded-base border-2 border-border bg-main shadow-shadow">
+          {step === "phone" ? <Smartphone className="size-5" /> : <KeyRound className="size-5" />}
         </div>
-      ) : null}
+        <CardTitle className="text-xl">ورود با شماره موبایل</CardTitle>
+        <CardDescription>
+          کد تایید یک‌بارمصرف به شماره موبایل شما ارسال می‌شود.
+        </CardDescription>
+      </CardHeader>
 
-      {step === "phone" ? (
-        <form onSubmit={handleRequestOtp} className="space-y-4">
-          <div>
-            <label htmlFor="phone" className="mb-1.5 block text-sm font-medium text-stone-700">
-              شماره موبایل
-            </label>
-            <input
-              id="phone"
-              name="phone"
-              type="tel"
-              dir="ltr"
-              placeholder="09123456789"
-              value={phone}
-              onChange={(e) => setPhone(e.target.value)}
-              className="w-full rounded-lg border border-stone-300 px-3 py-2 text-left text-sm focus:border-stone-900 focus:outline-none"
-              required
-            />
-          </div>
-          <button
-            type="submit"
-            disabled={submitting}
-            className="w-full rounded-lg bg-stone-900 py-2.5 text-sm font-medium text-white hover:bg-stone-800 disabled:opacity-50"
-          >
-            {submitting ? "در حال ارسال..." : "دریافت کد تایید"}
-          </button>
-        </form>
-      ) : (
-        <form onSubmit={handleVerifyOtp} className="space-y-4">
-          <div className="text-xs text-stone-600">
-            کد به شماره <span dir="ltr">{phone}</span> ارسال شد.{" "}
-            {secondsLeft > 0 ? (
-              <span>اعتبار کد: {secondsLeft} ثانیه</span>
-            ) : (
-              <span className="text-red-700">زمان کد به پایان رسید.</span>
-            )}
-          </div>
-          <div>
-            <label htmlFor="code" className="mb-1.5 block text-sm font-medium text-stone-700">
-              کد تایید ۵ رقمی
-            </label>
-            <input
-              id="code"
-              name="code"
-              type="text"
-              inputMode="numeric"
-              dir="ltr"
-              maxLength={5}
-              placeholder="12345"
-              value={code}
-              onChange={(e) => setCode(e.target.value)}
-              className="w-full rounded-lg border border-stone-300 px-3 py-2 text-center text-base tracking-widest focus:border-stone-900 focus:outline-none"
-              required
-            />
-          </div>
-          <button
-            type="submit"
-            disabled={submitting}
-            className="w-full rounded-lg bg-stone-900 py-2.5 text-sm font-medium text-white hover:bg-stone-800 disabled:opacity-50"
-          >
-            {submitting ? "در حال بررسی..." : "ورود"}
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              setStep("phone");
-              setCode("");
-              setErrorMessage(null);
-            }}
-            className="w-full text-center text-xs text-stone-600 underline"
-          >
-            تغییر شماره موبایل
-          </button>
-        </form>
-      )}
-    </div>
+      <CardContent className="space-y-4">
+        {errorMessage ? (
+          <Alert className="bg-red-100 text-red-950">
+            <AlertDescription>{errorMessage}</AlertDescription>
+          </Alert>
+        ) : null}
+
+        {step === "phone" ? (
+          <form onSubmit={handleRequestOtp} className="space-y-4">
+            <div className="space-y-2">
+              <Label htmlFor="phone">شماره موبایل</Label>
+              <Input
+                id="phone"
+                name="phone"
+                type="tel"
+                dir="ltr"
+                placeholder="09123456789"
+                value={phone}
+                onChange={(e) => setPhone(e.target.value)}
+                className="text-left"
+                required
+              />
+            </div>
+            <Button type="submit" disabled={submitting} className="w-full">
+              {submitting ? "در حال ارسال..." : "دریافت کد تایید"}
+            </Button>
+          </form>
+        ) : (
+          <form onSubmit={handleVerifyOtp} className="space-y-4">
+            <div className="rounded-base border-2 border-border bg-background px-3 py-2 text-xs font-base">
+              کد به شماره <span dir="ltr" className="font-heading">{phone}</span> ارسال شد.{" "}
+              {secondsLeft > 0 ? (
+                <span>اعتبار کد: {secondsLeft} ثانیه</span>
+              ) : (
+                <span className="font-heading text-red-700">زمان کد به پایان رسید.</span>
+              )}
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="code">کد تایید ۵ رقمی</Label>
+              <Input
+                id="code"
+                name="code"
+                type="text"
+                inputMode="numeric"
+                dir="ltr"
+                maxLength={5}
+                placeholder="12345"
+                value={code}
+                onChange={(e) => setCode(e.target.value)}
+                className="text-center text-base tracking-widest"
+                required
+              />
+            </div>
+            <Button type="submit" disabled={submitting} className="w-full">
+              {submitting ? "در حال بررسی..." : "ورود"}
+            </Button>
+            <Button
+              type="button"
+              variant="neutral"
+              size="sm"
+              onClick={() => {
+                setStep("phone");
+                setCode("");
+                setErrorMessage(null);
+              }}
+              className="w-full"
+            >
+              تغییر شماره موبایل
+            </Button>
+          </form>
+        )}
+      </CardContent>
+    </Card>
   );
 }
 
@@ -190,9 +196,9 @@ export default function LoginPage() {
   return (
     <Suspense
       fallback={
-        <div className="mx-auto max-w-md rounded-xl border border-stone-200 bg-white p-6 text-sm text-stone-600">
+        <Card className="mx-auto max-w-md bg-secondary-background p-6 text-sm">
           در حال بارگذاری...
-        </div>
+        </Card>
       }
     >
       <LoginForm />

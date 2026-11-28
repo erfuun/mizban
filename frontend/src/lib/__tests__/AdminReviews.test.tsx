@@ -127,7 +127,8 @@ describe("T-038 frontend: Admin review moderation UI & Header", () => {
     render(React.createElement(AdminReviewsPage));
     expect(await screen.findByText("بسیار عالی")).toBeInTheDocument();
 
-    await user.selectOptions(screen.getByLabelText("فیلتر مجموعه"), "5");
+    await user.click(screen.getByLabelText("فیلتر مجموعه"));
+    await user.click(await screen.findByRole("option", { name: "کافه تست" }));
     await waitFor(() =>
       expect(mockedListAdminReviews).toHaveBeenLastCalledWith({
         venue_id: 5,
@@ -137,7 +138,8 @@ describe("T-038 frontend: Admin review moderation UI & Header", () => {
       })
     );
 
-    await user.selectOptions(screen.getByLabelText("فیلتر وضعیت نمایش"), "hidden");
+    await user.click(screen.getByLabelText("فیلتر وضعیت نمایش"));
+    await user.click(await screen.findByRole("option", { name: "پنهان" }));
     await waitFor(() =>
       expect(mockedListAdminReviews).toHaveBeenLastCalledWith({
         venue_id: 5,

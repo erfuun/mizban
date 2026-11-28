@@ -4,6 +4,18 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import React, { useEffect, useMemo, useState } from "react";
 
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Badge } from "@/components/ui/badge";
+import { Button, buttonVariants } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Label } from "@/components/ui/label";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import {
   ApiError,
   hideReview,
@@ -135,25 +147,24 @@ export default function AdminReviewsPage() {
 
   if (authLoading) {
     return (
-      <div className="rounded-xl border border-stone-200 bg-white p-6 text-sm text-stone-600">
+      <Card className="bg-secondary-background p-6 text-sm font-heading">
         در حال بررسی دسترسی...
-      </div>
+      </Card>
     );
   }
 
   if (forbidden) {
     return (
-      <div
-        role="alert"
-        className="rounded-xl border border-red-200 bg-red-50 p-6 text-sm text-red-900 space-y-3"
-      >
-        <p className="font-semibold">
-          {errorMessage ?? "فقط مدیران پلتفرم به مدیریت نظرها دسترسی دارند."}
-        </p>
-        <Link href="/" className="inline-block text-xs underline text-stone-800">
-          بازگشت به صفحه اصلی
-        </Link>
-      </div>
+      <Card role="alert" className="bg-red-100">
+        <CardContent className="space-y-3 text-sm text-red-950">
+          <p className="font-heading">
+            {errorMessage ?? "فقط مدیران پلتفرم به مدیریت نظرها دسترسی دارند."}
+          </p>
+          <Link href="/" className={buttonVariants({ variant: "default", size: "sm" })}>
+            بازگشت به صفحه اصلی
+          </Link>
+        </CardContent>
+      </Card>
     );
   }
 
@@ -161,154 +172,167 @@ export default function AdminReviewsPage() {
     <section className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold text-stone-900">مدیریت نظرها</h1>
-          <p className="text-sm text-stone-600">
+          <h1 className="text-2xl font-heading">مدیریت نظرها</h1>
+          <p className="text-sm text-foreground/80">
             بررسی نظرهای ثبت‌شده مشتریان و پنهان یا نمایش دادن آن‌ها در صفحات عمومی
           </p>
         </div>
-        <Link href="/" className="text-sm font-medium text-stone-700 underline hover:text-stone-900">
+        <Link href="/" className={buttonVariants({ variant: "neutral", size: "sm" })}>
           بازگشت به صفحه اصلی
         </Link>
       </div>
 
       {/* Filters */}
-      <div className="flex flex-wrap items-end gap-4 rounded-xl border border-stone-200 bg-white p-4">
-        <div>
-          <label
-            htmlFor="admin-reviews-venue-filter"
-            className="mb-1 block text-xs font-medium text-stone-700"
-          >
-            مجموعه
-          </label>
-          <select
-            id="admin-reviews-venue-filter"
-            aria-label="فیلتر مجموعه"
-            value={venueIdFilter}
-            onChange={(e) => {
-              setVenueIdFilter(e.target.value);
-              setOffset(0);
-            }}
-            className="rounded-lg border border-stone-300 bg-white px-3 py-1.5 text-sm"
-          >
-            <option value="">همه مجموعه‌ها</option>
-            {venues.map((v) => (
-              <option key={v.id} value={String(v.id)}>
-                {v.name}
-              </option>
-            ))}
-          </select>
-        </div>
+      <Card className="bg-secondary-background">
+        <CardContent className="flex flex-wrap items-end gap-4">
+          <div className="space-y-1.5">
+            <Label htmlFor="admin-reviews-venue-filter" className="text-xs">
+              مجموعه
+            </Label>
+            <Select
+              value={venueIdFilter || "all"}
+              onValueChange={(val) => {
+                setVenueIdFilter(!val || val === "all" ? "" : val);
+                setOffset(0);
+              }}
+            >
+              <SelectTrigger
+                id="admin-reviews-venue-filter"
+                aria-label="فیلتر مجموعه"
+                className="min-w-[200px]"
+              >
+                <SelectValue>
+                  {venueIdFilter
+                    ? (venueNameById[Number(venueIdFilter)] ?? `مجموعه #${venueIdFilter}`)
+                    : "همه مجموعه‌ها"}
+                </SelectValue>
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">همه مجموعه‌ها</SelectItem>
+                {venues.map((v) => (
+                  <SelectItem key={v.id} value={String(v.id)}>
+                    {v.name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
 
-        <div>
-          <label
-            htmlFor="admin-reviews-visibility-filter"
-            className="mb-1 block text-xs font-medium text-stone-700"
-          >
-            وضعیت نمایش
-          </label>
-          <select
-            id="admin-reviews-visibility-filter"
-            aria-label="فیلتر وضعیت نمایش"
-            value={visibilityFilter}
-            onChange={(e) => {
-              setVisibilityFilter(e.target.value as "all" | "visible" | "hidden");
-              setOffset(0);
-            }}
-            className="rounded-lg border border-stone-300 bg-white px-3 py-1.5 text-sm"
-          >
-            <option value="all">همه</option>
-            <option value="visible">قابل نمایش</option>
-            <option value="hidden">پنهان</option>
-          </select>
-        </div>
-      </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="admin-reviews-visibility-filter" className="text-xs">
+              وضعیت نمایش
+            </Label>
+            <Select
+              value={visibilityFilter}
+              onValueChange={(val) => {
+                setVisibilityFilter((val as "all" | "visible" | "hidden") ?? "all");
+                setOffset(0);
+              }}
+            >
+              <SelectTrigger
+                id="admin-reviews-visibility-filter"
+                aria-label="فیلتر وضعیت نمایش"
+                className="min-w-[160px]"
+              >
+                <SelectValue>
+                  {visibilityFilter === "visible"
+                    ? "قابل نمایش"
+                    : visibilityFilter === "hidden"
+                      ? "پنهان"
+                      : "همه"}
+                </SelectValue>
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">همه</SelectItem>
+                <SelectItem value="visible">قابل نمایش</SelectItem>
+                <SelectItem value="hidden">پنهان</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+        </CardContent>
+      </Card>
 
       {errorMessage ? (
-        <div
-          role="alert"
-          className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-900"
-        >
-          {errorMessage}
-        </div>
+        <Alert className="bg-red-100 text-red-950">
+          <AlertDescription>{errorMessage}</AlertDescription>
+        </Alert>
       ) : null}
 
       {loadingReviews ? (
-        <div className="rounded-xl border border-stone-200 bg-white p-6 text-sm text-stone-600">
+        <Card className="bg-secondary-background p-6 text-sm font-heading">
           در حال دریافت نظرها...
-        </div>
+        </Card>
       ) : reviews.length === 0 ? (
-        <div className="rounded-xl border border-stone-200 bg-white p-6 text-sm text-stone-500">
+        <Card className="bg-secondary-background p-6 text-sm text-foreground/75">
           نظری با این فیلترها یافت نشد.
-        </div>
+        </Card>
       ) : (
-        <div className="space-y-3">
+        <div className="space-y-4">
           {reviews.map((review) => (
-            <div
-              key={review.id}
-              className="rounded-xl border border-stone-200 bg-white p-4 space-y-2 text-sm"
-            >
-              <div className="flex flex-wrap items-start justify-between gap-3">
-                <div className="space-y-1">
+            <Card key={review.id} className="bg-secondary-background">
+              <CardHeader className="flex flex-wrap items-start justify-between gap-3 sm:flex-row">
+                <div className="space-y-1.5">
                   <div className="flex flex-wrap items-center gap-2">
-                    <span className="font-bold text-stone-900">{review.reviewer_name}</span>
-                    <span className="text-xs font-bold text-amber-600">★ {review.rating} از ۵</span>
-                    <span className="text-xs text-stone-600">
+                    <CardTitle className="text-base">{review.reviewer_name}</CardTitle>
+                    <Badge variant="default" className="bg-amber-300 font-heading">
+                      ★ {review.rating} از ۵
+                    </Badge>
+                    <span className="text-xs text-foreground/75">
                       {venueNameById[review.venue_id] ?? `مجموعه #${review.venue_id}`} — میز{" "}
                       {review.table_number}
                     </span>
-                    <span
-                      className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${
-                        review.is_visible
-                          ? "bg-emerald-100 text-emerald-900"
-                          : "bg-stone-200 text-stone-700"
-                      }`}
+                    <Badge
+                      variant="default"
+                      className={review.is_visible ? "bg-main font-heading" : "bg-stone-200"}
                     >
                       {review.is_visible ? "قابل نمایش" : "پنهان"}
-                    </span>
+                    </Badge>
                   </div>
-                  <p className="text-xs text-stone-500">
+                  <p className="text-xs text-foreground/70">
                     ثبت‌شده در {formatJalaliDate(review.created_at)} • رزرو #{review.booking_id}
                   </p>
                 </div>
 
-                <button
+                <Button
                   type="button"
+                  variant={review.is_visible ? "neutral" : "default"}
+                  size="sm"
                   disabled={mutatingId === review.id}
                   onClick={() => void handleToggleVisibility(review)}
-                  className={`min-h-[38px] rounded-lg px-3.5 py-1.5 text-xs font-medium disabled:opacity-50 ${
-                    review.is_visible
-                      ? "border border-amber-300 bg-amber-50 text-amber-900 hover:bg-amber-100"
-                      : "bg-stone-900 text-white hover:bg-stone-800"
-                  }`}
+                  className={review.is_visible ? "bg-amber-200" : ""}
                 >
                   {mutatingId === review.id
                     ? "در حال اعمال..."
                     : review.is_visible
                       ? "پنهان کردن"
                       : "نمایش دادن"}
-                </button>
-              </div>
-              <p className="text-stone-800">{review.text}</p>
-            </div>
+                </Button>
+              </CardHeader>
+              <CardContent>
+                <p className="text-sm">{review.text}</p>
+              </CardContent>
+            </Card>
           ))}
 
           <div className="flex items-center justify-between pt-2">
-            <button
+            <Button
               type="button"
+              variant="neutral"
+              size="sm"
               disabled={offset === 0}
               onClick={() => setOffset((prev) => Math.max(0, prev - PAGE_SIZE))}
-              className="rounded-lg border border-stone-300 px-3.5 py-1.5 text-xs font-medium text-stone-700 disabled:opacity-50"
             >
               صفحه قبل
-            </button>
-            <button
+            </Button>
+            <Button
               type="button"
+              variant="neutral"
+              size="sm"
               disabled={reviews.length < PAGE_SIZE}
               onClick={() => setOffset((prev) => prev + PAGE_SIZE)}
-              className="rounded-lg border border-stone-300 px-3.5 py-1.5 text-xs font-medium text-stone-700 disabled:opacity-50"
             >
               صفحه بعد
-            </button>
+            </Button>
           </div>
         </div>
       )}

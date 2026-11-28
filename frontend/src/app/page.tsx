@@ -1,4 +1,9 @@
 import Link from "next/link";
+import { ArrowLeft, MapPin, Sparkles } from "lucide-react";
+
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Badge } from "@/components/ui/badge";
+import { Card, CardContent, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
 import { ApiError, listPublicVenues, type VenuePublicItemOut } from "@/lib/api";
 
 export const dynamic = "force-dynamic";
@@ -22,45 +27,61 @@ export default async function HomePage() {
   }
 
   return (
-    <section className="space-y-6">
-      <div className="space-y-1">
-        <h1 className="text-2xl font-bold text-stone-900">کافه‌ها و رستوران‌ها</h1>
-        <p className="text-sm text-stone-600">
-          میز مورد نظر خود را انتخاب و به صورت آنلاین رزرو کنید.
-        </p>
-      </div>
+    <section className="space-y-8">
+      <Card className="bg-main text-main-foreground">
+        <CardHeader className="gap-2">
+          <div className="inline-flex w-fit items-center gap-1.5 rounded-base border-2 border-border bg-secondary-background px-3 py-1 text-xs font-heading text-foreground">
+            <Sparkles className="size-3.5" />
+            تور ۳۶۰ درجه و انتخاب دقیق میز
+          </div>
+          <CardTitle className="text-2xl sm:text-3xl">کافه‌ها و رستوران‌ها</CardTitle>
+        </CardHeader>
+        <CardContent>
+          <p className="text-sm sm:text-base font-base">
+            فضای کافه را پیش از رفتن با نمای ۳۶۰ درجه ببینید، میز دلخواهتان را روی نقشه انتخاب کنید
+            و به صورت آنلاین رزرو کنید.
+          </p>
+        </CardContent>
+      </Card>
 
       {loadError ? (
-        <div
-          role="alert"
-          className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-800"
-        >
-          {loadError}
-        </div>
+        <Alert className="bg-red-100 text-red-950">
+          <AlertTitle>خطا در دریافت اطلاعات</AlertTitle>
+          <AlertDescription>{loadError}</AlertDescription>
+        </Alert>
       ) : venues.length === 0 ? (
-        <div className="rounded-xl border border-stone-200 bg-white p-8 text-center text-sm text-stone-600">
-          هنوز کافه‌ای ثبت نشده است
-        </div>
+        <Card className="bg-secondary-background p-10 text-center">
+          <p className="text-sm font-heading text-foreground/80">هنوز کافه‌ای ثبت نشده است</p>
+        </Card>
       ) : (
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
           {venues.map((venue) => (
-            <Link
-              key={venue.id}
-              href={`/venues/${venue.slug}`}
-              className="block rounded-xl border border-stone-200 bg-white p-5 transition hover:border-stone-400 hover:shadow-sm"
-            >
-              <div className="mb-2 flex items-center justify-between gap-2">
-                <h2 className="text-base font-bold text-stone-900">{venue.name}</h2>
-                <span className="rounded-full bg-stone-100 px-2.5 py-0.5 text-xs text-stone-700">
-                  {VENUE_TYPE_LABELS[venue.venue_type] ?? venue.venue_type}
-                </span>
-              </div>
-              <p className="text-xs text-stone-500">
-                {venue.city} — {venue.address}
-              </p>
-              {venue.description ? (
-                <p className="mt-2 line-clamp-2 text-sm text-stone-600">{venue.description}</p>
-              ) : null}
+            <Link key={venue.id} href={`/venues/${venue.slug}`} className="group block">
+              <Card className="h-full justify-between bg-secondary-background transition hover:translate-x-boxShadowX hover:translate-y-boxShadowY hover:shadow-none">
+                <CardHeader className="gap-3">
+                  <div className="flex items-start justify-between gap-2">
+                    <CardTitle className="text-lg">{venue.name}</CardTitle>
+                    <Badge variant="default">
+                      {VENUE_TYPE_LABELS[venue.venue_type] ?? venue.venue_type}
+                    </Badge>
+                  </div>
+                  <p className="flex items-center gap-1.5 text-xs font-base text-foreground/75">
+                    <MapPin className="size-3.5 shrink-0" />
+                    <span>
+                      {venue.city} — {venue.address}
+                    </span>
+                  </p>
+                </CardHeader>
+                {venue.description ? (
+                  <CardContent>
+                    <p className="line-clamp-2 text-sm text-foreground/85">{venue.description}</p>
+                  </CardContent>
+                ) : null}
+                <CardFooter className="border-t-2 border-border pt-4 justify-between text-xs font-heading">
+                  <span>مشاهده فضای ۳۶۰ درجه و رزرو</span>
+                  <ArrowLeft className="size-4 transition-transform group-hover:-translate-x-1" />
+                </CardFooter>
+              </Card>
             </Link>
           ))}
         </div>
