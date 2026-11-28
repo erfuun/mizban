@@ -805,4 +805,140 @@ describe("F-01 booking-journey fixes", () => {
       wallet_balance_toman: 150_000,
     } as CancelResult);
   });
+
+  it("completes active PENDING_PAYMENT booking from /my-bookings via wallet and hides receipt button", async () => {
+    const user = userEvent.setup();
+    const activeLock = new Date(Date.now() + 8 * 60_000).toISOString();
+    mockedListMyBookings
+      .mockResolvedValueOnce([
+        makeBooking(501, {
+          status: "PENDING_PAYMENT",
+          is_cancellable: true,
+          lock_expires_at: activeLock,
+          amount_online_toman: 120_000,
+        }),
+      ])
+      .mockResolvedValueOnce([
+        makeBooking(501, {
+          status: "CONFIRMED",
+          is_cancellable: true,
+          cancel_refund_toman: 120_000,
+          lock_expires_at: activeLock,
+          amount_online_toman: 120_000,
+        }),
+      ]);
+    mockedGetMyWallet
+      .mockResolvedValueOnce({ balance_toman: 200_000, entries: [] })
+      .mockResolvedValueOnce({ balance_toman: 80_000, entries: [] });
+    mockedListMyReviews.mockResolvedValueOnce([]);
+    mockedPayBookingWithWallet.mockResolvedValueOnce({
+      id: 91,
+      booking_id: 501,
+      amount_toman: 120_000,
+      currency: "TOMAN",
+      status: "SUCCESS",
+      provider_name: "wallet",
+      provider_reference: null,
+      tracking_code: "",
+      card_pan_masked: "",
+      created_at: new Date().toISOString(),
+      verified_at: new Date().toISOString(),
+    });
+
+    render(React.createElement(MyBookingsPage));
+
+    expect(await screen.findByText("در انتظار پرداخت")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "مشاهده رسید" })).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "تکمیل پرداخت" }));
+    await user.click(screen.getByRole("button", { name: "پرداخت با کیف پول" }));
+
+    await waitFor(() =>
+      expect(mockedPayBookingWithWallet).toHaveBeenCalledWith(
+        expect.objectContaining({ booking_id: 501 })
+      )
+    );
+    expect(
+      await screen.findByText(/پرداخت رزرو #501 با کیف پول انجام شد و رزرو شما تایید گردید/)
+    ).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "مشاهده رسید" })).toBeInTheDocument();
+  });
+
+  it("allows gateway payment from /my-bookings when wallet balance is insufficient", async () => {
+    const user = userEvent.setup();
+    const activeLock = new Date(Date.now() + 8 * 60_000).toISOString();
+    const assignMock = vi.fn();
+    vi.stubGlobal("location", { ...window.location, assign: assignMock, origin: "http://localhost:3000" });
+
+    try {
+      mockedListMyBookings.mockResolvedValueOnce([
+        makeBooking(502, {
+          venue_slug: "real-cafe",
+          status: "PENDING_PAYMENT",
+          is_cancellable: true,
+          lock_expires_at: activeLock,
+          amount_online_toman: 120_000,
+        }),
+      ]);
+      mockedGetMyWallet.mockResolvedValueOnce({ balance_toman: 20_000, entries: [] });
+      mockedListMyReviews.mockResolvedValueOnce([]);
+      mockedInitiatePayment.mockResolvedValueOnce({
+        transaction_id: 92,
+        booking_id: 502,
+        amount_toman: 120_000,
+        currency: "TOMAN",
+        status: "PENDING",
+        provider_name: "sandbox",
+        provider_reference: "AUTH-502",
+        redirect_url: "https://gateway.test/pay/AUTH-502",
+      });
+
+      render(React.createElement(MyBookingsPage));
+
+      await user.click(await screen.findByRole("button", { name: "تکمیل پرداخت" }));
+      const walletRadio = screen.getByRole("radio", { name: /پرداخت با کیف پول/ });
+      expect(walletRadio).toBeDisabled();
+
+      await user.click(screen.getByRole("button", { name: "انتقال به درگاه پرداخت" }));
+      await waitFor(() =>
+        expect(mockedInitiatePayment).toHaveBeenCalledWith(
+          expect.objectContaining({
+            booking_id: 502,
+            callback_url: "http://localhost:3000/bookings/callback?venue=real-cafe&booking_id=502",
+          })
+        )
+      );
+      expect(assignMock).toHaveBeenCalledWith("https://gateway.test/pay/AUTH-502");
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("shows EXPIRED state with rebook link and hides receipt/cancel/pay for expired PENDING_PAYMENT bookings", async () => {
+    const expiredLock = new Date(Date.now() - 60_000).toISOString();
+    mockedListMyBookings.mockResolvedValueOnce([
+      makeBooking(503, {
+        venue_slug: "real-cafe",
+        status: "PENDING_PAYMENT",
+        is_cancellable: true,
+        lock_expires_at: expiredLock,
+      }),
+    ]);
+    mockedGetMyWallet.mockResolvedValueOnce({ balance_toman: 0, entries: [] });
+    mockedListMyReviews.mockResolvedValueOnce([]);
+
+    render(React.createElement(MyBookingsPage));
+
+    expect(await screen.findByText("منقضی شده")).toBeInTheDocument();
+    expect(
+      screen.getByText(/مهلت ۱۰ دقیقه‌ای پرداخت این رزرو به پایان رسیده و قفل میز آزاد شده است/)
+    ).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "رزرو مجدد" })).toHaveAttribute(
+      "href",
+      "/venues/real-cafe"
+    );
+    expect(screen.queryByRole("button", { name: "مشاهده رسید" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "لغو رزرو" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "تکمیل پرداخت" })).not.toBeInTheDocument();
+  });
 });

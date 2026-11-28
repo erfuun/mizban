@@ -43,6 +43,7 @@ class TestCustomerMyBookingsEndpoint:
             table_pin=pin,
             customer=customer_a,
             status=BookingStatus.PENDING_PAYMENT,
+            lock_expires_at=now + timedelta(minutes=10),
             start_at=now + timedelta(days=3),
             end_at=now + timedelta(days=3, hours=1, minutes=30),
             amount_online_toman=90_000,
@@ -71,6 +72,8 @@ class TestCustomerMyBookingsEndpoint:
         assert items[0]["jalali_date"] != ""
         assert items[0]["start_jalali"] != ""
         assert items[0]["end_jalali"] != ""
+        assert items[0]["lock_expires_at"] is not None
+        assert items[1]["lock_expires_at"] is None
 
         # Pagination limit & offset
         p1 = client.get("/api/v1/bookings/my/?limit=1&offset=0").json()

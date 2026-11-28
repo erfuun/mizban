@@ -623,6 +623,7 @@ def list_customer_bookings(
                 "amount_in_person_toman": booking.amount_in_person_toman,
                 "is_cancellable": is_cancellable,
                 "cancel_refund_toman": cancel_refund_toman,
+                "lock_expires_at": booking.lock_expires_at,
                 "created_at": booking.created_at,
             }
         )

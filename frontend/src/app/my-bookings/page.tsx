@@ -16,14 +16,24 @@ import {
   createReview,
   getBookingReceipt,
   getMyWallet,
+  initiatePayment,
   listMyBookings,
   listMyReviews,
+  payBookingWithWallet,
   type CustomerBookingOut,
   type ReviewMineOut,
   type SplitReceiptOut,
   type WalletMeOut,
 } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
+import {
+  computeLockRemainingSeconds,
+  formatCountdownMmSs,
+  getOrCreateBookingIdempotencyKey,
+  isInsufficientWalletBalanceError,
+  resolveWalletOptionAvailability,
+  type PaymentMethodChoice,
+} from "@/lib/booking";
 import { formatJalaliDate } from "@/lib/jalali";
 import {
   cancelReducer,
@@ -38,6 +48,13 @@ import { formatToman } from "@/lib/panorama";
 
 const BOOKINGS_PAGE_SIZE = 50;
 const REVIEWS_PAGE_SIZE = 20;
+
+function generateIdempotencyKey(prefix: string, bookingId: number): string {
+  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
+    return crypto.randomUUID();
+  }
+  return `mizban-${prefix}-${bookingId}-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+}
 
 export default function MyBookingsPage() {
   const router = useRouter();
@@ -59,6 +76,18 @@ export default function MyBookingsPage() {
   const receiptRequestIdRef = useRef(0);
 
   const [cancelState, dispatchCancel] = useReducer(cancelReducer, INITIAL_CANCEL_STATE);
+
+  const [nowMs, setNowMs] = useState(() => Date.now());
+  const [payingBookingId, setPayingBookingId] = useState<number | null>(null);
+  const [selectedPaymentMethod, setSelectedPaymentMethod] =
+    useState<PaymentMethodChoice>("gateway");
+  const [submittingPayment, setSubmittingPayment] = useState(false);
+  const [paymentError, setPaymentError] = useState<string | null>(null);
+  const [paymentSuccessMessage, setPaymentSuccessMessage] = useState<string | null>(null);
+  const [walletInsufficientIds, setWalletInsufficientIds] = useState<Record<number, boolean>>({});
+  const paymentIdempotencyRef = useRef<{ bookingId: number; key: string } | null>(null);
+  const walletIdempotencyRef = useRef<{ bookingId: number; key: string } | null>(null);
+  const paymentInFlightRef = useRef(false);
 
   const [reviewsByBookingId, setReviewsByBookingId] = useState<Record<number, ReviewMineOut>>({});
   const [reviewsOffset, setReviewsOffset] = useState(0);
@@ -117,6 +146,7 @@ export default function MyBookingsPage() {
           reviewMap[r.booking_id] = r;
         }
         setBookings(bookingList);
+        setNowMs(Date.now());
         setHasMoreBookings(bookingList.length >= BOOKINGS_PAGE_SIZE);
         setWallet(walletData);
         setReviewsByBookingId(reviewMap);
@@ -144,6 +174,20 @@ export default function MyBookingsPage() {
       active = false;
     };
   }, [authLoading, user, isCustomer, router, reloadNonce]);
+
+  const hasActivePendingBooking = bookings.some(
+    (b) => b.status === "PENDING_PAYMENT" && computeLockRemainingSeconds(b.lock_expires_at, nowMs) > 0
+  );
+
+  useEffect(() => {
+    if (!hasActivePendingBooking) return;
+    const id = setInterval(() => {
+      setNowMs(Date.now());
+    }, 1000);
+    return () => {
+      clearInterval(id);
+    };
+  }, [hasActivePendingBooking]);
 
   async function handleOpenReceipt(bookingId: number) {
     const requestId = ++receiptRequestIdRef.current;
@@ -243,10 +287,92 @@ export default function MyBookingsPage() {
         getMyWallet(),
       ]);
       setBookings(nextBookings);
+      setNowMs(Date.now());
       setHasMoreBookings(nextBookings.length >= BOOKINGS_PAGE_SIZE);
       setWallet(nextWallet);
     } catch (err) {
       setRefreshError(mapMyBookingsErrorToPersian(err));
+    }
+  }
+
+  function openPaymentPanel(booking: CustomerBookingOut) {
+    const walletAvailability = resolveWalletOptionAvailability({
+      loading: false,
+      error: wallet === null,
+      balanceToman: wallet?.balance_toman ?? null,
+      reservationFeeToman: booking.amount_online_toman,
+      forceInsufficient: Boolean(walletInsufficientIds[booking.booking_id]),
+    });
+    setPayingBookingId(booking.booking_id);
+    setPaymentError(null);
+    setPaymentSuccessMessage(null);
+    setSelectedPaymentMethod(walletAvailability.enabled ? "wallet" : "gateway");
+  }
+
+  async function handlePayPendingBooking(booking: CustomerBookingOut) {
+    if (paymentInFlightRef.current || submittingPayment) return;
+    const currentNow = Date.now();
+    setNowMs(currentNow);
+    if (computeLockRemainingSeconds(booking.lock_expires_at, currentNow) <= 0) {
+      setPaymentError("مهلت ۱۰ دقیقه‌ای پرداخت این رزرو به پایان رسیده و قفل میز آزاد شده است.");
+      return;
+    }
+
+    const walletAvailability = resolveWalletOptionAvailability({
+      loading: false,
+      error: wallet === null,
+      balanceToman: wallet?.balance_toman ?? null,
+      reservationFeeToman: booking.amount_online_toman,
+      forceInsufficient: Boolean(walletInsufficientIds[booking.booking_id]),
+    });
+    const methodToUse: PaymentMethodChoice =
+      selectedPaymentMethod === "wallet" && walletAvailability.enabled ? "wallet" : "gateway";
+
+    paymentInFlightRef.current = true;
+    setSubmittingPayment(true);
+    setPaymentError(null);
+
+    try {
+      if (methodToUse === "wallet") {
+        const nextKey = getOrCreateBookingIdempotencyKey(
+          walletIdempotencyRef.current,
+          booking.booking_id,
+          () => generateIdempotencyKey("wallet", booking.booking_id)
+        );
+        walletIdempotencyRef.current = nextKey;
+        await payBookingWithWallet({
+          booking_id: booking.booking_id,
+          idempotency_key: nextKey.key,
+        });
+        setPayingBookingId(null);
+        setPaymentSuccessMessage(
+          `پرداخت رزرو #${booking.booking_id} با کیف پول انجام شد و رزرو شما تایید گردید.`
+        );
+        await refreshBookingsAndWallet();
+      } else {
+        const nextKey = getOrCreateBookingIdempotencyKey(
+          paymentIdempotencyRef.current,
+          booking.booking_id,
+          () => generateIdempotencyKey("pay", booking.booking_id)
+        );
+        paymentIdempotencyRef.current = nextKey;
+        const callbackUrl = `${window.location.origin}/bookings/callback?venue=${encodeURIComponent(booking.venue_slug)}&booking_id=${booking.booking_id}`;
+        const res = await initiatePayment({
+          booking_id: booking.booking_id,
+          idempotency_key: nextKey.key,
+          callback_url: callbackUrl,
+        });
+        window.location.assign(res.redirect_url);
+      }
+    } catch (err) {
+      if (isInsufficientWalletBalanceError(err)) {
+        setWalletInsufficientIds((prev) => ({ ...prev, [booking.booking_id]: true }));
+        setSelectedPaymentMethod("gateway");
+      }
+      setPaymentError(mapMyBookingsErrorToPersian(err));
+    } finally {
+      setSubmittingPayment(false);
+      paymentInFlightRef.current = false;
     }
   }
 
@@ -293,10 +419,15 @@ export default function MyBookingsPage() {
 
   async function handleConfirmCancel() {
     if (!cancelState.targetBooking) return;
+    const targetId = cancelState.targetBooking.booking_id;
     dispatchCancel({ type: "START_CANCEL" });
     try {
-      const res = await cancelBooking(cancelState.targetBooking.booking_id);
+      const res = await cancelBooking(targetId);
       dispatchCancel({ type: "CANCEL_SUCCEEDED", result: res });
+      if (payingBookingId === targetId) {
+        setPayingBookingId(null);
+        setPaymentError(null);
+      }
     } catch (err) {
       dispatchCancel({ type: "CANCEL_FAILED", error: err });
       return;
@@ -421,6 +552,20 @@ export default function MyBookingsPage() {
         </Card>
       ) : null}
 
+      {paymentSuccessMessage ? (
+        <Alert className="flex flex-wrap items-center justify-between gap-3 bg-main/30 text-foreground">
+          <AlertDescription className="font-heading">{paymentSuccessMessage}</AlertDescription>
+          <Button
+            type="button"
+            variant="neutral"
+            size="xs"
+            onClick={() => setPaymentSuccessMessage(null)}
+          >
+            بستن
+          </Button>
+        </Alert>
+      ) : null}
+
       {cancelState.step !== "idle" && cancelState.targetBooking ? (
         <Card role="region" aria-label="تایید لغو رزرو" className="bg-amber-100">
           <CardContent className="space-y-3">
@@ -492,66 +637,226 @@ export default function MyBookingsPage() {
         </Card>
       ) : (
         <div className="space-y-4">
-          {bookings.map((b) => (
-            <Card key={b.booking_id} className="bg-secondary-background">
-              <CardHeader className="flex flex-wrap items-start justify-between gap-3 sm:flex-row">
-                <div className="space-y-1">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <CardTitle className="text-base tabular-nums">
-                      #{b.booking_id}، <bdi>{b.venue_name}</bdi>
-                    </CardTitle>
-                    <Badge variant="default">{getCustomerBookingStatusLabel(b.status)}</Badge>
-                  </div>
-                  <CardDescription className="tabular-nums">
-                    میز: {b.table_number} • زمان: {b.start_jalali} تا {b.end_jalali}
-                  </CardDescription>
-                </div>
+          {bookings.map((b) => {
+            const isPending = b.status === "PENDING_PAYMENT";
+            const lockRemainingSeconds = isPending
+              ? computeLockRemainingSeconds(b.lock_expires_at, nowMs)
+              : 0;
+            const isPendingActive = isPending && lockRemainingSeconds > 0;
+            const isPendingExpired = isPending && lockRemainingSeconds <= 0;
+            const displayStatus = isPendingExpired ? "EXPIRED" : b.status;
+            const canViewReceipt = b.status === "CONFIRMED" || b.status === "COMPLETED";
+            const walletAvailability = isPendingActive
+              ? resolveWalletOptionAvailability({
+                  loading: false,
+                  error: wallet === null,
+                  balanceToman: wallet?.balance_toman ?? null,
+                  reservationFeeToman: b.amount_online_toman,
+                  forceInsufficient: Boolean(walletInsufficientIds[b.booking_id]),
+                })
+              : null;
 
-                <div className="flex flex-wrap gap-2">
-                  <Button
-                    type="button"
-                    variant="neutral"
-                    size="sm"
-                    onClick={() => void handleOpenReceipt(b.booking_id)}
-                    className="min-h-10"
-                  >
-                    مشاهده رسید
-                  </Button>
-                  {b.is_cancellable ? (
-                    <Button
-                      type="button"
-                      variant="neutral"
-                      size="sm"
-                      onClick={() => dispatchCancel({ type: "OPEN_CONFIRM", booking: b })}
-                      className="min-h-10 bg-red-200 text-red-950"
-                    >
-                      لغو رزرو
-                    </Button>
-                  ) : null}
-                  {b.status === "COMPLETED" && !reviewsByBookingId[b.booking_id] ? (
-                    <Button
-                      type="button"
-                      size="sm"
-                      onClick={() => openReviewForm(b.booking_id)}
-                      className="min-h-10"
-                    >
-                      ثبت نظر
-                    </Button>
-                  ) : null}
-                </div>
-              </CardHeader>
+            return (
+              <Card key={b.booking_id} className="bg-secondary-background">
+                <CardHeader className="flex flex-wrap items-start justify-between gap-3 sm:flex-row">
+                  <div className="space-y-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <CardTitle className="text-base tabular-nums">
+                        #{b.booking_id}، <bdi>{b.venue_name}</bdi>
+                      </CardTitle>
+                      <Badge variant="default">
+                        {getCustomerBookingStatusLabel(displayStatus)}
+                      </Badge>
+                    </div>
+                    <CardDescription className="tabular-nums">
+                      میز: {b.table_number} • زمان: {b.start_jalali} تا {b.end_jalali}
+                    </CardDescription>
+                  </div>
 
-              <CardContent className="space-y-3">
-                <div className="grid gap-2 rounded-base border-2 border-border bg-background p-3 text-[13px] tabular-nums sm:grid-cols-2">
-                  <div className="flex justify-between">
-                    <span className="text-foreground/75">مبلغ آنلاین (هزینه میز):</span>
-                    <strong>{formatToman(b.amount_online_toman)}</strong>
+                  <div className="flex flex-wrap gap-2">
+                    {isPendingActive ? (
+                      <Button
+                        type="button"
+                        size="sm"
+                        onClick={() => openPaymentPanel(b)}
+                        className="min-h-10"
+                      >
+                        تکمیل پرداخت
+                      </Button>
+                    ) : null}
+                    {isPendingExpired ? (
+                      <Link
+                        href={`/venues/${encodeURIComponent(b.venue_slug)}`}
+                        className={buttonVariants({ variant: "default", size: "sm" })}
+                      >
+                        رزرو مجدد
+                      </Link>
+                    ) : null}
+                    {canViewReceipt ? (
+                      <Button
+                        type="button"
+                        variant="neutral"
+                        size="sm"
+                        onClick={() => void handleOpenReceipt(b.booking_id)}
+                        className="min-h-10"
+                      >
+                        مشاهده رسید
+                      </Button>
+                    ) : null}
+                    {b.is_cancellable && !isPendingExpired ? (
+                      <Button
+                        type="button"
+                        variant="neutral"
+                        size="sm"
+                        onClick={() => dispatchCancel({ type: "OPEN_CONFIRM", booking: b })}
+                        className="min-h-10 bg-red-200 text-red-950"
+                      >
+                        لغو رزرو
+                      </Button>
+                    ) : null}
+                    {b.status === "COMPLETED" && !reviewsByBookingId[b.booking_id] ? (
+                      <Button
+                        type="button"
+                        size="sm"
+                        onClick={() => openReviewForm(b.booking_id)}
+                        className="min-h-10"
+                      >
+                        ثبت نظر
+                      </Button>
+                    ) : null}
                   </div>
-                  <div className="flex justify-between">
-                    <span className="text-foreground/75">پرداخت حضوری در کافه (افزودنی‌ها):</span>
-                    <strong>{formatToman(b.amount_in_person_toman)}</strong>
+                </CardHeader>
+
+                <CardContent className="space-y-3">
+                  <div className="grid gap-2 rounded-base border-2 border-border bg-background p-3 text-[13px] tabular-nums sm:grid-cols-2">
+                    <div className="flex justify-between">
+                      <span className="text-foreground/75">مبلغ آنلاین (هزینه میز):</span>
+                      <strong>{formatToman(b.amount_online_toman)}</strong>
+                    </div>
+                    <div className="flex justify-between">
+                      <span className="text-foreground/75">پرداخت حضوری در کافه (افزودنی‌ها):</span>
+                      <strong>{formatToman(b.amount_in_person_toman)}</strong>
+                    </div>
                   </div>
-                </div>
+
+                  {isPendingActive ? (
+                    <div className="space-y-3 rounded-base border-2 border-border bg-main/20 p-3 text-[13px]">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="font-heading">
+                          میز موقتاً برای شما قفل شده است؛ برای تایید نهایی پرداخت را تکمیل کنید.
+                        </span>
+                        <span dir="ltr" className="font-mono text-sm font-heading tabular-nums">
+                          {formatCountdownMmSs(lockRemainingSeconds)}
+                        </span>
+                      </div>
+
+                      {payingBookingId === b.booking_id && walletAvailability ? (
+                        <div className="space-y-3 rounded-base border-2 border-border bg-background p-3">
+                          {paymentError ? (
+                            <Alert className="bg-red-100 p-2.5 text-xs text-red-950">
+                              <AlertDescription>{paymentError}</AlertDescription>
+                            </Alert>
+                          ) : null}
+
+                          <fieldset disabled={submittingPayment} className="space-y-2">
+                            <legend className="mb-1 text-xs font-heading">روش پرداخت</legend>
+
+                            <label
+                              className={`flex cursor-pointer items-start gap-2.5 rounded-base border-2 border-border p-3 text-xs transition ${
+                                selectedPaymentMethod === "wallet" && walletAvailability.enabled
+                                  ? "bg-main/25 shadow-shadow"
+                                  : "bg-secondary-background"
+                              } ${
+                                !walletAvailability.enabled || submittingPayment
+                                  ? "cursor-not-allowed opacity-65"
+                                  : "hover:bg-background"
+                              }`}
+                            >
+                              <input
+                                type="radio"
+                                name={`pending-payment-method-${b.booking_id}`}
+                                value="wallet"
+                                checked={selectedPaymentMethod === "wallet"}
+                                disabled={!walletAvailability.enabled || submittingPayment}
+                                onChange={() => setSelectedPaymentMethod("wallet")}
+                                className="mt-0.5"
+                              />
+                              <div className="space-y-0.5">
+                                <div className="font-heading">
+                                  پرداخت با کیف پول درون‌برنامه‌ای (موجودی:{" "}
+                                  {formatToman(wallet?.balance_toman ?? 0)})
+                                </div>
+                                {walletAvailability.note ? (
+                                  <p className="text-foreground/75">{walletAvailability.note}</p>
+                                ) : null}
+                              </div>
+                            </label>
+
+                            <label
+                              className={`flex cursor-pointer items-start gap-2.5 rounded-base border-2 border-border p-3 text-xs transition ${
+                                selectedPaymentMethod === "gateway"
+                                  ? "bg-main/25 shadow-shadow"
+                                  : "bg-secondary-background hover:bg-background"
+                              }`}
+                            >
+                              <input
+                                type="radio"
+                                name={`pending-payment-method-${b.booking_id}`}
+                                value="gateway"
+                                checked={selectedPaymentMethod === "gateway"}
+                                disabled={submittingPayment}
+                                onChange={() => setSelectedPaymentMethod("gateway")}
+                                className="mt-0.5"
+                              />
+                              <div className="space-y-0.5">
+                                <div className="font-heading">پرداخت از طریق درگاه آنلاین</div>
+                                <p className="text-foreground/75">
+                                  انتقال به درگاه پرداخت برای تسویه هزینه میز
+                                </p>
+                              </div>
+                            </label>
+                          </fieldset>
+
+                          <div className="flex flex-wrap items-center gap-2">
+                            <Button
+                              type="button"
+                              size="sm"
+                              disabled={submittingPayment}
+                              onClick={() => void handlePayPendingBooking(b)}
+                              className="min-h-10"
+                            >
+                              {submittingPayment
+                                ? "در حال پردازش پرداخت"
+                                : selectedPaymentMethod === "wallet" && walletAvailability.enabled
+                                  ? "پرداخت با کیف پول"
+                                  : "انتقال به درگاه پرداخت"}
+                            </Button>
+                            <Button
+                              type="button"
+                              variant="neutral"
+                              size="sm"
+                              disabled={submittingPayment}
+                              onClick={() => {
+                                setPayingBookingId(null);
+                                setPaymentError(null);
+                              }}
+                              className="min-h-10"
+                            >
+                              بستن
+                            </Button>
+                          </div>
+                        </div>
+                      ) : null}
+                    </div>
+                  ) : null}
+
+                  {isPendingExpired ? (
+                    <Alert className="bg-amber-100 p-3 text-[13px] text-amber-950">
+                      <AlertDescription>
+                        مهلت ۱۰ دقیقه‌ای پرداخت این رزرو به پایان رسیده و قفل میز آزاد شده است.
+                      </AlertDescription>
+                    </Alert>
+                  ) : null}
 
                 {reviewsByBookingId[b.booking_id] ? (
                   <div className="space-y-1 rounded-base border-2 border-border bg-main/25 p-3 text-[13px]">
@@ -698,7 +1003,8 @@ export default function MyBookingsPage() {
                 ) : null}
               </CardContent>
             </Card>
-          ))}
+            );
+          })}
 
           <Card className="bg-secondary-background">
             <CardContent className="flex flex-wrap items-center justify-between gap-3 text-[13px] tabular-nums">

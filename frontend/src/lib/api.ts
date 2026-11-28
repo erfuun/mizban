@@ -151,6 +151,7 @@ export interface CustomerBookingOut {
   amount_in_person_toman: number;
   is_cancellable: boolean;
   cancel_refund_toman: number;
+  lock_expires_at?: string | null;
   created_at: string;
 }
 

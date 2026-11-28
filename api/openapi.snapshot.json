@@ -5223,6 +5223,18 @@
             "title": "Cancel Refund Toman",
             "type": "integer"
           },
+          "lock_expires_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lock Expires At"
+          },
           "created_at": {
             "format": "date-time",
             "title": "Created At",

@@ -1,4 +1,5 @@
 import { ApiError, type BookingCancelOut, type CustomerBookingOut } from "@/lib/api";
+import { mapBookingErrorToPersian } from "@/lib/booking";
 import { formatToman } from "@/lib/panorama";
 
 export const WALLET_NON_WITHDRAWABLE_NOTE =
@@ -104,7 +105,18 @@ export function mapMyBookingsErrorToPersian(err: unknown): string {
         return "این رزرو در وضعیت فعلی قابل لغو نیست.";
       case "RECEIPT_NOT_AVAILABLE":
         return "رسید فقط برای رزروهای تاییدشده یا تکمیل‌شده در دسترس است.";
+      case "INVALID_STATUS_TRANSITION":
+        return "مهلت پرداخت این رزرو به پایان رسیده یا وضعیت آن تغییر کرده است.";
+      case "BOOKING_LOCK_EXPIRED":
+      case "LOCK_EXPIRED":
+      case "WALLET_INSUFFICIENT_BALANCE":
+      case "GATEWAY_ERROR":
+      case "BILLING_ERROR":
+        return mapBookingErrorToPersian(err);
       default:
+        if (err.errorCode.startsWith("PAYMENT_")) {
+          return mapBookingErrorToPersian(err);
+        }
         break;
     }
   }
