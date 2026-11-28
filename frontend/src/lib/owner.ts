@@ -228,3 +228,32 @@ export function validateBlockedSlotInput(
 export function isForbiddenError(err: unknown): boolean {
   return err instanceof ApiError && err.status === 403;
 }
+
+export function getVenueTypeLabel(venueType: string): string {
+  switch (venueType) {
+    case "CAFE":
+      return "کافه";
+    case "RESTAURANT":
+      return "رستوران";
+    default:
+      return venueType || "نامشخص";
+  }
+}
+
+export function getReviewStatusBadge(reviewStatus: string): {
+  label: string;
+  toneClass: string;
+} {
+  switch (reviewStatus) {
+    case "APPROVED":
+      return { label: "تایید شده", toneClass: "bg-main text-main-foreground" };
+    case "PENDING_REVIEW":
+      return { label: "در انتظار بررسی", toneClass: "bg-amber-300 text-foreground" };
+    case "REJECTED":
+      return { label: "رد شده", toneClass: "bg-red-200 text-red-950" };
+    case "DRAFT":
+      return { label: "پیش‌نویس", toneClass: "bg-stone-200 text-foreground" };
+    default:
+      return { label: "نامشخص", toneClass: "bg-stone-200 text-foreground" };
+  }
+}

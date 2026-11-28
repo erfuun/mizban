@@ -415,7 +415,7 @@ export async function apiFetch<T>(path: string, init: RequestInit = {}): Promise
   const headers = new Headers(init.headers);
   headers.set("Accept", "application/json");
 
-  if (init.body !== undefined && !headers.has("Content-Type")) {
+  if (init.body !== undefined && !(init.body instanceof FormData) && !headers.has("Content-Type")) {
     headers.set("Content-Type", "application/json");
   }
 
@@ -699,6 +699,219 @@ export async function deleteVenueAddon(venueId: number, addonId: number): Promis
 export async function submitVenueForReview(venueId: number): Promise<VenueOwnerOut> {
   return apiFetch<VenueOwnerOut>(`/venues/owner/venues/${venueId}/submit`, {
     method: "POST",
+  });
+}
+
+export interface VenueCreateIn {
+  name: string;
+  city: string;
+  venue_type: string;
+  address: string;
+  description?: string;
+  slug?: string | null;
+}
+
+export interface VenueUpdateIn {
+  name?: string | null;
+  city?: string | null;
+  venue_type?: string | null;
+  address?: string | null;
+  description?: string | null;
+}
+
+export interface VenueAdminItemOut {
+  id: number;
+  name: string;
+  slug: string;
+  is_approved: boolean;
+  review_status: string;
+}
+
+export interface VenueApprovalOut {
+  id: number;
+  slug: string;
+  is_approved: boolean;
+  review_status: string;
+  rejection_reason: string;
+  message: string;
+}
+
+export interface SpaceCreateIn {
+  name: string;
+  description?: string;
+  display_order?: number;
+  is_active?: boolean;
+}
+
+export interface SpaceUpdateIn {
+  name?: string | null;
+  description?: string | null;
+  display_order?: number | null;
+  is_active?: boolean | null;
+}
+
+export interface PanoramaUploadOut {
+  id: string;
+  space_id: number;
+  venue_id: number;
+  status: string;
+  original_file: string;
+  file_size_bytes: number;
+  width: number | null;
+  height: number | null;
+  created_at: string;
+  message: string;
+}
+
+export interface OwnerPanoramaPreviewOut {
+  space_id: number;
+  space_name: string;
+  venue_id: number;
+  venue_name: string;
+  panorama_image_id: string | null;
+  status: string | null;
+  image_url: string | null;
+  thumbnail_url: string | null;
+  width: number | null;
+  height: number | null;
+  pins: TablePinOut[];
+}
+
+export interface TablePinCreateIn {
+  table_number: string;
+  capacity: number;
+  pitch?: number | null;
+  yaw?: number | null;
+  panorama_image_id?: string | null;
+  description?: string;
+  reservation_fee_toman: number;
+  is_smoking?: boolean;
+  is_active?: boolean;
+}
+
+export async function createOwnerVenue(payload: VenueCreateIn): Promise<VenueOwnerOut> {
+  return apiFetch<VenueOwnerOut>("/venues/owner/venues", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function updateOwnerVenue(
+  venueId: number,
+  payload: VenueUpdateIn
+): Promise<VenueOwnerOut> {
+  return apiFetch<VenueOwnerOut>(`/venues/owner/venues/${venueId}`, {
+    method: "PUT",
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function listAdminVenues(
+  params: { limit?: number; offset?: number } = {}
+): Promise<VenueAdminItemOut[]> {
+  const search = new URLSearchParams();
+  if (params.limit !== undefined) search.set("limit", String(params.limit));
+  if (params.offset !== undefined) search.set("offset", String(params.offset));
+  const qs = search.toString();
+  return apiFetch<VenueAdminItemOut[]>(`/venues/admin/venues${qs ? `?${qs}` : ""}`, {
+    method: "GET",
+    cache: "no-store",
+  });
+}
+
+export async function approveAdminVenue(venueId: number): Promise<VenueApprovalOut> {
+  return apiFetch<VenueApprovalOut>(`/venues/admin/venues/${venueId}/approve`, {
+    method: "POST",
+  });
+}
+
+export async function rejectAdminVenue(
+  venueId: number,
+  reason: string
+): Promise<VenueApprovalOut> {
+  return apiFetch<VenueApprovalOut>(`/venues/admin/venues/${venueId}/reject`, {
+    method: "POST",
+    body: JSON.stringify({ reason }),
+  });
+}
+
+export async function createOwnerSpace(
+  venueId: number,
+  payload: SpaceCreateIn
+): Promise<SpaceOut> {
+  return apiFetch<SpaceOut>(`/venues/${venueId}/spaces`, {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function getOwnerSpace(spaceId: number): Promise<SpaceOut> {
+  return apiFetch<SpaceOut>(`/spaces/${spaceId}`, {
+    method: "GET",
+    cache: "no-store",
+  });
+}
+
+export async function updateOwnerSpace(
+  spaceId: number,
+  payload: SpaceUpdateIn
+): Promise<SpaceOut> {
+  return apiFetch<SpaceOut>(`/spaces/${spaceId}`, {
+    method: "PATCH",
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function deactivateOwnerSpace(spaceId: number): Promise<SpaceOut> {
+  return apiFetch<SpaceOut>(`/spaces/${spaceId}/deactivate`, {
+    method: "POST",
+  });
+}
+
+export async function deleteOwnerSpace(spaceId: number): Promise<SpaceOut | void> {
+  return apiFetch<SpaceOut | void>(`/spaces/${spaceId}`, {
+    method: "DELETE",
+  });
+}
+
+export async function uploadSpacePanorama(
+  spaceId: number,
+  file: File
+): Promise<PanoramaUploadOut> {
+  const formData = new FormData();
+  formData.append("file", file);
+  return apiFetch<PanoramaUploadOut>(`/panoramas/spaces/${spaceId}/upload`, {
+    method: "POST",
+    body: formData,
+  });
+}
+
+export async function getOwnerPanoramaPreview(spaceId: number): Promise<OwnerPanoramaPreviewOut> {
+  return apiFetch<OwnerPanoramaPreviewOut>(`/panoramas/spaces/${spaceId}/preview`, {
+    method: "GET",
+    cache: "no-store",
+  });
+}
+
+export async function createSpaceTablePin(
+  spaceId: number,
+  payload: TablePinCreateIn
+): Promise<TablePinOut> {
+  return apiFetch<TablePinOut>(`/panoramas/spaces/${spaceId}/pins`, {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function deactivateTablePin(pinId: number): Promise<TablePinOut> {
+  return apiFetch<TablePinOut>(`/panoramas/pins/${pinId}/deactivate`, {
+    method: "POST",
+  });
+}
+
+export async function deleteTablePin(pinId: number): Promise<void> {
+  return apiFetch<void>(`/panoramas/pins/${pinId}`, {
+    method: "DELETE",
   });
 }
 

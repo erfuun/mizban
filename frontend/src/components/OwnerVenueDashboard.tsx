@@ -26,8 +26,10 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { Textarea } from "@/components/ui/textarea";
 import {
   ApiError,
+  createOwnerSpace,
   createPinBlockedSlot,
   createVenueAddon,
   deleteBlockedSlot,
@@ -41,6 +43,7 @@ import {
   listVenueAddons,
   listVenueSlots,
   submitVenueForReview,
+  updateOwnerVenue,
   updateTablePin,
   updateVenueAddon,
   type BlockedSlotOut,
@@ -58,10 +61,13 @@ import {
   formatMaskedPhone,
   getBookingStatusLabel,
   getPanoramaStatusLabel,
+  getReviewStatusBadge,
   getSubscriptionBadge,
+  getVenueTypeLabel,
   isForbiddenError,
   validateBlockedSlotInput,
 } from "@/lib/owner";
+export { getReviewStatusBadge };
 import { formatToman } from "@/lib/panorama";
 
 export interface OwnerVenueDashboardProps {
@@ -143,21 +149,6 @@ function mapBlockSlotErrorToPersian(err: unknown): string {
   return "مسدودسازی اسلات با خطا مواجه شد.";
 }
 
-export function getReviewStatusBadge(reviewStatus: string): { label: string; toneClass: string } {
-  switch (reviewStatus) {
-    case "APPROVED":
-      return { label: "تایید شده", toneClass: "bg-main text-main-foreground" };
-    case "PENDING_REVIEW":
-      return { label: "در انتظار بررسی", toneClass: "bg-amber-300 text-foreground" };
-    case "REJECTED":
-      return { label: "رد شده", toneClass: "bg-red-200 text-red-950" };
-    case "DRAFT":
-      return { label: "پیش‌نویس", toneClass: "bg-stone-200 text-foreground" };
-    default:
-      return { label: "نامشخص", toneClass: "bg-stone-200 text-foreground" };
-  }
-}
-
 function mapReviewSubmitErrorToPersian(err: unknown): string {
   if (err instanceof ApiError) {
     if (err.status === 409 || err.errorCode === "VENUE_NOT_SUBMITTABLE") {
@@ -230,6 +221,25 @@ export function OwnerVenueDashboard({ venueId }: OwnerVenueDashboardProps) {
   const [submittingReview, setSubmittingReview] = useState(false);
   const [reviewError, setReviewError] = useState<string | null>(null);
   const [reviewSuccess, setReviewSuccess] = useState<string | null>(null);
+
+  // Venue metadata edit state
+  const [editingVenue, setEditingVenue] = useState(false);
+  const [editVenueName, setEditVenueName] = useState("");
+  const [editVenueCity, setEditVenueCity] = useState("");
+  const [editVenueType, setEditVenueType] = useState("CAFE");
+  const [editVenueAddress, setEditVenueAddress] = useState("");
+  const [editVenueDescription, setEditVenueDescription] = useState("");
+  const [savingVenue, setSavingVenue] = useState(false);
+  const [venueEditError, setVenueEditError] = useState<string | null>(null);
+  const [venueEditSuccess, setVenueEditSuccess] = useState<string | null>(null);
+
+  // Create Space inline state
+  const [showCreateSpace, setShowCreateSpace] = useState(false);
+  const [newSpaceName, setNewSpaceName] = useState("");
+  const [newSpaceDesc, setNewSpaceDesc] = useState("");
+  const [newSpaceOrder, setNewSpaceOrder] = useState("0");
+  const [creatingSpace, setCreatingSpace] = useState(false);
+  const [createSpaceError, setCreateSpaceError] = useState<string | null>(null);
 
   // Section (c): BlockedSlot manager state
   const dateOptions = useMemo(
@@ -772,6 +782,75 @@ export function OwnerVenueDashboard({ venueId }: OwnerVenueDashboardProps) {
     }
   }
 
+  async function handleSaveVenueProfile(e: React.FormEvent) {
+    e.preventDefault();
+    if (!venue) return;
+    setVenueEditError(null);
+    setVenueEditSuccess(null);
+
+    const cleanedName = editVenueName.trim();
+    const cleanedCity = editVenueCity.trim();
+    const cleanedAddress = editVenueAddress.trim();
+    if (!cleanedName || !cleanedCity || !cleanedAddress) {
+      setVenueEditError("نام مجموعه، شهر و آدرس الزامی هستند.");
+      return;
+    }
+
+    setSavingVenue(true);
+    try {
+      const updated = await updateOwnerVenue(venue.id, {
+        name: cleanedName,
+        city: cleanedCity,
+        venue_type: editVenueType,
+        address: cleanedAddress,
+        description: editVenueDescription.trim(),
+      });
+      setVenue(updated);
+      setEditingVenue(false);
+      setVenueEditSuccess("مشخصات مجموعه با موفقیت به‌روزرسانی شد.");
+    } catch (err) {
+      setVenueEditError(
+        err instanceof ApiError ? err.message : "ذخیره مشخصات مجموعه با خطا مواجه شد."
+      );
+    } finally {
+      setSavingVenue(false);
+    }
+  }
+
+  async function handleCreateSpace(e: React.FormEvent) {
+    e.preventDefault();
+    if (!venue) return;
+    setCreateSpaceError(null);
+    const cleanedName = newSpaceName.trim();
+    if (!cleanedName) {
+      setCreateSpaceError("نام فضا الزامی است.");
+      return;
+    }
+    const orderNum = Number(newSpaceOrder.trim() || "0");
+    if (!Number.isInteger(orderNum) || orderNum < 0) {
+      setCreateSpaceError("ترتیب نمایش باید عدد صحیح نامنفی باشد.");
+      return;
+    }
+    setCreatingSpace(true);
+    try {
+      const created = await createOwnerSpace(venue.id, {
+        name: cleanedName,
+        description: newSpaceDesc.trim(),
+        display_order: orderNum,
+      });
+      setSpaces((prev) => [...prev, created]);
+      setSpacesError(null);
+      setNewSpaceName("");
+      setNewSpaceDesc("");
+      setNewSpaceOrder("0");
+      setShowCreateSpace(false);
+    } catch (err) {
+      setCreateSpaceError(err instanceof ApiError ? err.message : "ثبت فضا با خطا مواجه شد.");
+    } finally {
+      setCreatingSpace(false);
+    }
+  }
+
   const reviewBadge = getReviewStatusBadge(venue.review_status);
 
   return (
@@ -782,6 +861,9 @@ export function OwnerVenueDashboard({ venueId }: OwnerVenueDashboardProps) {
           <div className="space-y-1.5">
             <div className="flex flex-wrap items-center gap-2">
               <CardTitle className="text-2xl">{venue.name}</CardTitle>
+              <Badge variant="default" className="bg-stone-200 text-foreground">
+                {getVenueTypeLabel(venue.venue_type)}
+              </Badge>
               <Badge variant="default" className={`${reviewBadge.toneClass} font-heading`}>
                 {reviewBadge.label}
               </Badge>
@@ -791,10 +873,121 @@ export function OwnerVenueDashboard({ venueId }: OwnerVenueDashboardProps) {
             </CardDescription>
           </div>
 
-          <Link href="/owner" className={buttonVariants({ variant: "neutral", size: "sm" })}>
-            بازگشت به مجموعه‌های من
-          </Link>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              type="button"
+              variant="neutral"
+              size="sm"
+              onClick={() => {
+                if (!editingVenue) {
+                  setEditVenueName(venue.name);
+                  setEditVenueCity(venue.city);
+                  setEditVenueType(venue.venue_type || "CAFE");
+                  setEditVenueAddress(venue.address);
+                  setEditVenueDescription(venue.description ?? "");
+                  setVenueEditError(null);
+                }
+                setEditingVenue((prev) => !prev);
+              }}
+            >
+              {editingVenue ? "بستن ویرایش مشخصات" : "ویرایش مشخصات مجموعه"}
+            </Button>
+            <Link href="/owner" className={buttonVariants({ variant: "neutral", size: "sm" })}>
+              بازگشت به مجموعه‌های من
+            </Link>
+          </div>
         </CardHeader>
+
+        {venueEditSuccess || editingVenue ? (
+          <CardContent className="space-y-4">
+            {venueEditSuccess ? (
+              <Alert role="status" className="bg-main/30 text-xs">
+                <AlertDescription>{venueEditSuccess}</AlertDescription>
+              </Alert>
+            ) : null}
+
+            {editingVenue ? (
+              <form
+                onSubmit={(e) => void handleSaveVenueProfile(e)}
+                className="space-y-3 rounded-base border-2 border-border bg-background p-4"
+              >
+                <div className="grid gap-3 sm:grid-cols-3">
+                  <div className="space-y-1">
+                    <Label htmlFor="edit-venue-name" className="text-xs">
+                      نام مجموعه
+                    </Label>
+                    <Input
+                      id="edit-venue-name"
+                      value={editVenueName}
+                      onChange={(e) => setEditVenueName(e.target.value)}
+                      required
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <Label htmlFor="edit-venue-city" className="text-xs">
+                      شهر
+                    </Label>
+                    <Input
+                      id="edit-venue-city"
+                      value={editVenueCity}
+                      onChange={(e) => setEditVenueCity(e.target.value)}
+                      required
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <Label htmlFor="edit-venue-type" className="text-xs">
+                      نوع مجموعه
+                    </Label>
+                    <Select
+                      value={editVenueType}
+                      onValueChange={(value) => setEditVenueType(value ?? "CAFE")}
+                    >
+                      <SelectTrigger id="edit-venue-type" aria-label="نوع مجموعه" className="w-full">
+                        <SelectValue>{getVenueTypeLabel(editVenueType)}</SelectValue>
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="CAFE">کافه</SelectItem>
+                        <SelectItem value="RESTAURANT">رستوران</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </div>
+                </div>
+                <div className="space-y-1">
+                  <Label htmlFor="edit-venue-address" className="text-xs">
+                    آدرس
+                  </Label>
+                  <Input
+                    id="edit-venue-address"
+                    value={editVenueAddress}
+                    onChange={(e) => setEditVenueAddress(e.target.value)}
+                    required
+                  />
+                </div>
+                <div className="space-y-1">
+                  <Label htmlFor="edit-venue-description" className="text-xs">
+                    توضیحات
+                  </Label>
+                  <Textarea
+                    id="edit-venue-description"
+                    rows={2}
+                    value={editVenueDescription}
+                    onChange={(e) => setEditVenueDescription(e.target.value)}
+                  />
+                </div>
+                {venueEditError ? (
+                  <Alert className="bg-red-100 text-xs text-red-950">
+                    <AlertDescription>{venueEditError}</AlertDescription>
+                  </Alert>
+                ) : null}
+                <div className="flex items-center gap-2">
+                  <Button type="submit" size="sm" disabled={savingVenue}>
+                    {savingVenue ? "در حال ذخیره..." : "ذخیره تغییرات مجموعه"}
+                  </Button>
+                </div>
+              </form>
+            ) : null}
+          </CardContent>
+        ) : null}
       </Card>
 
       {/* Review Status Panel */}
@@ -921,10 +1114,74 @@ export function OwnerVenueDashboard({ venueId }: OwnerVenueDashboardProps) {
 
       {/* (a) Spaces & Panorama Status */}
       <Card className="bg-secondary-background">
-        <CardHeader>
+        <CardHeader className="flex flex-wrap items-center justify-between gap-3 sm:flex-row">
           <CardTitle className="text-lg">فضاها و وضعیت پانوراما ۳۶۰ درجه</CardTitle>
+          <Button
+            type="button"
+            size="sm"
+            variant={showCreateSpace ? "neutral" : "default"}
+            onClick={() => {
+              setShowCreateSpace((prev) => !prev);
+              setCreateSpaceError(null);
+            }}
+          >
+            {showCreateSpace ? "انصراف" : "افزودن فضا"}
+          </Button>
         </CardHeader>
-        <CardContent>
+        <CardContent className="space-y-4">
+          {showCreateSpace ? (
+            <form
+              onSubmit={(e) => void handleCreateSpace(e)}
+              className="space-y-3 rounded-base border-2 border-border bg-background p-4"
+            >
+              <div className="grid gap-3 sm:grid-cols-3">
+                <div className="space-y-1">
+                  <Label htmlFor="new-space-name" className="text-xs">
+                    نام فضا
+                  </Label>
+                  <Input
+                    id="new-space-name"
+                    value={newSpaceName}
+                    onChange={(e) => setNewSpaceName(e.target.value)}
+                    placeholder="مثلاً تراس یا سالن اصلی"
+                    required
+                  />
+                </div>
+                <div className="space-y-1">
+                  <Label htmlFor="new-space-order" className="text-xs">
+                    ترتیب نمایش
+                  </Label>
+                  <Input
+                    id="new-space-order"
+                    type="number"
+                    min={0}
+                    value={newSpaceOrder}
+                    onChange={(e) => setNewSpaceOrder(e.target.value)}
+                  />
+                </div>
+                <div className="space-y-1">
+                  <Label htmlFor="new-space-desc" className="text-xs">
+                    توضیح کوتاه (اختیاری)
+                  </Label>
+                  <Input
+                    id="new-space-desc"
+                    value={newSpaceDesc}
+                    onChange={(e) => setNewSpaceDesc(e.target.value)}
+                    placeholder="فضای روباز و نورگیر"
+                  />
+                </div>
+              </div>
+              {createSpaceError ? (
+                <Alert className="bg-red-100 text-xs text-red-950">
+                  <AlertDescription>{createSpaceError}</AlertDescription>
+                </Alert>
+              ) : null}
+              <Button type="submit" size="sm" disabled={creatingSpace}>
+                {creatingSpace ? "در حال ایجاد..." : "ایجاد فضا"}
+              </Button>
+            </form>
+          ) : null}
+
           {spacesError ? (
             <Alert className="flex flex-wrap items-center justify-between gap-2 bg-red-100 text-xs text-red-950">
               <AlertDescription>{spacesError}</AlertDescription>
@@ -944,26 +1201,34 @@ export function OwnerVenueDashboard({ venueId }: OwnerVenueDashboardProps) {
               {spaces.map((space) => (
                 <div
                   key={space.id}
-                  className="flex items-center justify-between rounded-base border-2 border-border bg-background p-3 text-sm"
+                  className="flex flex-col justify-between gap-3 rounded-base border-2 border-border bg-background p-3 text-sm"
                 >
-                  <div>
-                    <div className="font-heading">{space.name}</div>
-                    <div className="text-xs text-foreground/75">
-                      {space.is_active ? "فعال" : "غیرفعال"}
+                  <div className="flex items-start justify-between gap-2">
+                    <div>
+                      <div className="font-heading">{space.name}</div>
+                      <div className="text-xs text-foreground/75">
+                        {space.is_active ? "فعال" : "غیرفعال"}
+                      </div>
                     </div>
+                    <Badge
+                      variant="default"
+                      className={
+                        space.panorama_status === "READY"
+                          ? "bg-main font-heading"
+                          : space.panorama_status === "FAILED"
+                            ? "bg-red-200 text-red-950 font-heading"
+                            : "bg-stone-200"
+                      }
+                    >
+                      {getPanoramaStatusLabel(space.panorama_status)}
+                    </Badge>
                   </div>
-                  <Badge
-                    variant="default"
-                    className={
-                      space.panorama_status === "READY"
-                        ? "bg-main font-heading"
-                        : space.panorama_status === "FAILED"
-                          ? "bg-red-200 text-red-950 font-heading"
-                          : "bg-stone-200"
-                    }
+                  <Link
+                    href={`/owner/venues/${venue.id}/spaces/${space.id}`}
+                    className={buttonVariants({ variant: "neutral", size: "xs", className: "w-full" })}
                   >
-                    {getPanoramaStatusLabel(space.panorama_status)}
-                  </Badge>
+                    مدیریت فضا، ۳۶۰° و پین‌ها
+                  </Link>
                 </div>
               ))}
             </div>

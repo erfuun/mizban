@@ -1,6 +1,23 @@
 @import "tailwindcss";
 @import "tw-animate-css";
 
+/* Pannellum computes hotspot translate3d coordinates from top-left in LTR
+   and forces Helvetica + content-box; override so pins keep exact coordinates,
+   border-box sizing, and the Dastkhat font. */
+.pnlm-container {
+  direction: ltr !important;
+  font-family: "Dastkhat", system-ui, -apple-system, sans-serif !important;
+}
+.pnlm-hotspot-base {
+  left: 0 !important;
+  right: auto !important;
+}
+.mizban-pin-hotspot,
+.mizban-pin-hotspot * {
+  box-sizing: border-box !important;
+  font-family: "Dastkhat", system-ui, -apple-system, sans-serif !important;
+}
+
 @custom-variant dark (&:is(.dark *));
 
 @font-face {

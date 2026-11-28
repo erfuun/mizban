@@ -104,9 +104,14 @@ export default function OwnerVenuesPage() {
             مدیریت فضاها، تعرفه میزها، مسدودسازی اسلات‌ها و مشاهده رزروهای مجموعه‌های شما
           </p>
         </div>
-        <Link href="/" className={buttonVariants({ variant: "neutral", size: "sm" })}>
-          مشاهده صفحه عمومی
-        </Link>
+        <div className="flex flex-wrap items-center gap-2">
+          <Link href="/owner/venues/new" className={buttonVariants({ variant: "default", size: "sm" })}>
+            ثبت مجموعه جدید
+          </Link>
+          <Link href="/" className={buttonVariants({ variant: "neutral", size: "sm" })}>
+            مشاهده صفحه عمومی
+          </Link>
+        </div>
       </div>
 
       {loading ? (
@@ -119,8 +124,13 @@ export default function OwnerVenuesPage() {
           <AlertDescription>{error}</AlertDescription>
         </Alert>
       ) : items.length === 0 ? (
-        <Card className="bg-secondary-background p-8 text-center">
+        <Card className="space-y-4 bg-secondary-background p-8 text-center">
           <p className="text-sm font-heading text-foreground/75">{OWNER_EMPTY_VENUES_TEXT}</p>
+          <div>
+            <Link href="/owner/venues/new" className={buttonVariants({ variant: "default", size: "sm" })}>
+              ثبت مجموعه جدید
+            </Link>
+          </div>
         </Card>
       ) : (
         <div className="grid gap-5 sm:grid-cols-2">

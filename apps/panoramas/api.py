@@ -17,6 +17,7 @@ from ninja.responses import Status
 from apps.accounts.auth import auth
 from apps.panoramas import services
 from apps.panoramas.schemas import (
+    OwnerPanoramaPreviewOut,
     PanoramaUploadOut,
     PublicPanoramaOut,
     SpaceCreateIn,
@@ -184,6 +185,17 @@ def delete_table_pin(request, pin_id: int):
     """
     services.delete_table_pin(user=request.auth, pin_id=pin_id)
     return Status(204, None)
+
+
+@router.get(
+    "/spaces/{space_id}/preview",
+    response={200: OwnerPanoramaPreviewOut},
+    auth=auth,
+    summary="Owner/Admin 360 panorama preview for draft and active spaces",
+)
+def get_owner_panorama_preview(request, space_id: int):
+    """Return owner panorama preview, processing status, and all table pins regardless of BR-005."""
+    return services.get_owner_panorama_preview(user=request.auth, space_id=space_id)
 
 
 # ==============================================================================

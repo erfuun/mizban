@@ -26,6 +26,12 @@ export interface PannellumViewerOptions {
 export interface PannellumViewerInstance {
   on: (eventName: string, listener: (...args: unknown[]) => void) => void;
   destroy: () => void;
+  isLoaded?: () => boolean;
+  getPitch?: () => number;
+  getYaw?: () => number;
+  mouseEventToCoords?: (event: MouseEvent) => [number, number];
+  addHotSpot?: (hs: PannellumHotspotConfig, sceneId?: string) => void;
+  removeHotSpot?: (hotSpotId: string, sceneId?: string) => boolean;
 }
 
 declare global {

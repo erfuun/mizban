@@ -201,6 +201,22 @@ class PublicPanoramaOut(Schema):
     pins: list[PublicTablePinOut]
 
 
+class OwnerPanoramaPreviewOut(Schema):
+    """Owner/Admin panorama preview and pin state regardless of approval or active flags."""
+
+    space_id: int
+    space_name: str
+    venue_id: int
+    venue_name: str
+    panorama_image_id: UUID | None = None
+    status: str | None = None
+    image_url: str | None = None
+    thumbnail_url: str | None = None
+    width: int | None = None
+    height: int | None = None
+    pins: list[TablePinOut]
+
+
 # ==============================================================================
 # Space Schemas (Task T-018b)
 # ==============================================================================

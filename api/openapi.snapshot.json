@@ -1430,6 +1430,44 @@
         ]
       }
     },
+    "/api/v1/panoramas/spaces/{space_id}/preview": {
+      "get": {
+        "operationId": "apps_panoramas_api_get_owner_panorama_preview",
+        "summary": "Owner/Admin 360 panorama preview for draft and active spaces",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "space_id",
+            "schema": {
+              "title": "Space Id",
+              "type": "integer"
+            },
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OwnerPanoramaPreviewOut"
+                }
+              }
+            }
+          }
+        },
+        "description": "Return owner panorama preview, processing status, and all table pins regardless of BR-005.",
+        "tags": [
+          "panoramas"
+        ],
+        "security": [
+          {
+            "ActiveSessionAuth": []
+          }
+        ]
+      }
+    },
     "/api/v1/panoramas/spaces/{space_id}/panorama": {
       "get": {
         "operationId": "apps_panoramas_api_get_public_panorama",
@@ -4109,6 +4147,110 @@
           }
         },
         "title": "TablePinUpdateIn",
+        "type": "object"
+      },
+      "OwnerPanoramaPreviewOut": {
+        "description": "Owner/Admin panorama preview and pin state regardless of approval or active flags.",
+        "properties": {
+          "space_id": {
+            "title": "Space Id",
+            "type": "integer"
+          },
+          "space_name": {
+            "title": "Space Name",
+            "type": "string"
+          },
+          "venue_id": {
+            "title": "Venue Id",
+            "type": "integer"
+          },
+          "venue_name": {
+            "title": "Venue Name",
+            "type": "string"
+          },
+          "panorama_image_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Panorama Image Id"
+          },
+          "status": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Status"
+          },
+          "image_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Image Url"
+          },
+          "thumbnail_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Thumbnail Url"
+          },
+          "width": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Width"
+          },
+          "height": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Height"
+          },
+          "pins": {
+            "items": {
+              "$ref": "#/components/schemas/TablePinOut"
+            },
+            "title": "Pins",
+            "type": "array"
+          }
+        },
+        "required": [
+          "space_id",
+          "space_name",
+          "venue_id",
+          "venue_name",
+          "pins"
+        ],
+        "title": "OwnerPanoramaPreviewOut",
         "type": "object"
       },
       "PublicPanoramaOut": {

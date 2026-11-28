@@ -63,6 +63,17 @@ export default function PanoramaViewer({
         btn.classList.add("bg-secondary-background", "text-foreground");
       }
     });
+    const dots = containerRef.current?.querySelectorAll<HTMLElement>("[data-pin-dot-id]");
+    dots?.forEach((dot) => {
+      const isSelected = Number(dot.dataset.pinDotId) === selectedPinId;
+      if (isSelected) {
+        dot.classList.add("bg-main", "scale-125");
+        dot.classList.remove("bg-secondary-background");
+      } else {
+        dot.classList.remove("bg-main", "scale-125");
+        dot.classList.add("bg-secondary-background");
+      }
+    });
   }, [selectedPinId, loadedUrl]);
 
   useEffect(() => {
@@ -95,22 +106,55 @@ export default function PanoramaViewer({
             createTooltipFunc: (hotSpotDiv: HTMLElement) => {
               hotSpotDiv.classList.add("mizban-pin-hotspot");
               hotSpotDiv.style.pointerEvents = "auto";
+              hotSpotDiv.style.width = "14px";
+              hotSpotDiv.style.height = "14px";
               hotSpotDiv.innerHTML = "";
+
+              const wrapper = document.createElement("div");
+              wrapper.className = "relative flex h-3.5 w-3.5 items-center justify-center";
+
+              const anchorDot = document.createElement("span");
+              anchorDot.dataset.pinDotId = String(hs.pinId);
+              anchorDot.className =
+                "block h-3.5 w-3.5 rounded-full border-2 border-black bg-secondary-background shadow-[0_0_0_2px_rgba(255,255,255,0.85)] transition-transform duration-150";
+              wrapper.appendChild(anchorDot);
+
+              const stem = document.createElement("span");
+              stem.className =
+                "pointer-events-none absolute bottom-3 left-1/2 h-3 w-[2px] -translate-x-1/2 bg-black";
+              wrapper.appendChild(stem);
+
+              const pillWrap = document.createElement("div");
+              pillWrap.className =
+                "absolute bottom-6 left-1/2 -translate-x-1/2 flex flex-col items-center";
 
               const btn = document.createElement("button");
               btn.type = "button";
+              btn.dir = "rtl";
               btn.dataset.pinId = String(hs.pinId);
               btn.setAttribute("aria-label", `میز ${hs.label}`);
               btn.className =
-                "flex min-h-[44px] min-w-[44px] items-center justify-center gap-1.5 rounded-base border-2 border-border bg-secondary-background px-3 py-1.5 text-xs font-heading text-foreground shadow-shadow transition hover:scale-105 focus:outline-none";
-              btn.textContent = `${index + 1}. ${hs.label}`;
+                "flex min-h-[38px] items-center justify-center gap-1.5 whitespace-nowrap rounded-base border-2 border-border bg-secondary-background px-3 py-1 text-xs font-heading text-foreground shadow-[3px_3px_0px_0px_#000] transition duration-150 ease-out hover:-translate-y-0.5 hover:bg-main hover:text-main-foreground active:translate-y-0 active:shadow-none focus:outline-none";
+
+              const indexChip = document.createElement("span");
+              indexChip.className =
+                "inline-flex h-5 min-w-5 items-center justify-center rounded-full border border-black bg-background px-1 text-[11px] font-heading text-foreground";
+              indexChip.textContent = String(index + 1);
+
+              const labelSpan = document.createElement("span");
+              labelSpan.textContent = hs.label;
+
+              btn.appendChild(indexChip);
+              btn.appendChild(labelSpan);
 
               btn.addEventListener("click", (e) => {
                 e.stopPropagation();
                 onSelectPinRef.current(hs.pin);
               });
 
-              hotSpotDiv.appendChild(btn);
+              pillWrap.appendChild(btn);
+              wrapper.appendChild(pillWrap);
+              hotSpotDiv.appendChild(wrapper);
             },
           })),
         });
@@ -163,6 +207,7 @@ export default function PanoramaViewer({
 
   return (
     <div
+      dir="ltr"
       className="relative h-[380px] w-full overflow-hidden rounded-base border-2 border-border bg-black shadow-shadow sm:h-[480px]"
       onPointerDown={(e) => {
         pointerDownPosRef.current = { x: e.clientX, y: e.clientY };

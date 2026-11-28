@@ -44,6 +44,9 @@ export function Header() {
 
           {!loading && user?.role === "ADMIN" ? (
             <>
+              <Link href="/admin/venues" className={navLinkClass}>
+                مدیریت کافه‌ها
+              </Link>
               <Link href="/admin/reviews" className={navLinkClass}>
                 مدیریت نظرها
               </Link>

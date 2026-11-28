@@ -764,3 +764,56 @@ class TestPublicPanoramaReadEndpoint:
             content_type="application/json",
         )
         assert update_resp.status_code == 422
+
+
+@pytest.mark.django_db
+class TestOwnerPanoramaPreviewAPI:
+    """Owner/Admin panorama preview endpoint (GET /api/v1/panoramas/spaces/{space_id}/preview)."""
+
+    def test_owner_can_preview_draft_venue_and_inactive_pins(
+        self, client: Client, venue_owner: Any
+    ) -> None:
+        draft_venue = VenueFactory(owner=venue_owner, is_approved=False)
+        space = SpaceFactory(venue=draft_venue, is_active=False)
+        panorama = PanoramaImageFactory(space=space, status=PanoramaStatus.READY)
+        panorama.webp_file.save("draft.webp", ContentFile(b"RIFF\x00\x00\x00\x00WEBP"), save=True)
+        space.active_panorama = panorama
+        space.save(update_fields=["active_panorama"])
+
+        TablePinFactory(venue=draft_venue, space=space, table_number="T1", is_active=True)
+        TablePinFactory(venue=draft_venue, space=space, table_number="T2", is_active=False)
+
+        authenticate_client(client, venue_owner)
+        resp = client.get(f"/api/v1/panoramas/spaces/{space.id}/preview")
+        assert resp.status_code == 200
+        body = resp.json()
+        assert body["space_id"] == space.id
+        assert body["status"] == "READY"
+        assert body["image_url"] is not None
+        assert [p["table_number"] for p in body["pins"]] == ["T1", "T2"]
+
+    def test_owner_preview_handles_empty_and_processing_panorama(
+        self, client: Client, venue_owner: Any, space: Any
+    ) -> None:
+        authenticate_client(client, venue_owner)
+        empty_resp = client.get(f"/api/v1/panoramas/spaces/{space.id}/preview")
+        assert empty_resp.status_code == 200
+        assert empty_resp.json()["status"] is None
+        assert empty_resp.json()["image_url"] is None
+
+        PanoramaImageFactory(space=space, status=PanoramaStatus.PROCESSING)
+        proc_resp = client.get(f"/api/v1/panoramas/spaces/{space.id}/preview")
+        assert proc_resp.status_code == 200
+        assert proc_resp.json()["status"] == "PROCESSING"
+        assert proc_resp.json()["image_url"] is None
+
+    def test_owner_preview_rejects_unauthenticated_and_foreign_users(
+        self, client: Client, other_owner: Any, customer_user: Any, space: Any
+    ) -> None:
+        assert client.get(f"/api/v1/panoramas/spaces/{space.id}/preview").status_code == 401
+
+        authenticate_client(client, other_owner)
+        assert client.get(f"/api/v1/panoramas/spaces/{space.id}/preview").status_code == 403
+
+        authenticate_client(client, customer_user)
+        assert client.get(f"/api/v1/panoramas/spaces/{space.id}/preview").status_code == 403
