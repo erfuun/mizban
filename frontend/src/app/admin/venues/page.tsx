@@ -3,12 +3,14 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import React, { useEffect, useMemo, useState } from "react";
-import { CheckCircle2, Store, XCircle } from "lucide-react";
+import { CheckCircle2, Eye, Search, Store, XCircle } from "lucide-react";
 
+import { AdminNav } from "@/components/AdminNav";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
   Select,
@@ -59,6 +61,7 @@ export default function AdminVenuesPage() {
 
   const [venues, setVenues] = useState<VenueAdminItemOut[]>([]);
   const [statusFilter, setStatusFilter] = useState<string>("all");
+  const [searchQuery, setSearchQuery] = useState<string>("");
   const [offset, setOffset] = useState(0);
   const [loadingVenues, setLoadingVenues] = useState(true);
   const [hasLoadedOnce, setHasLoadedOnce] = useState(false);
@@ -118,10 +121,30 @@ export default function AdminVenuesPage() {
     };
   }, [authLoading, user, offset, router, reloadNonce]);
 
+  const countsByStatus = useMemo(() => {
+    const counts = {
+      all: venues.length,
+      PENDING_REVIEW: 0,
+      APPROVED: 0,
+      REJECTED: 0,
+      DRAFT: 0,
+    };
+    for (const v of venues) {
+      if (v.review_status in counts) {
+        counts[v.review_status as keyof typeof counts] += 1;
+      }
+    }
+    return counts;
+  }, [venues]);
+
   const filteredVenues = useMemo(() => {
-    if (statusFilter === "all") return venues;
-    return venues.filter((v) => v.review_status === statusFilter);
-  }, [venues, statusFilter]);
+    const q = searchQuery.trim().toLowerCase();
+    return venues.filter((v) => {
+      if (statusFilter !== "all" && v.review_status !== statusFilter) return false;
+      if (q && !`${v.name} ${v.slug} ${v.id}`.toLowerCase().includes(q)) return false;
+      return true;
+    });
+  }, [venues, statusFilter, searchQuery]);
 
   async function handleApprove(venue: VenueAdminItemOut) {
     setMutatingId(venue.id);
@@ -229,53 +252,79 @@ export default function AdminVenuesPage() {
             مدیریت و تایید مجموعه‌ها
           </h1>
           <p className="text-sm text-foreground/80">
-            بررسی کافه‌ها و رستوران‌ها، تایید برای انتشار عمومی یا رد با ذکر دلیل
+            بررسی کافه‌ها و رستوران‌ها، مشاهده نمای ۳۶۰°، تایید برای انتشار عمومی یا رد با ذکر دلیل
           </p>
         </div>
-        <div className="flex items-center gap-2">
-          <Link href="/admin" className={buttonVariants({ variant: "neutral", size: "sm" })}>
-            پنل مدیریت
-          </Link>
-          <Link href="/" className={buttonVariants({ variant: "neutral", size: "sm" })}>
-            صفحه اصلی
-          </Link>
-        </div>
+        <Button
+          type="button"
+          variant="neutral"
+          size="sm"
+          onClick={() => setReloadNonce((n) => n + 1)}
+        >
+          به‌روزرسانی فهرست
+        </Button>
       </div>
 
+      <AdminNav current="venues" pendingVenuesCount={countsByStatus.PENDING_REVIEW} />
+
       <Card className="bg-secondary-background">
-        <CardContent className="flex flex-wrap items-end justify-between gap-4">
-          <div className="space-y-1.5">
-            <Label htmlFor="admin-venue-status-filter" className="text-xs">
-              فیلتر وضعیت بررسی
-            </Label>
-            <Select
-              value={statusFilter}
-              onValueChange={(value) => setStatusFilter(value ?? "all")}
-            >
-              <SelectTrigger
-                id="admin-venue-status-filter"
-                aria-label="فیلتر وضعیت بررسی"
-                className="min-w-[200px]"
+        <CardContent className="space-y-4">
+          <div className="flex flex-wrap gap-2">
+            {(["all", "PENDING_REVIEW", "APPROVED", "REJECTED", "DRAFT"] as const).map((key) => (
+              <Button
+                key={key}
+                type="button"
+                size="xs"
+                variant={statusFilter === key ? "default" : "neutral"}
+                onClick={() => setStatusFilter(key)}
               >
-                <SelectValue>{statusLabels[statusFilter] ?? "همه وضعیت‌ها"}</SelectValue>
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">همه وضعیت‌ها</SelectItem>
-                <SelectItem value="PENDING_REVIEW">در انتظار بررسی</SelectItem>
-                <SelectItem value="APPROVED">تایید شده</SelectItem>
-                <SelectItem value="REJECTED">رد شده</SelectItem>
-                <SelectItem value="DRAFT">پیش‌نویس</SelectItem>
-              </SelectContent>
-            </Select>
+                {statusLabels[key]} ({countsByStatus[key]})
+              </Button>
+            ))}
           </div>
-          <Button
-            type="button"
-            variant="neutral"
-            size="sm"
-            onClick={() => setReloadNonce((n) => n + 1)}
-          >
-            به‌روزرسانی فهرست
-          </Button>
+
+          <div className="grid gap-3 sm:grid-cols-3 sm:items-end">
+            <div className="space-y-1.5 sm:col-span-2">
+              <Label htmlFor="admin-venue-search" className="text-xs">
+                جستجو بر اساس نام، نامک یا شناسه
+              </Label>
+              <div className="relative">
+                <Search className="pointer-events-none absolute top-1/2 right-3 size-4 -translate-y-1/2 text-foreground/60" />
+                <Input
+                  id="admin-venue-search"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder="مثلاً کافه یا sample-cafe..."
+                  className="pr-9"
+                />
+              </div>
+            </div>
+
+            <div className="space-y-1.5">
+              <Label htmlFor="admin-venue-status-filter" className="text-xs">
+                فیلتر وضعیت بررسی
+              </Label>
+              <Select
+                value={statusFilter}
+                onValueChange={(value) => setStatusFilter(value ?? "all")}
+              >
+                <SelectTrigger
+                  id="admin-venue-status-filter"
+                  aria-label="فیلتر وضعیت بررسی"
+                  className="w-full"
+                >
+                  <SelectValue>{statusLabels[statusFilter] ?? "همه وضعیت‌ها"}</SelectValue>
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">همه وضعیت‌ها</SelectItem>
+                  <SelectItem value="PENDING_REVIEW">در انتظار بررسی</SelectItem>
+                  <SelectItem value="APPROVED">تایید شده</SelectItem>
+                  <SelectItem value="REJECTED">رد شده</SelectItem>
+                  <SelectItem value="DRAFT">پیش‌نویس</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+          </div>
         </CardContent>
       </Card>
 
@@ -366,6 +415,13 @@ export default function AdminVenuesPage() {
                           </TableCell>
                           <TableCell>
                             <div className="flex flex-wrap items-center gap-2">
+                              <Link
+                                href={`/admin/venues/${venue.id}`}
+                                className={buttonVariants({ variant: "neutral", size: "xs" })}
+                              >
+                                <Eye className="size-3.5" />
+                                بررسی و ۳۶۰°
+                              </Link>
                               <Button
                                 type="button"
                                 size="xs"
@@ -395,12 +451,6 @@ export default function AdminVenuesPage() {
                                 <XCircle className="size-3.5" />
                                 {isRejectOpen ? "انصراف" : "رد با دلیل"}
                               </Button>
-                              <Link
-                                href={`/owner/venues/${venue.id}`}
-                                className={buttonVariants({ variant: "neutral", size: "xs" })}
-                              >
-                                مدیریت/جزئیات
-                              </Link>
                             </div>
                           </TableCell>
                         </TableRow>

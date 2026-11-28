@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import React, { useEffect, useMemo, useState } from "react";
 
+import { AdminNav } from "@/components/AdminNav";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -190,6 +191,8 @@ export default function AdminReviewsPage() {
           بازگشت به صفحه اصلی
         </Link>
       </div>
+
+      <AdminNav current="reviews" />
 
       {/* Filters */}
       <Card className="bg-secondary-background">

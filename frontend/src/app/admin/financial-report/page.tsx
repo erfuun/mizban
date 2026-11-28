@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import React, { useEffect, useRef, useState } from "react";
 
+import { AdminNav } from "@/components/AdminNav";
 import { JalaliDatePicker } from "@/components/JalaliDatePicker";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
@@ -225,6 +226,8 @@ export default function AdminFinancialReportPage() {
           بازگشت به صفحه اصلی
         </Link>
       </div>
+
+      <AdminNav current="financial" />
 
       {/* Filters */}
       <Card className="bg-secondary-background">

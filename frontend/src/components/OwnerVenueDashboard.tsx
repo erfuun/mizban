@@ -852,9 +852,44 @@ export function OwnerVenueDashboard({ venueId }: OwnerVenueDashboardProps) {
   }
 
   const reviewBadge = getReviewStatusBadge(venue.review_status);
+  const hasReadyPanorama = spaces.some((s) => s.panorama_status === "READY");
+  const hasActivePin = pins.some((p) => p.is_active);
+  const showSetupChecklist = venue.review_status === "DRAFT" || venue.review_status === "REJECTED";
 
   return (
     <section className="space-y-8">
+      {/* Breadcrumb + Quick Jump */}
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-base border-2 border-border bg-secondary-background px-4 py-2.5 shadow-shadow">
+        <nav aria-label="مسیر صفحه" className="flex flex-wrap items-center gap-1.5 text-xs font-heading">
+          <Link href="/owner" className="underline hover:opacity-75">
+            پنل کافه‌دار
+          </Link>
+          <span className="text-foreground/60">/</span>
+          <span aria-current="page">داشبورد مجموعه</span>
+        </nav>
+
+        <div className="flex flex-wrap items-center gap-1.5 text-xs font-heading">
+          <a href="#section-status" className="rounded-base border border-border bg-background px-2.5 py-1 hover:bg-main">
+            وضعیت و اشتراک
+          </a>
+          <a href="#section-spaces" className="rounded-base border border-border bg-background px-2.5 py-1 hover:bg-main">
+            فضاها و ۳۶۰° ({spaces.length})
+          </a>
+          <a href="#section-pins" className="rounded-base border border-border bg-background px-2.5 py-1 hover:bg-main">
+            میزها ({pins.length})
+          </a>
+          <a href="#section-addons" className="rounded-base border border-border bg-background px-2.5 py-1 hover:bg-main">
+            افزودنی‌ها ({addons.length})
+          </a>
+          <a href="#section-blocks" className="rounded-base border border-border bg-background px-2.5 py-1 hover:bg-main">
+            مسدودیت‌ها
+          </a>
+          <a href="#section-bookings" className="rounded-base border border-border bg-background px-2.5 py-1 hover:bg-main">
+            رزروها ({bookings.length})
+          </a>
+        </div>
+      </div>
+
       {/* Header */}
       <Card className="bg-secondary-background">
         <CardHeader className="flex flex-wrap items-start justify-between gap-4 sm:flex-row">
@@ -991,7 +1026,7 @@ export function OwnerVenueDashboard({ venueId }: OwnerVenueDashboardProps) {
       </Card>
 
       {/* Review Status Panel */}
-      <Card className="bg-secondary-background">
+      <Card id="section-status" className="bg-secondary-background">
         <CardHeader className="flex flex-wrap items-center justify-between gap-3 sm:flex-row">
           <CardTitle className="text-lg">وضعیت بررسی مجموعه</CardTitle>
           {venue.review_status === "DRAFT" || venue.review_status === "REJECTED" ? (
@@ -1112,8 +1147,62 @@ export function OwnerVenueDashboard({ venueId }: OwnerVenueDashboardProps) {
         </CardContent>
       </Card>
 
+      {showSetupChecklist ? (
+        <Card className="bg-background">
+          <CardHeader>
+            <CardTitle className="text-base">مسیر آماده‌سازی مجموعه برای انتشار</CardTitle>
+            <CardDescription>
+              پیش از ارسال نهایی برای بررسی مدیر پلتفرم، این مراحل را تکمیل کنید:
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="grid gap-3 sm:grid-cols-3 text-xs">
+            <div className="rounded-base border-2 border-border bg-main/30 p-3">
+              <div className="font-heading">۱. ثبت مشخصات مجموعه ✓</div>
+              <p className="mt-1 text-foreground/80">نام، شهر و آدرس مجموعه ثبت شده است.</p>
+            </div>
+            <div
+              className={`rounded-base border-2 border-border p-3 ${
+                hasReadyPanorama ? "bg-main/30" : "bg-secondary-background"
+              }`}
+            >
+              <div className="font-heading">
+                ۲. فضا و تصویر ۳۶۰° {hasReadyPanorama ? "✓" : "(در انتظار تکمیل)"}
+              </div>
+              <p className="mt-1 text-foreground/80">
+                حداقل یک فضا بسازید و تصویر ۳۶۰ درجه بارگذاری کنید.
+              </p>
+              {!hasReadyPanorama ? (
+                <a href="#section-spaces" className="mt-2 inline-block font-heading underline">
+                  رفتن به بخش فضاها
+                </a>
+              ) : null}
+            </div>
+            <div
+              className={`rounded-base border-2 border-border p-3 ${
+                hasActivePin ? "bg-main/30" : "bg-secondary-background"
+              }`}
+            >
+              <div className="font-heading">
+                ۳. ثبت پین میزها {hasActivePin ? "✓" : "(در انتظار تکمیل)"}
+              </div>
+              <p className="mt-1 text-foreground/80">
+                میزها را داخل استودیوی ۳۶۰° علامت‌گذاری و قیمت‌گذاری کنید.
+              </p>
+              {spaces[0] && !hasActivePin ? (
+                <Link
+                  href={`/owner/venues/${venue.id}/spaces/${spaces[0].id}`}
+                  className="mt-2 inline-block font-heading underline"
+                >
+                  ورود به استودیوی {spaces[0].name}
+                </Link>
+              ) : null}
+            </div>
+          </CardContent>
+        </Card>
+      ) : null}
+
       {/* (a) Spaces & Panorama Status */}
-      <Card className="bg-secondary-background">
+      <Card id="section-spaces" className="bg-secondary-background">
         <CardHeader className="flex flex-wrap items-center justify-between gap-3 sm:flex-row">
           <CardTitle className="text-lg">فضاها و وضعیت پانوراما ۳۶۰ درجه</CardTitle>
           <Button
@@ -1237,7 +1326,7 @@ export function OwnerVenueDashboard({ venueId }: OwnerVenueDashboardProps) {
       </Card>
 
       {/* (b) Table Pins Manager (Edit only) */}
-      <Card className="bg-secondary-background">
+      <Card id="section-pins" className="bg-secondary-background">
         <CardHeader>
           <CardTitle className="text-lg">مدیریت میزها (ویرایش تعرفه و ظرفیت)</CardTitle>
         </CardHeader>
@@ -1380,7 +1469,7 @@ export function OwnerVenueDashboard({ venueId }: OwnerVenueDashboardProps) {
       </Card>
 
       {/* (b2) Design Add-ons Manager */}
-      <Card className="bg-secondary-background">
+      <Card id="section-addons" className="bg-secondary-background">
         <CardHeader className="flex flex-wrap items-center justify-between gap-3 sm:flex-row">
           <CardTitle className="text-lg">مدیریت افزودنی‌های طراحی</CardTitle>
           {!showCreateAddon ? (
@@ -1658,7 +1747,7 @@ export function OwnerVenueDashboard({ venueId }: OwnerVenueDashboardProps) {
       </Card>
 
       {/* (c) BlockedSlot Manager */}
-      <Card className="bg-secondary-background">
+      <Card id="section-blocks" className="bg-secondary-background">
         <CardHeader className="space-y-1">
           <CardTitle className="text-lg">مسدودسازی اسلات‌ها (BlockedSlot)</CardTitle>
           <CardDescription>
@@ -1829,7 +1918,7 @@ export function OwnerVenueDashboard({ venueId }: OwnerVenueDashboardProps) {
       </Card>
 
       {/* (e) Bookings Overview (Read-only, masked phone, no money actions) */}
-      <Card className="bg-secondary-background">
+      <Card id="section-bookings" className="bg-secondary-background">
         <CardHeader>
           <CardTitle className="text-lg">نمای کلی رزروها</CardTitle>
         </CardHeader>

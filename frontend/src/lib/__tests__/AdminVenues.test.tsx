@@ -12,6 +12,8 @@ import { Header } from "@/components/Header";
 import {
   ApiError,
   approveAdminVenue,
+  getFinancialReport,
+  listAdminReviews,
   listAdminVenues,
   rejectAdminVenue,
   type VenueAdminItemOut,
@@ -58,12 +60,16 @@ vi.mock("@/lib/api", async (importOriginal) => {
   return {
     ...actual,
     listAdminVenues: vi.fn(),
+    listAdminReviews: vi.fn(),
+    getFinancialReport: vi.fn(),
     approveAdminVenue: vi.fn(),
     rejectAdminVenue: vi.fn(),
   };
 });
 
 const mockedListAdminVenues = vi.mocked(listAdminVenues);
+const mockedListAdminReviews = vi.mocked(listAdminReviews);
+const mockedGetFinancialReport = vi.mocked(getFinancialReport);
 const mockedApproveAdminVenue = vi.mocked(approveAdminVenue);
 const mockedRejectAdminVenue = vi.mocked(rejectAdminVenue);
 
@@ -98,8 +104,17 @@ describe("Admin hub & /admin/venues page", () => {
     cleanup();
   });
 
-  it("renders Header admin link for مدیریت کافه‌ها and AdminDashboardPage cards", () => {
+  it("renders Header admin links and live KPI stats on AdminDashboardPage", async () => {
+    mockedListAdminVenues.mockResolvedValue(SAMPLE_VENUES);
+    mockedListAdminReviews.mockResolvedValue([]);
+    mockedGetFinancialReport.mockResolvedValue({
+      payments: { total_toman: 250_000, count: 1, counts_by_status: {}, rows: [] },
+      wallet: { total_credit_toman: 0, total_debit_toman: 0, count: 0, rows: [] },
+      subscriptions: { total_toman: 0, count: 0, rows: [] },
+    });
+
     render(React.createElement(Header));
+    expect(screen.getByRole("link", { name: "داشبورد مدیریت" })).toHaveAttribute("href", "/admin");
     expect(screen.getByRole("link", { name: "مدیریت کافه‌ها" })).toHaveAttribute(
       "href",
       "/admin/venues"
@@ -107,11 +122,13 @@ describe("Admin hub & /admin/venues page", () => {
 
     cleanup();
     render(React.createElement(AdminDashboardPage));
+    expect(await screen.findByText("صف بررسی فوری کافه‌ها")).toBeInTheDocument();
+    expect(screen.getByText("1 مجموعه")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "ورود به صف بررسی کافه‌ها" })).toHaveAttribute(
       "href",
       "/admin/venues"
     );
-    expect(screen.getByRole("link", { name: "مدیریت نظرها" })).toHaveAttribute(
+    expect(screen.getAllByRole("link", { name: "مدیریت نظرها" })[0]).toHaveAttribute(
       "href",
       "/admin/reviews"
     );

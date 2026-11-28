@@ -34,7 +34,8 @@ function LoginForm() {
   const searchParams = useSearchParams();
   const { login } = useAuth();
 
-  const nextPath = getSafeNextPath(searchParams.get("next"));
+  const rawNext = searchParams.get("next");
+  const nextPath = getSafeNextPath(rawNext);
 
   const [step, setStep] = useState<"phone" | "code">("phone");
   const [phone, setPhone] = useState("");
@@ -91,8 +92,16 @@ function LoginForm() {
 
     setSubmitting(true);
     try {
-      await login(phone.trim(), trimmedCode);
-      router.push(nextPath);
+      const verified = await login(phone.trim(), trimmedCode);
+      if (rawNext) {
+        router.push(nextPath);
+      } else if (verified.role === "ADMIN") {
+        router.push("/admin");
+      } else if (verified.role === "VENUE_OWNER") {
+        router.push("/owner");
+      } else {
+        router.push("/");
+      }
     } catch (err) {
       if (err instanceof ApiError) {
         setErrorMessage("کد وارد شده نامعتبر یا منقضی شده است.");

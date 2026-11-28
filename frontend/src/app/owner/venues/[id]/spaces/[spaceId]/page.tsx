@@ -459,6 +459,21 @@ export default function OwnerSpaceStudioPage() {
 
   return (
     <section className="space-y-8">
+      <nav
+        aria-label="مسیر صفحه"
+        className="flex flex-wrap items-center gap-1.5 rounded-base border-2 border-border bg-secondary-background px-4 py-2.5 text-xs font-heading shadow-shadow"
+      >
+        <Link href="/owner" className="underline hover:opacity-75">
+          پنل کافه‌دار
+        </Link>
+        <span className="text-foreground/60">/</span>
+        <Link href={`/owner/venues/${venueId}`} className="underline hover:opacity-75">
+          داشبورد مجموعه
+        </Link>
+        <span className="text-foreground/60">/</span>
+        <span>{space.name}</span>
+      </nav>
+
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <h1 className="flex items-center gap-2 text-2xl font-heading">

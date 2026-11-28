@@ -464,8 +464,54 @@ export function VenuePanoramaExplorer({
           />
 
           <p className="text-xs font-base text-foreground/80">
-            برای مشاهده جزئیات و هزینه رزرو، روی نشانگر میز داخل تصویر ۳۶۰ درجه بزنید.
+            برای مشاهده جزئیات و هزینه رزرو، روی نشانگر میز داخل تصویر ۳۶۰ درجه یا دکمه میز در فهرست زیر بزنید.
           </p>
+
+          {panorama.pins.length > 0 ? (
+            <div className="space-y-2 rounded-base border-2 border-border bg-secondary-background p-3">
+              <div className="text-xs font-heading text-foreground/80">
+                میزهای این فضا ({panorama.pins.length})
+              </div>
+              <div className="flex flex-wrap gap-2">
+                {panorama.pins.map((pin, index) => {
+                  const isSelected = activeDetailsPin?.id === pin.id;
+                  return (
+                    <Button
+                      key={pin.id}
+                      type="button"
+                      size="xs"
+                      variant={isSelected ? "default" : "neutral"}
+                      aria-label={`انتخاب سریع میز ${pin.table_number}`}
+                      onClick={() => {
+                        if (bookingPin) {
+                          if (bookingPin.id === pin.id) {
+                            setPinSwitchNotice(null);
+                            return;
+                          }
+                          if (isBookingLocked) {
+                            setPinSwitchNotice(
+                              "برای انتخاب میز دیگر، ابتدا فرآیند رزرو یا پرداخت فعلی را تکمیل یا لغو کنید."
+                            );
+                            return;
+                          }
+                          setSelectedPin(pin);
+                          setBookingPin(pin);
+                          setBookingSelectionNonce((prev) => prev + 1);
+                          setPinSwitchNotice(null);
+                          return;
+                        }
+                        setSelectedPin(pin);
+                        setPinSwitchNotice(null);
+                      }}
+                    >
+                      {index + 1}. {pin.table_number} • {pin.capacity} نفر •{" "}
+                      {formatToman(pin.reservation_fee_toman)}
+                    </Button>
+                  );
+                })}
+              </div>
+            </div>
+          ) : null}
 
           {unmappedPins.length > 0 ? (
             <Alert className="bg-amber-100 text-xs text-amber-950">
