@@ -325,7 +325,9 @@ describe("F-03 owner & admin fixes", () => {
   it("M7: paginates owner venue bookings with 50 per page, shows count, and hides button on short page", async () => {
     const user = userEvent.setup();
     const page1 = Array.from({ length: 50 }, (_, i) => makeOwnerBooking(i + 1));
-    const page2 = [makeOwnerBooking(51)];
+    const page2 = [
+      { ...makeOwnerBooking(51), status: "PENDING_PAYMENT", customer_phone_masked: null },
+    ];
 
     mockedGetOwnerVenue.mockResolvedValueOnce(makeVenue());
     mockedGetOwnerVenueSubscription.mockResolvedValueOnce({
@@ -346,6 +348,7 @@ describe("F-03 owner & admin fixes", () => {
 
     await user.click(screen.getByRole("button", { name: "نمایش بیشتر" }));
     expect(await screen.findByText(/نمایش 51 رزرو/)).toBeInTheDocument();
+    expect(screen.getByText("***")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "نمایش بیشتر" })).not.toBeInTheDocument();
   });
 

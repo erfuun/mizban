@@ -130,7 +130,7 @@ export interface OwnerBookingOut {
   end_jalali: string;
   amount_online_toman: number;
   amount_in_person_toman: number;
-  customer_phone_masked: string;
+  customer_phone_masked: string | null;
   created_at: string;
 }
 

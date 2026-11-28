@@ -94,7 +94,8 @@ export function getBookingStatusLabel(status: string): string {
   }
 }
 
-export function formatMaskedPhone(phone: string): string {
+export function formatMaskedPhone(phone: string | null | undefined): string {
+  if (!phone) return "***";
   const trimmed = phone.trim();
   if (!trimmed) return "***";
   if (trimmed.includes("*")) return trimmed;

@@ -97,6 +97,9 @@ describe("owner dashboard helpers (PH-06-02)", () => {
   it("formats masked phone numbers and preserves already-masked server values", () => {
     expect(formatMaskedPhone("0912***789")).toBe("0912***789");
     expect(formatMaskedPhone("09123456789")).toBe("0912***789");
+    expect(formatMaskedPhone(null)).toBe("***");
+    expect(formatMaskedPhone(undefined)).toBe("***");
+    expect(formatMaskedPhone("")).toBe("***");
   });
 
   it("maps panorama and booking statuses and formats Jalali dates", () => {
