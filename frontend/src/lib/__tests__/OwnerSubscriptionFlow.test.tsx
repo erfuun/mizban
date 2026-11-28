@@ -502,4 +502,41 @@ describe("Owner subscription purchase, history & callback flow (Task 5)", () => 
     expect(getSubscriptionHistoryNoteLabel("یادداشت مدیر")).toBe("یادداشت مدیر");
     expect(getSubscriptionHistoryNoteLabel("")).toBe("—");
   });
+
+  it("renders upcoming stacked subscription window as در صف فعال‌سازی instead of خاتمه‌یافته", async () => {
+    const futureStart = new Date(Date.now() + 10 * 86_400_000).toISOString();
+    const futureEnd = new Date(Date.now() + 40 * 86_400_000).toISOString();
+    mockedGetOwnerVenue.mockResolvedValueOnce(APPROVED_VENUE);
+    mockedGetOwnerVenueSubscription.mockResolvedValueOnce(ACTIVE_SUB);
+    mockedListOwnerVenueSpaces.mockResolvedValueOnce([]);
+    mockedListOwnerVenueBookings.mockResolvedValueOnce([]);
+    mockedListVenueAddons.mockResolvedValueOnce([]);
+    mockedListSubscriptionPlans.mockResolvedValueOnce([FREE_PLAN, PAID_PLAN]);
+    mockedListVenueSubscriptionHistory.mockResolvedValueOnce([
+      makeHistoryRow({
+        id: 102,
+        plan_id: 2,
+        plan_name: "طرح طلایی",
+        starts_at: futureStart,
+        expires_at: futureEnd,
+        jalali_starts_at: "۱۴۰۵/۰۹/۲۱",
+        jalali_expires_at: "۱۴۰۵/۱۰/۲۱",
+        is_active_window: false,
+        amount_paid_toman: 250_000,
+        tracking_code: "TRK-NEXT",
+      }),
+      makeHistoryRow({
+        id: 101,
+        plan_id: 1,
+        plan_name: "طرح رایگان",
+        is_active_window: true,
+      }),
+    ]);
+    mockedListVenueSubscriptionPayments.mockResolvedValueOnce([]);
+
+    render(React.createElement(OwnerVenueDashboard, { venueId: 9 }));
+
+    expect(await screen.findByText("در صف فعال‌سازی")).toBeInTheDocument();
+    expect(screen.queryByText("خاتمه‌یافته")).not.toBeInTheDocument();
+  });
 });

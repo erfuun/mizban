@@ -45,9 +45,18 @@ import {
   getSubscriptionBadge,
   getSubscriptionHistoryNoteLabel,
   getSubscriptionSourceLabel,
+  getSubscriptionWindowStatus,
   mapSubscriptionErrorToPersian,
 } from "@/lib/owner";
 import { formatToman } from "@/lib/panorama";
+
+function sortSubscriptionPlans(list: SubscriptionPlanOut[]): SubscriptionPlanOut[] {
+  return [...list].sort(
+    (a, b) =>
+      a.duration_days - b.duration_days ||
+      (a.name < b.name ? -1 : a.name > b.name ? 1 : 0)
+  );
+}
 
 function mapPlanErrorToPersian(err: unknown): string {
   if (err instanceof ApiError) {
@@ -283,7 +292,7 @@ function AdminSubscriptionsContent() {
 
     const trimmedPrice = planPriceToman.trim();
     const parsedPrice = Number(trimmedPrice);
-    if (!trimmedPrice || !Number.isInteger(parsedPrice) || parsedPrice < 0) {
+    if (!trimmedPrice || !Number.isSafeInteger(parsedPrice) || parsedPrice < 0) {
       setPlanError("قیمت طرح باید عددی صحیح و نامنفی (بر حسب تومان) باشد.");
       return;
     }
@@ -297,7 +306,7 @@ function AdminSubscriptionsContent() {
           price_toman: parsedPrice,
           is_active: planIsActive,
         });
-        setPlansOverride([...plans, created]);
+        setPlansOverride(sortSubscriptionPlans([...plans, created]));
         resetPlanForm();
         setPlanSuccess(`طرح «${created.name}» با موفقیت ایجاد شد.`);
       } else {
@@ -307,7 +316,9 @@ function AdminSubscriptionsContent() {
           price_toman: parsedPrice,
           is_active: planIsActive,
         });
-        setPlansOverride(plans.map((p) => (p.id === updated.id ? updated : p)));
+        setPlansOverride(
+          sortSubscriptionPlans(plans.map((p) => (p.id === updated.id ? updated : p)))
+        );
         resetPlanForm();
         setPlanSuccess(`طرح «${updated.name}» با موفقیت به‌روزرسانی شد.`);
       }
@@ -330,6 +341,9 @@ function AdminSubscriptionsContent() {
         is_active: !plan.is_active,
       });
       setPlansOverride(plans.map((p) => (p.id === updated.id ? updated : p)));
+      if (editingPlanId === updated.id) {
+        setPlanIsActive(updated.is_active);
+      }
       setPlanSuccess(
         `طرح «${updated.name}» ${updated.is_active ? "فعال" : "غیرفعال"} شد.`
       );
@@ -594,7 +608,7 @@ function AdminSubscriptionsContent() {
         <CardHeader>
           <CardTitle className="text-lg">فعال‌سازی دستی اشتراک مجموعه</CardTitle>
           <CardDescription>
-            انتخاب مجموعه تاییدشده و یکی از طرح‌های فعال برای اعطا یا تمدید دستی اشتراک
+            انتخاب مجموعه و یکی از طرح‌های فعال برای اعطا یا تمدید دستی اشتراک
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-6">
@@ -758,35 +772,51 @@ function AdminSubscriptionsContent() {
                         </TableRow>
                       </TableHeader>
                       <TableBody>
-                        {venueHistory.map((item) => (
-                          <TableRow key={item.id} className="bg-secondary-background">
-                            <TableCell className="font-heading">{item.plan_name}</TableCell>
-                            <TableCell className="text-xs">
-                              {getSubscriptionSourceLabel(item.source)}
-                            </TableCell>
-                            <TableCell className="tabular-nums">
-                              {item.amount_paid_toman === 0
-                                ? "رایگان"
-                                : formatToman(item.amount_paid_toman)}
-                            </TableCell>
-                            <TableCell className="text-xs">{item.jalali_starts_at}</TableCell>
-                            <TableCell className="text-xs">{item.jalali_expires_at}</TableCell>
-                            <TableCell>
-                              <Badge variant={item.is_active_window ? "default" : "neutral"}>
-                                {item.is_active_window ? "فعال" : "خاتمه‌یافته"}
-                              </Badge>
-                            </TableCell>
-                            <TableCell className="text-xs">
-                              {item.tracking_code ? (
-                                <bdi dir="ltr" className="font-mono">
-                                  {item.tracking_code}
-                                </bdi>
-                              ) : (
-                                getSubscriptionHistoryNoteLabel(item.note)
-                              )}
-                            </TableCell>
-                          </TableRow>
-                        ))}
+                        {venueHistory.map((item) => {
+                          const windowStatus = getSubscriptionWindowStatus(item);
+                          return (
+                            <TableRow key={item.id} className="bg-secondary-background">
+                              <TableCell className="font-heading">{item.plan_name}</TableCell>
+                              <TableCell className="text-xs">
+                                {getSubscriptionSourceLabel(item.source)}
+                              </TableCell>
+                              <TableCell className="tabular-nums">
+                                {item.amount_paid_toman === 0
+                                  ? "رایگان"
+                                  : formatToman(item.amount_paid_toman)}
+                              </TableCell>
+                              <TableCell className="text-xs">{item.jalali_starts_at}</TableCell>
+                              <TableCell className="text-xs">{item.jalali_expires_at}</TableCell>
+                              <TableCell>
+                                <Badge
+                                  variant={
+                                    windowStatus.isActive || windowStatus.isUpcoming
+                                      ? "default"
+                                      : "neutral"
+                                  }
+                                  className={
+                                    windowStatus.isActive
+                                      ? "bg-main font-heading"
+                                      : windowStatus.isUpcoming
+                                        ? "bg-amber-300 text-foreground font-heading"
+                                        : ""
+                                  }
+                                >
+                                  {windowStatus.label}
+                                </Badge>
+                              </TableCell>
+                              <TableCell className="text-xs">
+                                {item.tracking_code ? (
+                                  <bdi dir="ltr" className="font-mono">
+                                    {item.tracking_code}
+                                  </bdi>
+                                ) : (
+                                  getSubscriptionHistoryNoteLabel(item.note)
+                                )}
+                              </TableCell>
+                            </TableRow>
+                          );
+                        })}
                       </TableBody>
                     </Table>
                   )}

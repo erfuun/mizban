@@ -3,7 +3,7 @@ import "@testing-library/jest-dom/vitest";
 
 import React from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 import AdminSubscriptionsPage from "@/app/admin/subscriptions/page";
@@ -253,9 +253,9 @@ describe("AdminSubscriptionsPage (Task 6)", () => {
     );
     expect(await screen.findByText("۴۰۰٬۰۰۰ تومان")).toBeInTheDocument();
 
-    // Edit the first plan
-    const editButtons = screen.getAllByRole("button", { name: "ویرایش" });
-    await user.click(editButtons[0]!);
+    // Edit "طرح پایه" (id=1)
+    const baseRow = screen.getByText("طرح پایه").closest("tr")!;
+    await user.click(within(baseRow).getByRole("button", { name: "ویرایش" }));
 
     const nameInput = screen.getByLabelText("نام طرح");
     const durationInput = screen.getByLabelText("مدت (روز)");
@@ -278,9 +278,9 @@ describe("AdminSubscriptionsPage (Task 6)", () => {
     );
     expect(await screen.findByText("۲۰۰٬۰۰۰ تومان")).toBeInTheDocument();
 
-    // Toggle active state of the first plan
-    const deactivateButtons = screen.getAllByRole("button", { name: "غیرفعال‌سازی" });
-    await user.click(deactivateButtons[0]!);
+    // Toggle active state of "طرح پایه ویژه" (id=1)
+    const updatedRow = screen.getByText("طرح پایه ویژه").closest("tr")!;
+    await user.click(within(updatedRow).getByRole("button", { name: "غیرفعال‌سازی" }));
 
     await waitFor(() =>
       expect(mockedUpdateAdminSubscriptionPlan).toHaveBeenNthCalledWith(2, 1, {
@@ -375,5 +375,36 @@ describe("AdminSubscriptionsPage (Task 6)", () => {
       await screen.findByText("قیمت طرح باید عددی صحیح و نامنفی (بر حسب تومان) باشد.")
     ).toBeInTheDocument();
     expect(mockedCreateAdminSubscriptionPlan).not.toHaveBeenCalled();
+  });
+
+  it("renders upcoming stacked window as در صف فعال‌سازی and ended window as خاتمه‌یافته", async () => {
+    mockSearchParams = new URLSearchParams("venue_id=20");
+    const futureStart = new Date(Date.now() + 14 * 86_400_000).toISOString();
+    const futureEnd = new Date(Date.now() + 44 * 86_400_000).toISOString();
+
+    mockedListAdminSubscriptionPlans.mockResolvedValueOnce([...SAMPLE_PLANS]);
+    mockedListAdminVenues.mockResolvedValueOnce([...SAMPLE_VENUES]);
+    mockedGetOwnerVenueSubscription.mockResolvedValueOnce(ACTIVE_SUB);
+    mockedListVenueSubscriptionHistory.mockResolvedValueOnce([
+      makeHistoryItem({
+        id: 502,
+        plan_name: "طرح تمدید آینده",
+        starts_at: futureStart,
+        expires_at: futureEnd,
+        is_active_window: false,
+      }),
+      makeHistoryItem({
+        id: 500,
+        plan_name: "طرح قدیمی",
+        starts_at: "2020-01-01T10:00:00Z",
+        expires_at: "2020-02-01T10:00:00Z",
+        is_active_window: false,
+      }),
+    ]);
+
+    render(React.createElement(AdminSubscriptionsPage));
+
+    expect(await screen.findByText("در صف فعال‌سازی")).toBeInTheDocument();
+    expect(screen.getByText("خاتمه‌یافته")).toBeInTheDocument();
   });
 });

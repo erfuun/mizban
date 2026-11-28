@@ -74,6 +74,7 @@ import {
   getSubscriptionHistoryNoteLabel,
   getSubscriptionPaymentStatusLabel,
   getSubscriptionSourceLabel,
+  getSubscriptionWindowStatus,
   getVenueTypeLabel,
   isForbiddenError,
   mapSubscriptionErrorToPersian,
@@ -1457,38 +1458,51 @@ export function OwnerVenueDashboard({ venueId }: OwnerVenueDashboardProps) {
                     </TableRow>
                   </TableHeader>
                   <TableBody>
-                    {subscriptionHistory.map((item) => (
-                      <TableRow key={item.id} className="bg-secondary-background">
-                        <TableCell className="font-heading">{item.plan_name}</TableCell>
-                        <TableCell className="text-xs">
-                          {getSubscriptionSourceLabel(item.source)}
-                        </TableCell>
-                        <TableCell className="tabular-nums">
-                          {item.amount_paid_toman === 0
-                            ? "رایگان"
-                            : formatToman(item.amount_paid_toman)}
-                        </TableCell>
-                        <TableCell className="text-xs">{item.jalali_starts_at}</TableCell>
-                        <TableCell className="text-xs">{item.jalali_expires_at}</TableCell>
-                        <TableCell>
-                          <Badge
-                            variant={item.is_active_window ? "default" : "neutral"}
-                            className={item.is_active_window ? "bg-main font-heading" : ""}
-                          >
-                            {item.is_active_window ? "فعال" : "خاتمه‌یافته"}
-                          </Badge>
-                        </TableCell>
-                        <TableCell className="text-xs">
-                          {item.tracking_code ? (
-                            <bdi dir="ltr" className="font-mono">
-                              {item.tracking_code}
-                            </bdi>
-                          ) : (
-                            getSubscriptionHistoryNoteLabel(item.note)
-                          )}
-                        </TableCell>
-                      </TableRow>
-                    ))}
+                    {subscriptionHistory.map((item) => {
+                      const windowStatus = getSubscriptionWindowStatus(item);
+                      return (
+                        <TableRow key={item.id} className="bg-secondary-background">
+                          <TableCell className="font-heading">{item.plan_name}</TableCell>
+                          <TableCell className="text-xs">
+                            {getSubscriptionSourceLabel(item.source)}
+                          </TableCell>
+                          <TableCell className="tabular-nums">
+                            {item.amount_paid_toman === 0
+                              ? "رایگان"
+                              : formatToman(item.amount_paid_toman)}
+                          </TableCell>
+                          <TableCell className="text-xs">{item.jalali_starts_at}</TableCell>
+                          <TableCell className="text-xs">{item.jalali_expires_at}</TableCell>
+                          <TableCell>
+                            <Badge
+                              variant={
+                                windowStatus.isActive || windowStatus.isUpcoming
+                                  ? "default"
+                                  : "neutral"
+                              }
+                              className={
+                                windowStatus.isActive
+                                  ? "bg-main font-heading"
+                                  : windowStatus.isUpcoming
+                                    ? "bg-amber-300 text-foreground font-heading"
+                                    : ""
+                              }
+                            >
+                              {windowStatus.label}
+                            </Badge>
+                          </TableCell>
+                          <TableCell className="text-xs">
+                            {item.tracking_code ? (
+                              <bdi dir="ltr" className="font-mono">
+                                {item.tracking_code}
+                              </bdi>
+                            ) : (
+                              getSubscriptionHistoryNoteLabel(item.note)
+                            )}
+                          </TableCell>
+                        </TableRow>
+                      );
+                    })}
                   </TableBody>
                 </Table>
               )

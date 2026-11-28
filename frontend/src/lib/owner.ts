@@ -1,4 +1,9 @@
-import { ApiError, type OperatingHoursOut, type VenueSubscriptionOut } from "@/lib/api";
+import {
+  ApiError,
+  type OperatingHoursOut,
+  type VenueSubscriptionHistoryOut,
+  type VenueSubscriptionOut,
+} from "@/lib/api";
 
 export const OWNER_EMPTY_VENUES_TEXT = "هنوز ونیویی ثبت نکرده‌اید";
 export const OWNER_FORBIDDEN_TEXT = "دسترسی ندارید";
@@ -341,4 +346,17 @@ export function getSubscriptionHistoryNoteLabel(note: string | null | undefined)
     return "پرداخت آنلاین";
   }
   return trimmed;
+}
+
+export function getSubscriptionWindowStatus(
+  item: Pick<VenueSubscriptionHistoryOut, "is_active_window" | "starts_at">
+): { label: string; isUpcoming: boolean; isActive: boolean } {
+  if (item.is_active_window) {
+    return { label: "فعال", isUpcoming: false, isActive: true };
+  }
+  const startsAtMs = Date.parse(item.starts_at);
+  if (!Number.isNaN(startsAtMs) && startsAtMs > Date.now()) {
+    return { label: "در صف فعال‌سازی", isUpcoming: true, isActive: false };
+  }
+  return { label: "خاتمه‌یافته", isUpcoming: false, isActive: false };
 }

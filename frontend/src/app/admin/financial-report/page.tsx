@@ -508,6 +508,7 @@ export default function AdminFinancialReportPage() {
                       <TableHead>درگاه</TableHead>
                       <TableHead>مبلغ</TableHead>
                       <TableHead>وضعیت</TableHead>
+                      <TableHead>شناسه اشتراک</TableHead>
                       <TableHead>تاریخ</TableHead>
                     </TableRow>
                   </TableHeader>
@@ -528,6 +529,11 @@ export default function AdminFinancialReportPage() {
                         </TableCell>
                         <TableCell className="text-xs font-heading">
                           {getSubscriptionPaymentStatusLabel(row.status)}
+                        </TableCell>
+                        <TableCell className="text-xs">
+                          {row.venue_subscription_id !== null
+                            ? `#${row.venue_subscription_id}`
+                            : "—"}
                         </TableCell>
                         <TableCell className="text-xs text-foreground/75">
                           {formatJalaliDate(row.created_at, { includeTime: true })}

@@ -345,9 +345,11 @@ describe("T-040 frontend: Admin financial report page & Header", () => {
     render(React.createElement(AdminFinancialReportPage));
 
     expect(await screen.findByText("طرح طلایی")).toBeInTheDocument();
+    expect(screen.getByText("شناسه اشتراک")).toBeInTheDocument();
     expect(screen.getByText("300")).toBeInTheDocument();
     expect(screen.getByText("#610")).toBeInTheDocument();
     expect(screen.getByText("740")).toBeInTheDocument();
+    expect(screen.getByText("#700")).toBeInTheDocument();
     expect(screen.getByText("۲۵۰٬۰۰۰ تومان")).toBeInTheDocument();
     expect(screen.getByText("۵٬۱۵۰٬۰۰۰ تومان")).toBeInTheDocument();
     // Persian status label (never raw SUCCESS)
@@ -369,6 +371,7 @@ describe("T-040 frontend: Admin financial report page & Header", () => {
     expect(screen.getByText("#699")).toBeInTheDocument();
     expect(screen.getByText("۱۲۰٬۰۰۰ تومان")).toBeInTheDocument();
     expect(screen.getByText("ناموفق")).toBeInTheDocument();
+    expect(screen.getByText("—")).toBeInTheDocument();
     // Row from first page is still present (appended, not replaced)
     expect(screen.getByText("طرح طلایی")).toBeInTheDocument();
   });
