@@ -108,13 +108,13 @@ function LoginForm() {
   }
 
   return (
-    <Card className="mx-auto max-w-md bg-secondary-background">
-      <CardHeader className="border-b-2 border-border bg-main/30">
+    <Card className="mx-auto max-w-md overflow-hidden bg-secondary-background pt-0">
+      <CardHeader className="border-b-2 border-border bg-main/30 py-(--card-spacing)">
         <div className="mb-1 inline-flex size-10 items-center justify-center rounded-base border-2 border-border bg-main shadow-shadow">
           {step === "phone" ? (
-            <Smartphone className="size-5" strokeWidth={1.5} />
+            <Smartphone className="size-5" strokeWidth={2} />
           ) : (
-            <KeyRound className="size-5" strokeWidth={1.5} />
+            <KeyRound className="size-5" strokeWidth={2} />
           )}
         </div>
         <CardTitle className="text-xl">ورود با شماره موبایل</CardTitle>
