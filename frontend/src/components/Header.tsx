@@ -143,12 +143,12 @@ export function Header() {
             className="inline-flex items-center gap-2.5 rounded-base px-1 py-0.5 text-xl font-heading text-foreground transition-opacity duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] hover:opacity-80"
           >
             <Image
-              src="/images/mizban-icon.svg"
+              src="/images/mizban-icon.png"
               alt=""
-              width={30}
-              height={30}
+              width={52}
+              height={32}
               unoptimized
-              className="size-[30px] shrink-0"
+              className="h-8 w-auto shrink-0"
               priority
             />
             <span>میزبان</span>
