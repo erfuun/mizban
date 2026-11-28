@@ -101,3 +101,86 @@ def test_initiate_payment_rejects_disallowed_callback_url_with_422():
         content_type="application/json",
     )
     assert resp_ok.status_code == 201
+
+
+@pytest.mark.django_db
+def test_initiate_payment_allows_csrf_trusted_origin_callback_url(settings):
+    settings.CSRF_TRUSTED_ORIGINS = [
+        "http://localhost:3001",
+        "https://*.wildcard.example",
+    ]
+    owner = User.objects.create_user(phone="09120003003", role=UserRole.VENUE_OWNER)
+    customer = User.objects.create_user(phone="09120003004", role=UserRole.CUSTOMER)
+    plan = SubscriptionPlan.objects.create(name="Pro 3001", duration_days=30, price_toman=100_000)
+    now = timezone.now()
+
+    venue = Venue.objects.create(
+        owner=owner,
+        name="Callback Cafe 3001",
+        slug="callback-cafe-3001",
+        city="Tehran",
+        venue_type="CAFE",
+        address="Addr",
+        is_approved=True,
+        review_status=VenueReviewStatus.APPROVED,
+    )
+    VenueSubscription.objects.create(
+        venue=venue,
+        plan=plan,
+        starts_at=now - timedelta(days=1),
+        expires_at=now + timedelta(days=29),
+        created_by=owner,
+    )
+    space = Space.objects.create(venue=venue, name="Main")
+    pin = TablePin.objects.create(
+        venue=venue,
+        space=space,
+        table_number="T1",
+        capacity=4,
+        yaw=0.0,
+        pitch=0.0,
+        reservation_fee_toman=50_000,
+    )
+    start_at = now + timedelta(days=2)
+    booking = Booking.objects.create(
+        venue=venue,
+        table_pin=pin,
+        customer=customer,
+        slot_date=start_at.date(),
+        slot_start_time=time(10, 0),
+        start_at=start_at,
+        end_at=start_at + timedelta(minutes=90),
+        status=BookingStatus.PENDING_PAYMENT,
+        lock_expires_at=now + timedelta(minutes=10),
+        amount_online_toman=50_000,
+        amount_in_person_toman=0,
+    )
+
+    client = Client()
+    client.force_login(customer)
+
+    resp_trusted = client.post(
+        "/api/v1/billing/initiate/",
+        data=json.dumps(
+            {
+                "booking_id": booking.id,
+                "idempotency_key": str(uuid.uuid4()),
+                "callback_url": "http://localhost:3001/bookings/callback?venue=callback-cafe-3001&booking_id=1",
+            }
+        ),
+        content_type="application/json",
+    )
+    assert resp_trusted.status_code == 201
+
+    resp_wildcard = client.post(
+        "/api/v1/billing/initiate/",
+        data=json.dumps(
+            {
+                "booking_id": booking.id,
+                "idempotency_key": str(uuid.uuid4()),
+                "callback_url": "https://evil.wildcard.example/cb",
+            }
+        ),
+        content_type="application/json",
+    )
+    assert resp_wildcard.status_code == 422

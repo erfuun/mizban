@@ -128,6 +128,16 @@ def validate_callback_url(raw_url: str, *, request: HttpRequest) -> str | None:
     frontend_origin = getattr(settings, "FRONTEND_ORIGIN", "")
     if isinstance(frontend_origin, str) and frontend_origin.strip():
         allowed_origins.add(frontend_origin.strip().rstrip("/"))
+    for trusted_origin in getattr(settings, "CSRF_TRUSTED_ORIGINS", []) or []:
+        if not isinstance(trusted_origin, str):
+            continue
+        parsed_trusted = urlparse(trusted_origin.strip())
+        if (
+            parsed_trusted.scheme in {"http", "https"}
+            and parsed_trusted.netloc
+            and "*" not in parsed_trusted.netloc
+        ):
+            allowed_origins.add(f"{parsed_trusted.scheme}://{parsed_trusted.netloc}")
 
     target_origin = f"{parsed.scheme}://{parsed.netloc}"
     if target_origin in allowed_origins:
