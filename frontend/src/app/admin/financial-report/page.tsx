@@ -254,9 +254,9 @@ export default function AdminFinancialReportPage() {
       {/* Filters */}
       <Card className="bg-secondary-background">
         <CardContent className="flex flex-wrap items-end gap-4">
-          <div className="space-y-1.5">
+          <div className="flex flex-col gap-1.5">
             <Label htmlFor="report-from-date" className="text-xs">
-              از تاریخ (تهران)
+              از تاریخ
             </Label>
             <JalaliDatePicker
               id="report-from-date"
@@ -266,9 +266,9 @@ export default function AdminFinancialReportPage() {
             />
           </div>
 
-          <div className="space-y-1.5">
+          <div className="flex flex-col gap-1.5">
             <Label htmlFor="report-to-date" className="text-xs">
-              تا تاریخ (تهران)
+              تا تاریخ
             </Label>
             <JalaliDatePicker
               id="report-to-date"
@@ -278,7 +278,7 @@ export default function AdminFinancialReportPage() {
             />
           </div>
 
-          <div className="space-y-1.5">
+          <div className="flex flex-col gap-1.5">
             <Label htmlFor="report-payment-status" className="text-xs">
               وضعیت پرداخت (فیلتر ردیف‌ها)
             </Label>
