@@ -16,7 +16,7 @@ from apps.panoramas.models import PanoramaStatus
 from apps.panoramas.tests.factories import PanoramaImageFactory, SpaceFactory, TablePinFactory
 from apps.venues.admin import VenueSubscriptionAddForm, VenueSubscriptionAdmin
 from apps.venues.models import SubscriptionPlan, VenueSubscription
-from apps.venues.services import activate_subscription
+from apps.venues.services import activate_subscription, get_owner_venue_subscription
 from apps.venues.tests.factories import (
     OperatingHoursFactory,
     SubscriptionPlanFactory,
@@ -410,3 +410,40 @@ def test_owner_venue_list_derives_mixed_statuses_with_constant_queries(
     assert by_id[v_active_2.id]["is_publicly_visible"] is False
     assert by_id[v_active_3.id]["subscription_status"] == "ACTIVE"
     assert by_id[v_active_3.id]["is_publicly_visible"] is True
+
+
+def test_owner_subscription_endpoint_and_service_handle_stacked_renewal(client, owner_user, admin_user):
+    from django.utils import timezone as dj_tz
+
+    venue = VenueFactory(owner=owner_user, is_approved=True)
+    plan_30 = SubscriptionPlanFactory(name="Monthly Base", duration_days=30, price_toman=300_000)
+    plan_90 = SubscriptionPlanFactory(name="Quarterly Pro", duration_days=90, price_toman=800_000)
+
+    t0 = dj_tz.now() - timedelta(days=5)
+    sub1 = activate_subscription(venue, plan=plan_30, activated_by=admin_user, now=t0)
+    sub2 = activate_subscription(
+        venue, plan=plan_90, activated_by=admin_user, now=dj_tz.now() - timedelta(minutes=1)
+    )
+    assert sub2.starts_at == sub1.expires_at
+    assert sub2.starts_at > dj_tz.now()
+
+    service_status = get_owner_venue_subscription(owner_user, venue.id)
+    assert service_status["is_active"] is True
+    assert service_status["plan_name"] == "Quarterly Pro"
+    assert service_status["starts_at"] == sub1.starts_at
+    assert service_status["expires_at"] == sub2.expires_at
+    assert service_status["jalali_expires_at"] == format_jalali(sub2.expires_at)
+    assert 114 <= service_status["days_remaining"] <= 115
+    assert service_status["has_ever_subscribed"] is True
+
+    authenticate_client(client, owner_user)
+    resp = client.get(f"/api/v1/venues/owner/venues/{venue.id}/subscription/")
+    assert resp.status_code == 200
+    data = resp.json()
+    assert data["is_active"] is True
+    assert data["plan_name"] == "Quarterly Pro"
+    assert abs((datetime.fromisoformat(data["starts_at"]) - sub1.starts_at).total_seconds()) < 0.001
+    assert abs((datetime.fromisoformat(data["expires_at"]) - sub2.expires_at).total_seconds()) < 0.001
+    assert data["jalali_expires_at"] == format_jalali(sub2.expires_at)
+    assert 114 <= data["days_remaining"] <= 115
+    assert data["has_ever_subscribed"] is True

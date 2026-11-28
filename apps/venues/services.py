@@ -513,19 +513,32 @@ def get_owner_venue_subscription(
             "has_ever_subscribed": False,
         }
 
-    is_active = latest.starts_at <= current_time < latest.expires_at
-    days_remaining = (
-        max(0, math.ceil((latest.expires_at - current_time).total_seconds() / 86400))
-        if is_active
-        else 0
+    active_now = (
+        VenueSubscription.objects.select_related("plan")
+        .filter(venue=venue, starts_at__lte=current_time, expires_at__gt=current_time)
+        .order_by("-expires_at", "-id")
+        .first()
     )
+    if active_now is not None:
+        return {
+            "is_active": True,
+            "plan_name": latest.plan.name,
+            "starts_at": active_now.starts_at,
+            "expires_at": latest.expires_at,
+            "jalali_expires_at": format_jalali(latest.expires_at),
+            "days_remaining": max(
+                0, math.ceil((latest.expires_at - current_time).total_seconds() / 86400)
+            ),
+            "has_ever_subscribed": True,
+        }
+
     return {
-        "is_active": is_active,
+        "is_active": False,
         "plan_name": latest.plan.name,
         "starts_at": latest.starts_at,
         "expires_at": latest.expires_at,
         "jalali_expires_at": format_jalali(latest.expires_at),
-        "days_remaining": days_remaining,
+        "days_remaining": 0,
         "has_ever_subscribed": True,
     }
 

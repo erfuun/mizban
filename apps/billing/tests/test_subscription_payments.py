@@ -532,3 +532,50 @@ def test_callback_refuses_to_activate_when_locked_row_not_success(monkeypatch):
     assert res.payment_status == PaymentStatus.FAILED
     assert res.subscription_id is None
     assert VenueSubscription.objects.filter(venue=venue).count() == 0
+
+
+def test_renewing_active_subscription_via_payment_keeps_owner_status_active_with_stacked_expiry():
+    from datetime import datetime
+
+    owner = UserFactory(role=UserRole.VENUE_OWNER)
+    venue = VenueFactory(owner=owner, is_approved=True)
+    free_plan = SubscriptionPlanFactory(name="Trial 14d", duration_days=14, price_toman=0, is_active=True)
+    paid_plan = SubscriptionPlanFactory(name="Gold 30d", duration_days=30, price_toman=500_000, is_active=True)
+
+    client = Client()
+    client.force_login(owner)
+
+    # 1. Activate initial 14-day subscription
+    r_free = client.post(
+        "/api/v1/billing/subscriptions/initiate/",
+        data=_initiate_payload(venue.id, free_plan.id),
+        content_type="application/json",
+    )
+    assert r_free.status_code == 201
+    sub1 = VenueSubscription.objects.get(pk=r_free.json()["subscription_id"])
+
+    # 2. Renew/stack with 30-day paid plan while still active
+    r_init = client.post(
+        "/api/v1/billing/subscriptions/initiate/",
+        data=_initiate_payload(venue.id, paid_plan.id),
+        content_type="application/json",
+    )
+    assert r_init.status_code == 201
+    authority = r_init.json()["provider_reference"]
+
+    r_cb = client.get(f"/api/v1/billing/subscriptions/callback/?authority={authority}&outcome=success")
+    assert r_cb.status_code == 200
+    assert r_cb.json()["payment_status"] == PaymentStatus.SUCCESS
+    sub2 = VenueSubscription.objects.get(pk=r_cb.json()["subscription_id"])
+    assert sub2.starts_at == sub1.expires_at
+
+    # 3. Owner subscription read endpoint reports is_active=True with stacked expiry (~44 days)
+    r_sub = client.get(f"/api/v1/venues/owner/venues/{venue.id}/subscription/")
+    assert r_sub.status_code == 200
+    sub_data = r_sub.json()
+    assert sub_data["is_active"] is True
+    assert sub_data["plan_name"] == "Gold 30d"
+    assert sub_data["has_ever_subscribed"] is True
+    assert 43 <= sub_data["days_remaining"] <= 44
+    assert abs((datetime.fromisoformat(sub_data["starts_at"]) - sub1.starts_at).total_seconds()) < 0.001
+    assert abs((datetime.fromisoformat(sub_data["expires_at"]) - sub2.expires_at).total_seconds()) < 0.001
