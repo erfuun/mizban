@@ -5,7 +5,6 @@ import React, { useEffect, useState } from "react";
 import { LogOut, Menu, User, X } from "lucide-react";
 
 import { NotificationsBell } from "@/components/NotificationsBell";
-import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { useAuth } from "@/lib/auth";
 import { cn } from "@/lib/utils";
@@ -74,7 +73,9 @@ export function Header() {
     if (!pathname) return false;
     const cleanHref = normalizePathname(href);
     if (cleanHref === "/") return pathname === "/";
-    return prefix ? pathname === cleanHref || pathname.startsWith(`${cleanHref}/`) : pathname === cleanHref;
+    return prefix
+      ? pathname === cleanHref || pathname.startsWith(`${cleanHref}/`)
+      : pathname === cleanHref;
   };
 
   const navLinks = (
@@ -146,32 +147,28 @@ export function Header() {
           <nav className="hidden md:flex flex-wrap items-center gap-1.5">{navLinks}</nav>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-3">
           {!loading && user?.role === "VENUE_OWNER" ? <NotificationsBell /> : null}
 
           {loading ? (
-            <span className="px-2 text-[13px] font-heading text-foreground/65">
-              در حال بررسی
-            </span>
+            <span className="px-2 text-[13px] font-heading text-foreground/65">در حال بررسی</span>
           ) : user ? (
-            <div className="flex items-center gap-2">
-              <Badge
-                variant="default"
-                className="hidden sm:inline-flex gap-1.5 py-1 text-[13px] font-heading tabular-nums"
+            <div className="inline-flex h-9 items-stretch overflow-hidden rounded-base border-2 border-border bg-secondary-background shadow-shadow">
+              <span
+                className="hidden sm:inline-flex items-center gap-1.5 bg-background px-3 text-[13px] font-heading tabular-nums text-foreground"
+                title="حساب کاربری"
               >
-                <User className="size-4" strokeWidth={1.5} />
+                <User className="size-4 shrink-0" strokeWidth={1.75} />
                 <bdi dir="ltr">{user.phone}</bdi>
-              </Badge>
-              <Button
+              </span>
+              <button
                 type="button"
-                variant="neutral"
-                size="sm"
                 onClick={() => void logout()}
-                className="gap-1.5"
+                className="inline-flex cursor-pointer items-center gap-1.5 border-border bg-secondary-background px-3 text-[13px] font-heading text-foreground transition-[background-color,color] duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] hover:bg-red-50 hover:text-red-700 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-black sm:border-s-2"
               >
-                <LogOut className="size-4" strokeWidth={1.5} />
-                خروج
-              </Button>
+                <LogOut className="size-4 shrink-0 rtl:-scale-x-100" strokeWidth={1.75} />
+                <span>خروج</span>
+              </button>
             </div>
           ) : (
             <Link href="/login" className={cn(buttonVariants({ variant: "default", size: "sm" }))}>

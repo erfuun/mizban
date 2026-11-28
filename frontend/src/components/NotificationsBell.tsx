@@ -133,18 +133,18 @@ export function NotificationsBell() {
       <Button
         type="button"
         variant="neutral"
-        size="sm"
+        size="icon-sm"
         aria-label="اعلان‌ها"
+        title="اعلان‌ها"
         aria-expanded={open}
         onClick={() => void handleToggleOpen()}
-        className="relative gap-1.5 text-[13px]"
+        className="relative"
       >
-        <Bell className="size-4" strokeWidth={1.5} />
-        <span>اعلان‌ها</span>
+        <Bell className="size-4" strokeWidth={1.75} />
         {unreadCount > 0 ? (
           <span
             data-testid="notifications-unread-badge"
-            className="inline-flex min-w-5 items-center justify-center rounded-base border border-border bg-main px-1.5 py-0.5 text-[13px] font-heading tabular-nums text-main-foreground"
+            className="pointer-events-none absolute -top-2 -end-2 inline-flex h-5 min-w-5 items-center justify-center rounded-base border-2 border-border bg-main px-1 text-[11px] leading-none font-heading tabular-nums text-main-foreground"
           >
             {unreadCount}
           </span>
@@ -182,7 +182,7 @@ export function NotificationsBell() {
           ) : notifications.length === 0 ? (
             <p className="text-[13px] text-foreground/75">اعلانی وجود ندارد.</p>
           ) : (
-            <div className="max-h-80 space-y-2 overflow-y-auto">
+            <div className="max-h-80 space-y-2 overflow-y-auto overscroll-contain">
               {notifications.map((n) => (
                 <button
                   key={n.id}
