@@ -122,7 +122,7 @@ describe("Navigation & User/Admin Flow UX", () => {
     expect(screen.getByText("رستوران البرز")).toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: "پاک کردن فیلترها" }));
-    await user.type(screen.getByPlaceholderText("نام کافه، محله یا آدرس..."), "لمیز");
+    await user.type(screen.getByLabelText("جستجوی کافه یا رستوران"), "لمیز");
     expect(screen.getByText("کافه لمیز")).toBeInTheDocument();
     expect(screen.queryByText("رستوران البرز")).not.toBeInTheDocument();
   });
@@ -217,7 +217,9 @@ describe("Navigation & User/Admin Flow UX", () => {
     });
 
     render(React.createElement(AdminVenueReviewDetailPage));
-    expect(await screen.findByText(/بررسی مجموعه: کافه نمونه/)).toBeInTheDocument();
+    expect(
+      await screen.findByRole("heading", { name: /بررسی مجموعه:\s*کافه نمونه/ })
+    ).toBeInTheDocument();
     expect(screen.getByText(/بلوار کشاورز/)).toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: "رد با دلیل" }));
