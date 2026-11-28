@@ -330,3 +330,15 @@ export function getSubscriptionSourceLabel(source: string): string {
       return "نامشخص";
   }
 }
+
+export function getSubscriptionHistoryNoteLabel(note: string | null | undefined): string {
+  const trimmed = (note ?? "").trim();
+  if (!trimmed) return "—";
+  if (/^Direct plan #\d+$/i.test(trimmed)) {
+    return "فعال‌سازی مستقیم رایگان";
+  }
+  if (/^Online payment #\d+$/i.test(trimmed)) {
+    return "پرداخت آنلاین";
+  }
+  return trimmed;
+}

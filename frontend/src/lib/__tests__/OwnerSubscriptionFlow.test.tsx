@@ -30,6 +30,7 @@ import {
   type VenueSubscriptionOut,
 } from "@/lib/api";
 import {
+  getSubscriptionHistoryNoteLabel,
   getSubscriptionPaymentStatusLabel,
   getSubscriptionSourceLabel,
   mapSubscriptionErrorToPersian,
@@ -287,6 +288,8 @@ describe("Owner subscription purchase, history & callback flow (Task 5)", () => 
     expect(await screen.findByText("طرح طلایی")).toBeInTheDocument();
     expect(screen.getByText("۲۵۰٬۰۰۰ تومان")).toBeInTheDocument();
     expect(screen.getAllByText("رایگان").length).toBeGreaterThanOrEqual(1);
+    expect(screen.queryByText(/Direct plan/i)).not.toBeInTheDocument();
+    expect(screen.getByText("فعال‌سازی مستقیم رایگان")).toBeInTheDocument();
 
     const claimedBtn = screen.getByRole("button", { name: "قبلاً استفاده شده" });
     expect(claimedBtn).toBeDisabled();
@@ -346,9 +349,94 @@ describe("Owner subscription purchase, history & callback flow (Task 5)", () => 
     expect(assignSpy).not.toHaveBeenCalled();
 
     expect(await screen.findByText("۱۴۰۵/۰۹/۲۱", { selector: "div" })).toBeInTheDocument();
+    expect(screen.queryByText(/Direct plan/i)).not.toBeInTheDocument();
+    expect(screen.getByText("فعال‌سازی مستقیم رایگان")).toBeInTheDocument();
     await waitFor(() => expect(mockedGetOwnerVenueSubscription).toHaveBeenCalledTimes(2));
     await waitFor(() => expect(mockedListVenueSubscriptionHistory).toHaveBeenCalledTimes(2));
     expect(screen.getByRole("button", { name: "قبلاً استفاده شده" })).toBeDisabled();
+  });
+
+  it("rotates idempotency_key after gateway ApiError, scopes key by venueId, and guards empty redirect_url", async () => {
+    const user = userEvent.setup();
+    mockedGetOwnerVenue.mockResolvedValueOnce(APPROVED_VENUE);
+    mockedGetOwnerVenueSubscription.mockResolvedValueOnce(INACTIVE_SUB);
+    mockedListOwnerVenueSpaces.mockResolvedValueOnce([]);
+    mockedListOwnerVenueBookings.mockResolvedValueOnce([]);
+    mockedListVenueAddons.mockResolvedValueOnce([]);
+    mockedListSubscriptionPlans.mockResolvedValueOnce([PAID_PLAN]);
+    mockedListVenueSubscriptionHistory.mockResolvedValueOnce([]);
+    mockedListVenueSubscriptionPayments.mockResolvedValueOnce([]);
+
+    mockedInitiateSubscriptionPayment
+      .mockRejectedValueOnce(new ApiError(504, "PAYMENT_GATEWAY_TIMEOUT", "Gateway timeout", {}))
+      .mockResolvedValueOnce({
+        transaction_id: 70,
+        venue_id: 9,
+        plan_id: 2,
+        amount_toman: 250_000,
+        currency: "TOMAN",
+        status: "FAILED",
+        provider_name: "sandbox",
+        provider_reference: null,
+        redirect_url: "",
+        activated_immediately: false,
+        subscription_id: null,
+      })
+      .mockRejectedValueOnce(new Error("network drop"))
+      .mockResolvedValueOnce({
+        transaction_id: 71,
+        venue_id: 10,
+        plan_id: 2,
+        amount_toman: 250_000,
+        currency: "TOMAN",
+        status: "PENDING",
+        provider_name: "sandbox",
+        provider_reference: "SUB-AUTH-71",
+        redirect_url: "https://sandbox.example.test/pay/SUB-AUTH-71",
+        activated_immediately: false,
+        subscription_id: null,
+      });
+
+    const { rerender } = render(React.createElement(OwnerVenueDashboard, { venueId: 9 }));
+
+    const buyBtn = await screen.findByRole("button", { name: "خرید اشتراک" });
+    await user.click(buyBtn);
+    expect(await screen.findByText(/پاسخ از درگاه پرداخت با تاخیر مواجه شد/)).toBeInTheDocument();
+    expect(assignSpy).not.toHaveBeenCalled();
+
+    // Retry after ApiError -> fresh idempotency_key; empty redirect_url -> shows error, never calls assign("")
+    await user.click(screen.getByRole("button", { name: "خرید اشتراک" }));
+    expect(await screen.findByText(/دریافت آدرس درگاه پرداخت با خطا مواجه شد/)).toBeInTheDocument();
+    expect(assignSpy).not.toHaveBeenCalled();
+
+    // Non-ApiError (network drop) on venue 9 preserves a key, then switching to venue 10 must rotate key
+    await user.click(screen.getByRole("button", { name: "خرید اشتراک" }));
+    expect(await screen.findByText(/خطایی در پردازش اشتراک رخ داد/)).toBeInTheDocument();
+
+    mockedGetOwnerVenue.mockResolvedValueOnce({ ...APPROVED_VENUE, id: 10, name: "کافه دوم" });
+    mockedGetOwnerVenueSubscription.mockResolvedValueOnce(INACTIVE_SUB);
+    mockedListOwnerVenueSpaces.mockResolvedValueOnce([]);
+    mockedListOwnerVenueBookings.mockResolvedValueOnce([]);
+    mockedListVenueAddons.mockResolvedValueOnce([]);
+    mockedListSubscriptionPlans.mockResolvedValueOnce([PAID_PLAN]);
+    mockedListVenueSubscriptionHistory.mockResolvedValueOnce([]);
+    mockedListVenueSubscriptionPayments.mockResolvedValueOnce([]);
+
+    rerender(React.createElement(OwnerVenueDashboard, { venueId: 10 }));
+    expect(await screen.findByText("کافه دوم")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "خرید اشتراک" }));
+    await waitFor(() => expect(mockedInitiateSubscriptionPayment).toHaveBeenCalledTimes(4));
+    expect(assignSpy).toHaveBeenCalledTimes(1);
+    expect(assignSpy).toHaveBeenCalledWith("https://sandbox.example.test/pay/SUB-AUTH-71");
+
+    const key1 = mockedInitiateSubscriptionPayment.mock.calls[0]![0].idempotency_key;
+    const key2 = mockedInitiateSubscriptionPayment.mock.calls[1]![0].idempotency_key;
+    const key3 = mockedInitiateSubscriptionPayment.mock.calls[2]![0].idempotency_key;
+    const key4 = mockedInitiateSubscriptionPayment.mock.calls[3]![0].idempotency_key;
+    expect(key2).not.toBe(key1);
+    expect(key3).not.toBe(key2);
+    expect(key4).not.toBe(key3);
   });
 
   it("OwnerSubscriptionCallbackPage displays active expiry on success and retry guidance on FAILED/TIMEOUT", async () => {
@@ -409,5 +497,9 @@ describe("Owner subscription purchase, history & callback flow (Task 5)", () => 
     expect(getSubscriptionSourceLabel("ONLINE_PAYMENT")).toBe("پرداخت آنلاین");
     expect(getSubscriptionSourceLabel("ADMIN_GRANT")).toBe("فعال‌سازی توسط مدیر");
     expect(getSubscriptionSourceLabel("OTHER_RAW")).toBe("نامشخص");
+    expect(getSubscriptionHistoryNoteLabel("Direct plan #1")).toBe("فعال‌سازی مستقیم رایگان");
+    expect(getSubscriptionHistoryNoteLabel("Online payment #42")).toBe("پرداخت آنلاین");
+    expect(getSubscriptionHistoryNoteLabel("یادداشت مدیر")).toBe("یادداشت مدیر");
+    expect(getSubscriptionHistoryNoteLabel("")).toBe("—");
   });
 });

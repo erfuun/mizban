@@ -71,6 +71,7 @@ import {
   getPanoramaStatusLabel,
   getReviewStatusBadge,
   getSubscriptionBadge,
+  getSubscriptionHistoryNoteLabel,
   getSubscriptionPaymentStatusLabel,
   getSubscriptionSourceLabel,
   getVenueTypeLabel,
@@ -208,7 +209,9 @@ export function OwnerVenueDashboard({ venueId }: OwnerVenueDashboardProps) {
   const [purchasingPlanId, setPurchasingPlanId] = useState<number | null>(null);
   const [purchaseError, setPurchaseError] = useState<string | null>(null);
   const [purchaseSuccess, setPurchaseSuccess] = useState<string | null>(null);
-  const purchaseIdempotencyRef = useRef<{ planId: number; key: string } | null>(null);
+  const purchaseIdempotencyRef = useRef<{ venueId: number; planId: number; key: string } | null>(
+    null
+  );
   const purchaseInFlightRef = useRef(false);
   const [spaces, setSpaces] = useState<SpaceOut[]>([]);
   const [spacesError, setSpacesError] = useState<string | null>(null);
@@ -967,8 +970,12 @@ export function OwnerVenueDashboard({ venueId }: OwnerVenueDashboardProps) {
     setPurchaseSuccess(null);
 
     try {
-      if (purchaseIdempotencyRef.current?.planId !== plan.id) {
+      if (
+        purchaseIdempotencyRef.current?.venueId !== venueId ||
+        purchaseIdempotencyRef.current?.planId !== plan.id
+      ) {
         purchaseIdempotencyRef.current = {
+          venueId,
           planId: plan.id,
           key: generateSubscriptionIdempotencyKey(venueId, plan.id),
         };
@@ -988,8 +995,17 @@ export function OwnerVenueDashboard({ venueId }: OwnerVenueDashboardProps) {
         return;
       }
 
+      if (!res.redirect_url) {
+        purchaseIdempotencyRef.current = null;
+        setPurchaseError("دریافت آدرس درگاه پرداخت با خطا مواجه شد؛ لطفاً دوباره تلاش کنید.");
+        return;
+      }
+
       window.location.assign(res.redirect_url);
     } catch (err) {
+      if (err instanceof ApiError) {
+        purchaseIdempotencyRef.current = null;
+      }
       setPurchaseError(mapSubscriptionErrorToPersian(err));
     } finally {
       setPurchasingPlanId(null);
@@ -1467,10 +1483,8 @@ export function OwnerVenueDashboard({ venueId }: OwnerVenueDashboardProps) {
                             <bdi dir="ltr" className="font-mono">
                               {item.tracking_code}
                             </bdi>
-                          ) : item.note ? (
-                            item.note
                           ) : (
-                            "—"
+                            getSubscriptionHistoryNoteLabel(item.note)
                           )}
                         </TableCell>
                       </TableRow>
