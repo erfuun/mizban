@@ -348,4 +348,32 @@ describe("AdminSubscriptionsPage (Task 6)", () => {
     expect(screen.getByText("هدیه شروع همکاری")).toBeInTheDocument();
     expect(document.body.textContent).not.toContain("ADMIN_GRANT");
   });
+
+  it("rejects blank or whitespace-only price without calling createAdminSubscriptionPlan", async () => {
+    const user = userEvent.setup();
+    mockedListAdminSubscriptionPlans.mockResolvedValueOnce([...SAMPLE_PLANS]);
+    mockedListAdminVenues.mockResolvedValueOnce([...SAMPLE_VENUES]);
+
+    render(React.createElement(AdminSubscriptionsPage));
+    expect(await screen.findByText("طرح پایه")).toBeInTheDocument();
+
+    await user.type(screen.getByLabelText("نام طرح"), "طرح بدون قیمت");
+    await user.type(screen.getByLabelText("مدت (روز)"), "30");
+    // Leave price blank and submit
+    await user.click(screen.getByRole("button", { name: "ایجاد طرح" }));
+
+    expect(
+      await screen.findByText("قیمت طرح باید عددی صحیح و نامنفی (بر حسب تومان) باشد.")
+    ).toBeInTheDocument();
+    expect(mockedCreateAdminSubscriptionPlan).not.toHaveBeenCalled();
+
+    // Whitespace-only price is also rejected
+    await user.type(screen.getByLabelText("قیمت (تومان)"), "   ");
+    await user.click(screen.getByRole("button", { name: "ایجاد طرح" }));
+
+    expect(
+      await screen.findByText("قیمت طرح باید عددی صحیح و نامنفی (بر حسب تومان) باشد.")
+    ).toBeInTheDocument();
+    expect(mockedCreateAdminSubscriptionPlan).not.toHaveBeenCalled();
+  });
 });

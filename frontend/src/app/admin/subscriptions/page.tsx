@@ -269,14 +269,21 @@ function AdminSubscriptionsContent() {
       return;
     }
 
-    const parsedDuration = Number(planDurationDays);
-    if (!Number.isInteger(parsedDuration) || parsedDuration < 1 || parsedDuration > 3650) {
+    const trimmedDuration = planDurationDays.trim();
+    const parsedDuration = Number(trimmedDuration);
+    if (
+      !trimmedDuration ||
+      !Number.isInteger(parsedDuration) ||
+      parsedDuration < 1 ||
+      parsedDuration > 3650
+    ) {
       setPlanError("مدت اشتراک باید عددی صحیح بین ۱ تا ۳۶۵۰ روز باشد.");
       return;
     }
 
-    const parsedPrice = Number(planPriceToman);
-    if (!Number.isInteger(parsedPrice) || parsedPrice < 0) {
+    const trimmedPrice = planPriceToman.trim();
+    const parsedPrice = Number(trimmedPrice);
+    if (!trimmedPrice || !Number.isInteger(parsedPrice) || parsedPrice < 0) {
       setPlanError("قیمت طرح باید عددی صحیح و نامنفی (بر حسب تومان) باشد.");
       return;
     }
