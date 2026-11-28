@@ -11,8 +11,8 @@ from django.test import Client
 from django.utils import timezone
 
 from apps.accounts.models import User, UserRole
-from apps.billing.models import PaymentStatus, PaymentTransaction
-from apps.billing.tests.factories import PaymentTransactionFactory
+from apps.billing.models import PaymentStatus, PaymentTransaction, SubscriptionPayment
+from apps.billing.tests.factories import PaymentTransactionFactory, SubscriptionPaymentFactory
 from apps.bookings.models import Booking
 from apps.bookings.tests.factories import BookingFactory
 from apps.venues.tests.factories import UserFactory
@@ -415,3 +415,121 @@ def test_admin_financial_report_invalid_calendar_date_triggers_value_error_422()
     resp = client.get(REPORT_URL, {"from_date": "2026-02-31"})
 
     assert resp.status_code == 422
+
+
+def _make_sub_payment(**kwargs: Any) -> SubscriptionPayment:
+    return cast(SubscriptionPayment, SubscriptionPaymentFactory(**kwargs))
+
+
+def test_admin_financial_report_subscriptions_totals_and_filter() -> None:
+    client, _ = _admin_client()
+    _make_sub_payment(status=PaymentStatus.SUCCESS, amount_toman=300_000)
+    _make_sub_payment(status=PaymentStatus.SUCCESS, amount_toman=500_000)
+    failed_sub = _make_sub_payment(status=PaymentStatus.FAILED, amount_toman=200_000)
+
+    params: dict[str, str | int] = {"payment_status": PaymentStatus.FAILED, "limit": 1}
+    resp = client.get(REPORT_URL, params)
+
+    assert resp.status_code == 200
+    subscriptions = resp.json()["subscriptions"]
+    assert subscriptions["total_toman"] == 800_000
+    assert subscriptions["count"] == 1
+    assert len(subscriptions["rows"]) == 1
+    row = subscriptions["rows"][0]
+    assert row["id"] == failed_sub.pk
+    assert row["venue_id"] == failed_sub.venue_id
+    assert row["plan_id"] == failed_sub.plan_id
+    assert row["plan_name"] == failed_sub.plan.name
+    assert row["owner_id"] == failed_sub.owner_id
+    assert row["provider_name"] == failed_sub.provider_name
+    assert row["amount_toman"] == 200_000
+    assert row["status"] == PaymentStatus.FAILED
+    assert row["venue_subscription_id"] is None
+    assert "created_at" in row
+
+
+def test_admin_financial_report_subscriptions_tehran_date_boundary_and_no_pii() -> None:
+    client, _ = _admin_client()
+    owner = _make_user(role=UserRole.VENUE_OWNER, phone="09123334455")
+    sub_2330_tehran = _make_sub_payment(
+        owner=owner,
+        venue__owner=owner,
+        status=PaymentStatus.SUCCESS,
+        amount_toman=120_000,
+        card_pan_masked="6037-99**-****-5678",
+        tracking_code="SUB-TRK-SECRET-1",
+    )
+    sub_2359_tehran = _make_sub_payment(
+        owner=owner,
+        venue__owner=owner,
+        status=PaymentStatus.SUCCESS,
+        amount_toman=80_000,
+        card_pan_masked="6037-99**-****-9012",
+        tracking_code="SUB-TRK-SECRET-2",
+    )
+    sub_0000_next_tehran = _make_sub_payment(
+        owner=owner,
+        venue__owner=owner,
+        status=PaymentStatus.SUCCESS,
+        amount_toman=50_000,
+        card_pan_masked="6037-99**-****-3456",
+        tracking_code="SUB-TRK-SECRET-3",
+    )
+
+    SubscriptionPayment.objects.filter(pk=sub_2330_tehran.pk).update(
+        created_at=datetime(2026, 11, 26, 23, 30, tzinfo=TEHRAN).astimezone(UTC)
+    )
+    SubscriptionPayment.objects.filter(pk=sub_2359_tehran.pk).update(
+        created_at=datetime(2026, 11, 26, 20, 29, 59, tzinfo=UTC)
+    )
+    SubscriptionPayment.objects.filter(pk=sub_0000_next_tehran.pk).update(
+        created_at=datetime(2026, 11, 26, 20, 30, 0, tzinfo=UTC)
+    )
+
+    nov26_resp = client.get(REPORT_URL, {"from_date": "2026-11-26", "to_date": "2026-11-26"})
+    assert nov26_resp.status_code == 200
+    nov26_subs = nov26_resp.json()["subscriptions"]
+    assert nov26_subs["total_toman"] == 200_000
+    assert nov26_subs["count"] == 2
+    assert {row["id"] for row in nov26_subs["rows"]} == {
+        sub_2330_tehran.pk,
+        sub_2359_tehran.pk,
+    }
+
+    nov27_resp = client.get(REPORT_URL, {"from_date": "2026-11-27", "to_date": "2026-11-27"})
+    assert nov27_resp.status_code == 200
+    nov27_subs = nov27_resp.json()["subscriptions"]
+    assert nov27_subs["total_toman"] == 50_000
+    assert nov27_subs["count"] == 1
+    assert [row["id"] for row in nov27_subs["rows"]] == [sub_0000_next_tehran.pk]
+
+    raw_body = nov26_resp.content.decode("utf-8") + nov27_resp.content.decode("utf-8")
+    for forbidden in (
+        "09123334455",
+        "6037-99**-****-5678",
+        "6037-99**-****-9012",
+        "6037-99**-****-3456",
+        "SUB-TRK-SECRET",
+        "card_pan_masked",
+        "tracking_code",
+        "phone",
+        "email",
+    ):
+        assert forbidden not in raw_body
+
+    assert re.search(r"09\d{9}", raw_body) is None
+    assert re.search(r"[\w.+-]+@[\w-]+\.[\w.-]+", raw_body) is None
+
+    for row in nov26_subs["rows"] + nov27_subs["rows"]:
+        assert set(row.keys()) == {
+            "id",
+            "venue_id",
+            "plan_id",
+            "plan_name",
+            "owner_id",
+            "provider_name",
+            "amount_toman",
+            "status",
+            "venue_subscription_id",
+            "created_at",
+        }

@@ -145,14 +145,31 @@ class FinancialReportWalletSectionOut(Schema):
     rows: list[FinancialReportWalletRowOut]
 
 
+class FinancialReportSubscriptionRowOut(Schema):
+    """Single subscription payment row in the admin financial report."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    id: int
+    venue_id: int
+    plan_id: int
+    plan_name: str
+    owner_id: int
+    provider_name: str
+    amount_toman: int
+    status: str
+    venue_subscription_id: int | None
+    created_at: datetime
+
+
 class FinancialReportSubscriptionsSectionOut(Schema):
-    """Aggregated subscriptions section of the admin financial report (post-MVP placeholder)."""
+    """Aggregated subscriptions section of the admin financial report."""
 
     model_config = ConfigDict(extra="forbid")
 
     total_toman: int
     count: int
-    rows: list[Any]
+    rows: list[FinancialReportSubscriptionRowOut]
 
 
 class FinancialReportOut(Schema):
