@@ -13,6 +13,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import {
   ApiError,
   getPublicSpacePanorama,
+  listPublicVenueSpaces,
   listTableReviews,
   type DesignAddonOut,
   type PublicPanoramaOut,
@@ -20,9 +21,14 @@ import {
   type ReviewListOut,
   type SpaceOut,
 } from "@/lib/api";
-import { parseBookingResumeParams } from "@/lib/booking";
+import {
+  parseBookingResumeParams,
+  parseRawResumePinId,
+  type BookingResumeParams,
+  type BookingStep,
+} from "@/lib/booking";
 import { formatJalaliDate } from "@/lib/jalali";
-import { formatToman, smokingStatusLabel } from "@/lib/panorama";
+import { formatToman, getPinsWithoutCoordinates, smokingStatusLabel } from "@/lib/panorama";
 
 const PanoramaViewer = dynamic(() => import("@/components/PanoramaViewer"), {
   ssr: false,
@@ -33,6 +39,8 @@ const PanoramaViewer = dynamic(() => import("@/components/PanoramaViewer"), {
   ),
 });
 
+const TABLE_REVIEWS_PAGE_SIZE = 20;
+
 export interface VenuePanoramaExplorerProps {
   venueId: number;
   venueName: string;
@@ -41,6 +49,8 @@ export interface VenuePanoramaExplorerProps {
   spaces: SpaceOut[];
   initialSpaceId: number | null;
   initialPanorama: PublicPanoramaOut | null;
+  spacesError?: boolean;
+  initialPanoramaError?: boolean;
 }
 
 export function VenuePanoramaExplorer({
@@ -51,16 +61,23 @@ export function VenuePanoramaExplorer({
   spaces,
   initialSpaceId,
   initialPanorama,
+  spacesError = false,
+  initialPanoramaError = false,
 }: VenuePanoramaExplorerProps) {
   const searchParams = useSearchParams();
+  const activeAddonIds = useMemo(
+    () => designAddons.filter((a) => a.is_active).map((a) => a.id),
+    [designAddons]
+  );
+  const rawResumePinId = useMemo(() => parseRawResumePinId(searchParams), [searchParams]);
   const initialResume = useMemo(
     () =>
       parseBookingResumeParams(
         searchParams,
         (initialPanorama?.pins ?? []).map((p) => p.id),
-        designAddons.filter((a) => a.is_active).map((a) => a.id)
+        activeAddonIds
       ),
-    [searchParams, initialPanorama, designAddons]
+    [searchParams, initialPanorama, activeAddonIds]
   );
   const resumedPin = useMemo(
     () =>
@@ -70,53 +87,242 @@ export function VenuePanoramaExplorer({
     [initialResume, initialPanorama]
   );
 
+  const [spacesList, setSpacesList] = useState<SpaceOut[]>(spaces);
+  const [spacesLoadError, setSpacesLoadError] = useState<boolean>(spacesError);
+  const [retryingSpaces, setRetryingSpaces] = useState(false);
+
   const [selectedSpaceId, setSelectedSpaceId] = useState<number | null>(initialSpaceId);
   const [panorama, setPanorama] = useState<PublicPanoramaOut | null>(initialPanorama);
   const [loadingSpace, setLoadingSpace] = useState(false);
-  const [spaceError, setSpaceError] = useState<string | null>(null);
+  const [spaceError, setSpaceError] = useState<string | null>(
+    initialPanoramaError ? "دریافت تصویر ۳۶۰ درجه این فضا با خطا مواجه شد." : null
+  );
   const [selectedPin, setSelectedPin] = useState<PublicTablePinOut | null>(resumedPin);
   const [bookingPin, setBookingPin] = useState<PublicTablePinOut | null>(resumedPin);
+  const [bookingStep, setBookingStep] = useState<BookingStep | null>(null);
   const [bookingSelectionNonce, setBookingSelectionNonce] = useState(0);
+  const [pinSwitchNotice, setPinSwitchNotice] = useState<string | null>(null);
+  const [resolvedResume, setResolvedResume] = useState<BookingResumeParams | null>(null);
+  const [resumeNotFoundError, setResumeNotFoundError] = useState<string | null>(null);
   const [tableReviewsState, setTableReviewsState] = useState<{
     pinId: number | null;
     data: ReviewListOut | null;
     loading: boolean;
+    loadingMore: boolean;
+    error: string | null;
   }>({
     pinId: null,
     data: null,
     loading: false,
+    loadingMore: false,
+    error: null,
   });
 
-  useEffect(() => {
-    if (!selectedPin) return;
-    const pinId = selectedPin.id;
-    let active = true;
-    setTableReviewsState({ pinId, data: null, loading: true });
+  const isBookingLocked =
+    bookingStep === "locked" || bookingStep === "paying" || bookingStep === "failed";
+  const activeDetailsPin = bookingPin ?? selectedPin;
+  const effectiveResume = initialResume ?? resolvedResume;
 
-    listTableReviews(pinId, { limit: 20, offset: 0 })
+  useEffect(() => {
+    if (rawResumePinId === null || initialResume !== null) {
+      setResolvedResume(null);
+      setResumeNotFoundError(null);
+      return;
+    }
+    if (spacesLoadError) {
+      return;
+    }
+
+    let active = true;
+    const otherSpaces = spacesList.filter((s) => s.id !== initialSpaceId);
+
+    async function searchSpacesForResumePin() {
+      for (const space of otherSpaces) {
+        try {
+          const nextPanorama = await getPublicSpacePanorama(space.id);
+          if (!active) return;
+          const foundPin = nextPanorama.pins.find((p) => p.id === rawResumePinId) ?? null;
+          if (!foundPin) continue;
+          const parsed = parseBookingResumeParams(
+            searchParams,
+            nextPanorama.pins.map((p) => p.id),
+            activeAddonIds
+          );
+          if (parsed) {
+            setSelectedSpaceId(space.id);
+            setPanorama(nextPanorama);
+            setSpaceError(null);
+            setSelectedPin(foundPin);
+            setBookingPin(foundPin);
+            setResolvedResume(parsed);
+            setResumeNotFoundError(null);
+            return;
+          }
+        } catch {
+          // Skip failing spaces and continue searching remaining spaces.
+        }
+      }
+      if (active) {
+        setResolvedResume(null);
+        setResumeNotFoundError("رزرو موردنظر یافت نشد؛ لطفاً دوباره میز را انتخاب کنید.");
+      }
+    }
+
+    void searchSpacesForResumePin();
+    return () => {
+      active = false;
+    };
+  }, [rawResumePinId, initialResume, spacesList, initialSpaceId, spacesLoadError, searchParams, activeAddonIds]);
+
+  function loadTableReviews(pinId: number) {
+    setTableReviewsState({
+      pinId,
+      data: null,
+      loading: true,
+      loadingMore: false,
+      error: null,
+    });
+
+    return listTableReviews(pinId, { limit: TABLE_REVIEWS_PAGE_SIZE, offset: 0 })
+      .then((data) => {
+        setTableReviewsState((prev) =>
+          prev.pinId === pinId
+            ? { pinId, data, loading: false, loadingMore: false, error: null }
+            : prev
+        );
+      })
+      .catch(() => {
+        setTableReviewsState((prev) =>
+          prev.pinId === pinId
+            ? {
+                pinId,
+                data: null,
+                loading: false,
+                loadingMore: false,
+                error: "دریافت نظرات این میز با خطا مواجه شد.",
+              }
+            : prev
+        );
+      });
+  }
+
+  useEffect(() => {
+    if (!activeDetailsPin) return;
+    const pinId = activeDetailsPin.id;
+    let active = true;
+    setTableReviewsState({
+      pinId,
+      data: null,
+      loading: true,
+      loadingMore: false,
+      error: null,
+    });
+
+    listTableReviews(pinId, { limit: TABLE_REVIEWS_PAGE_SIZE, offset: 0 })
       .then((data) => {
         if (!active) return;
-        setTableReviewsState({ pinId, data, loading: false });
+        setTableReviewsState({
+          pinId,
+          data,
+          loading: false,
+          loadingMore: false,
+          error: null,
+        });
       })
       .catch(() => {
         if (!active) return;
         setTableReviewsState({
           pinId,
-          data: { average_rating: null, review_count: 0, reviews: [] },
+          data: null,
           loading: false,
+          loadingMore: false,
+          error: "دریافت نظرات این میز با خطا مواجه شد.",
         });
       });
 
     return () => {
       active = false;
     };
-  }, [selectedPin]);
+  }, [activeDetailsPin?.id]);
+
+  async function handleLoadMoreTableReviews() {
+    if (!activeDetailsPin || !tableReviewsState.data || tableReviewsState.loadingMore) return;
+    const pinId = activeDetailsPin.id;
+    const offset = tableReviewsState.data.reviews.length;
+    setTableReviewsState((prev) => ({ ...prev, loadingMore: true }));
+    try {
+      const nextPage = await listTableReviews(pinId, {
+        limit: TABLE_REVIEWS_PAGE_SIZE,
+        offset,
+      });
+      setTableReviewsState((prev) => {
+        if (prev.pinId !== pinId || !prev.data) return prev;
+        return {
+          ...prev,
+          loadingMore: false,
+          data: {
+            ...nextPage,
+            reviews: [...prev.data.reviews, ...nextPage.reviews],
+          },
+        };
+      });
+    } catch {
+      setTableReviewsState((prev) =>
+        prev.pinId === pinId
+          ? {
+              ...prev,
+              loadingMore: false,
+              error: "دریافت نظرات بیشتر با خطا مواجه شد.",
+            }
+          : prev
+      );
+    }
+  }
+
+  async function handleRetrySpaces() {
+    if (retryingSpaces) return;
+    setRetryingSpaces(true);
+    try {
+      const nextSpaces = await listPublicVenueSpaces(venueSlug);
+      setSpacesList(nextSpaces);
+      setSpacesLoadError(false);
+      const firstId = nextSpaces[0]?.id ?? null;
+      setSelectedSpaceId(firstId);
+      if (firstId !== null) {
+        setLoadingSpace(true);
+        try {
+          const nextPanorama = await getPublicSpacePanorama(firstId);
+          setPanorama(nextPanorama);
+          setSpaceError(null);
+        } catch (err) {
+          setPanorama(null);
+          if (!(err instanceof ApiError && err.status === 404)) {
+            setSpaceError("دریافت تصویر ۳۶۰ درجه این فضا با خطا مواجه شد.");
+          }
+        } finally {
+          setLoadingSpace(false);
+        }
+      }
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 404) {
+        setSpacesList([]);
+        setSpacesLoadError(false);
+      } else {
+        setSpacesLoadError(true);
+      }
+    } finally {
+      setRetryingSpaces(false);
+    }
+  }
 
   async function handleSelectSpace(spaceId: number) {
+    if (isBookingLocked) return;
     if (spaceId === selectedSpaceId) return;
     setSelectedSpaceId(spaceId);
     setSelectedPin(null);
     setBookingPin(null);
+    setBookingStep(null);
+    setPinSwitchNotice(null);
     setSpaceError(null);
     setLoadingSpace(true);
 
@@ -135,7 +341,29 @@ export function VenuePanoramaExplorer({
     }
   }
 
-  if (spaces.length === 0) {
+  const unmappedPins = useMemo(
+    () => (panorama ? getPinsWithoutCoordinates(panorama.pins) : []),
+    [panorama]
+  );
+
+  if (spacesLoadError) {
+    return (
+      <Alert className="flex flex-col items-center gap-3 bg-red-100 p-6 text-center text-red-950">
+        <AlertDescription>دریافت فهرست فضاهای مجموعه با خطا مواجه شد.</AlertDescription>
+        <Button
+          type="button"
+          variant="neutral"
+          size="sm"
+          disabled={retryingSpaces}
+          onClick={() => void handleRetrySpaces()}
+        >
+          {retryingSpaces ? "در حال تلاش مجدد..." : "تلاش مجدد"}
+        </Button>
+      </Alert>
+    );
+  }
+
+  if (spacesList.length === 0) {
     return (
       <Card className="bg-secondary-background p-8 text-center">
         <p className="text-sm font-heading text-foreground/75">هنوز فضایی برای این مجموعه ثبت نشده است.</p>
@@ -145,28 +373,43 @@ export function VenuePanoramaExplorer({
 
   return (
     <div className="space-y-4">
-      {spaces.length > 1 ? (
-        <div className="flex flex-wrap gap-2" role="tablist" aria-label="فضاهای مجموعه">
-          {spaces.map((space) => {
-            const active = space.id === selectedSpaceId;
-            return (
-              <Button
-                key={space.id}
-                type="button"
-                role="tab"
-                aria-selected={active}
-                variant={active ? "default" : "neutral"}
-                size="sm"
-                onClick={() => void handleSelectSpace(space.id)}
-              >
-                {space.name}
-              </Button>
-            );
-          })}
+      {resumeNotFoundError ? (
+        <Alert className="bg-amber-100 text-amber-950">
+          <AlertDescription>{resumeNotFoundError}</AlertDescription>
+        </Alert>
+      ) : null}
+
+      {spacesList.length > 1 ? (
+        <div className="space-y-2">
+          <div className="flex flex-wrap gap-2" role="tablist" aria-label="فضاهای مجموعه">
+            {spacesList.map((space) => {
+              const active = space.id === selectedSpaceId;
+              return (
+                <Button
+                  key={space.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={active}
+                  aria-disabled={isBookingLocked}
+                  disabled={isBookingLocked}
+                  variant={active ? "default" : "neutral"}
+                  size="sm"
+                  onClick={() => void handleSelectSpace(space.id)}
+                >
+                  {space.name}
+                </Button>
+              );
+            })}
+          </div>
+          {isBookingLocked ? (
+            <p className="text-xs font-heading text-amber-900">
+              در زمان قفل رزرو یا پرداخت امکان تغییر فضا وجود ندارد.
+            </p>
+          ) : null}
         </div>
       ) : (
         <Badge variant="neutral" className="py-1 text-xs font-heading">
-          فضا: {spaces[0]?.name}
+          فضا: {spacesList[0]?.name}
         </Badge>
       )}
 
@@ -189,9 +432,34 @@ export function VenuePanoramaExplorer({
           <PanoramaViewer
             imageUrl={panorama.image_url}
             pins={panorama.pins}
-            selectedPinId={selectedPin?.id ?? null}
+            selectedPinId={activeDetailsPin?.id ?? null}
             onSelectPin={(pin) => {
+              if (!pin) {
+                if (!bookingPin) {
+                  setSelectedPin(null);
+                  setPinSwitchNotice(null);
+                }
+                return;
+              }
+              if (bookingPin) {
+                if (bookingPin.id === pin.id) {
+                  setPinSwitchNotice(null);
+                  return;
+                }
+                if (isBookingLocked) {
+                  setPinSwitchNotice(
+                    "برای انتخاب میز دیگر، ابتدا فرآیند رزرو یا پرداخت فعلی را تکمیل یا لغو کنید."
+                  );
+                  return;
+                }
+                setSelectedPin(pin);
+                setBookingPin(pin);
+                setBookingSelectionNonce((prev) => prev + 1);
+                setPinSwitchNotice(null);
+                return;
+              }
               setSelectedPin(pin);
+              setPinSwitchNotice(null);
             }}
           />
 
@@ -199,7 +467,22 @@ export function VenuePanoramaExplorer({
             برای مشاهده جزئیات و هزینه رزرو، روی نشانگر میز داخل تصویر ۳۶۰ درجه بزنید.
           </p>
 
-          {selectedPin ? (
+          {unmappedPins.length > 0 ? (
+            <Alert className="bg-amber-100 text-xs text-amber-950">
+              <AlertDescription>
+                میزهای {unmappedPins.map((p) => p.table_number).join("، ")} روی تصویر ۳۶۰ درجه نمایش
+                داده نمی‌شوند چون مختصات ندارند.
+              </AlertDescription>
+            </Alert>
+          ) : null}
+
+          {pinSwitchNotice ? (
+            <Alert className="bg-amber-100 text-xs text-amber-950">
+              <AlertDescription>{pinSwitchNotice}</AlertDescription>
+            </Alert>
+          ) : null}
+
+          {activeDetailsPin ? (
             <Card
               role="region"
               aria-label="جزئیات میز انتخاب‌شده"
@@ -208,52 +491,61 @@ export function VenuePanoramaExplorer({
               <CardHeader className="flex flex-wrap items-start justify-between gap-4 sm:flex-row">
                 <div className="space-y-2">
                   <div className="flex flex-wrap items-center gap-2">
-                    <CardTitle className="text-lg">{selectedPin.table_number}</CardTitle>
+                    <CardTitle className="text-lg">{activeDetailsPin.table_number}</CardTitle>
                     <Badge variant="default" className="gap-1">
                       <Users className="size-3" />
-                      ظرفیت: {selectedPin.capacity} نفر
+                      ظرفیت: {activeDetailsPin.capacity} نفر
                     </Badge>
                     <Badge variant="neutral">
-                      {smokingStatusLabel(selectedPin.is_smoking)}
+                      {smokingStatusLabel(activeDetailsPin.is_smoking)}
                     </Badge>
                   </div>
                   <p className="text-sm font-heading">
-                    هزینه رزرو آنلاین: {formatToman(selectedPin.reservation_fee_toman)}
+                    هزینه رزرو آنلاین: {formatToman(activeDetailsPin.reservation_fee_toman)}
                   </p>
                   <p className="text-sm text-foreground/80">
-                    وضعیت دخانیات: {smokingStatusLabel(selectedPin.is_smoking)}
+                    وضعیت دخانیات: {smokingStatusLabel(activeDetailsPin.is_smoking)}
                   </p>
-                  {selectedPin.description ? (
-                    <p className="text-xs text-foreground/75">{selectedPin.description}</p>
+                  {activeDetailsPin.description ? (
+                    <p className="text-xs text-foreground/75">{activeDetailsPin.description}</p>
                   ) : null}
                 </div>
 
                 <div className="flex flex-col items-end gap-2">
-                  <Button
-                    type="button"
-                    size="lg"
-                    onClick={() => {
-                      setBookingPin(selectedPin);
-                      setBookingSelectionNonce((prev) => prev + 1);
-                    }}
-                    className="min-h-[44px]"
-                  >
-                    انتخاب این میز
-                  </Button>
-                  <button
-                    type="button"
-                    onClick={() => setSelectedPin(null)}
-                    className="text-xs font-heading underline hover:opacity-75"
-                  >
-                    بستن
-                  </button>
+                  {!bookingPin || bookingPin.id !== activeDetailsPin.id ? (
+                    <Button
+                      type="button"
+                      size="lg"
+                      onClick={() => {
+                        setBookingPin(activeDetailsPin);
+                        setBookingSelectionNonce((prev) => prev + 1);
+                      }}
+                      className="min-h-[44px]"
+                    >
+                      انتخاب این میز
+                    </Button>
+                  ) : null}
+                  {!isBookingLocked ? (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSelectedPin(null);
+                        setBookingPin(null);
+                        setBookingStep(null);
+                        setPinSwitchNotice(null);
+                      }}
+                      className="text-xs font-heading underline hover:opacity-75"
+                    >
+                      بستن
+                    </button>
+                  ) : null}
                 </div>
               </CardHeader>
 
               <CardContent className="border-t-2 border-border pt-4 space-y-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <h3 className="text-sm font-heading">نظرات این میز</h3>
-                  {tableReviewsState.pinId === selectedPin.id &&
+                  {tableReviewsState.pinId === activeDetailsPin.id &&
                   tableReviewsState.data?.average_rating !== null &&
                   tableReviewsState.data?.average_rating !== undefined ? (
                     <Badge variant="default" className="bg-amber-300 font-heading">
@@ -262,8 +554,20 @@ export function VenuePanoramaExplorer({
                     </Badge>
                   ) : null}
                 </div>
-                {tableReviewsState.loading && tableReviewsState.pinId === selectedPin.id ? (
+                {tableReviewsState.loading && tableReviewsState.pinId === activeDetailsPin.id ? (
                   <p className="text-xs text-foreground/70">در حال بارگذاری نظرات...</p>
+                ) : tableReviewsState.error && tableReviewsState.pinId === activeDetailsPin.id ? (
+                  <Alert className="flex flex-wrap items-center justify-between gap-2 bg-red-100 p-3 text-xs text-red-950">
+                    <AlertDescription>{tableReviewsState.error}</AlertDescription>
+                    <Button
+                      type="button"
+                      variant="neutral"
+                      size="xs"
+                      onClick={() => void loadTableReviews(activeDetailsPin.id)}
+                    >
+                      تلاش مجدد
+                    </Button>
+                  </Alert>
                 ) : !tableReviewsState.data || tableReviewsState.data.review_count === 0 ? (
                   <p className="text-xs text-foreground/70">هنوز نظری برای این میز ثبت نشده است.</p>
                 ) : (
@@ -287,6 +591,24 @@ export function VenuePanoramaExplorer({
                         <p className="text-foreground/90">{review.text}</p>
                       </div>
                     ))}
+                    <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-xs text-foreground/80">
+                      <span>
+                        نمایش {tableReviewsState.data.reviews.length} از{" "}
+                        {tableReviewsState.data.review_count} نظر
+                      </span>
+                      {tableReviewsState.data.reviews.length <
+                      tableReviewsState.data.review_count ? (
+                        <Button
+                          type="button"
+                          variant="neutral"
+                          size="xs"
+                          disabled={tableReviewsState.loadingMore}
+                          onClick={() => void handleLoadMoreTableReviews()}
+                        >
+                          {tableReviewsState.loadingMore ? "در حال بارگذاری..." : "نمایش بیشتر"}
+                        </Button>
+                      ) : null}
+                    </div>
                   </div>
                 )}
               </CardContent>
@@ -302,13 +624,18 @@ export function VenuePanoramaExplorer({
               designAddons={designAddons}
               selectedPin={bookingPin}
               initialResume={
-                initialResume &&
-                initialResume.pinId === bookingPin.id &&
+                effectiveResume &&
+                effectiveResume.pinId === bookingPin.id &&
                 bookingSelectionNonce === 0
-                  ? initialResume
+                  ? effectiveResume
                   : null
               }
-              onChangeTable={() => setBookingPin(null)}
+              onStepChange={setBookingStep}
+              onChangeTable={() => {
+                setBookingPin(null);
+                setBookingStep(null);
+                setPinSwitchNotice(null);
+              }}
             />
           ) : null}
         </div>

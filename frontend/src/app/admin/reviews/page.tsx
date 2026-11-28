@@ -52,6 +52,8 @@ export default function AdminReviewsPage() {
   const [offset, setOffset] = useState(0);
 
   const [reviews, setReviews] = useState<ReviewAdminOut[]>([]);
+  const [hasLoadedOnce, setHasLoadedOnce] = useState(false);
+  const [reachedEndOfList, setReachedEndOfList] = useState(false);
   const [loadingReviews, setLoadingReviews] = useState(true);
   const [forbidden, setForbidden] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -89,6 +91,7 @@ export default function AdminReviewsPage() {
     let active = true;
     setLoadingReviews(true);
     setErrorMessage(null);
+    setReachedEndOfList(false);
 
     const parsedVenueId = venueIdFilter ? Number(venueIdFilter) : undefined;
     const isVisibleParam =
@@ -102,7 +105,13 @@ export default function AdminReviewsPage() {
     })
       .then((data) => {
         if (!active) return;
-        setReviews(data);
+        if (offset > 0 && data.length === 0) {
+          setReachedEndOfList(true);
+        } else {
+          setReviews(data);
+          setReachedEndOfList(false);
+        }
+        setHasLoadedOnce(true);
         setForbidden(false);
       })
       .catch((err) => {
@@ -258,16 +267,51 @@ export default function AdminReviewsPage() {
         </Alert>
       ) : null}
 
-      {loadingReviews ? (
+      {loadingReviews && !hasLoadedOnce ? (
         <Card className="bg-secondary-background p-6 text-sm font-heading">
           در حال دریافت نظرها...
         </Card>
-      ) : reviews.length === 0 ? (
-        <Card className="bg-secondary-background p-6 text-sm text-foreground/75">
-          نظری با این فیلترها یافت نشد.
-        </Card>
+      ) : errorMessage && reviews.length === 0 ? null : reviews.length === 0 ? (
+        offset > 0 ? (
+          <Card className="bg-secondary-background">
+            <CardContent className="flex flex-wrap items-center justify-between gap-3 text-sm">
+              <span className="font-heading">به انتهای فهرست رسیدید</span>
+              <Button
+                type="button"
+                variant="neutral"
+                size="sm"
+                onClick={() => setOffset((prev) => Math.max(0, prev - PAGE_SIZE))}
+              >
+                بازگشت به صفحه قبل
+              </Button>
+            </CardContent>
+          </Card>
+        ) : (
+          <Card className="bg-secondary-background p-6 text-sm text-foreground/75">
+            نظری با این فیلترها یافت نشد.
+          </Card>
+        )
       ) : (
         <div className="space-y-4">
+          {loadingReviews ? (
+            <div className="rounded-base border-2 border-border bg-secondary-background px-3 py-2 text-xs font-heading">
+              در حال به‌روزرسانی نظرها...
+            </div>
+          ) : null}
+          {reachedEndOfList ? (
+            <Alert className="flex flex-wrap items-center justify-between gap-3 bg-amber-100 text-amber-950">
+              <AlertDescription className="font-heading">به انتهای فهرست رسیدید</AlertDescription>
+              <Button
+                type="button"
+                variant="neutral"
+                size="xs"
+                onClick={() => setOffset((prev) => Math.max(0, prev - PAGE_SIZE))}
+              >
+                بازگشت به صفحه قبل
+              </Button>
+            </Alert>
+          ) : null}
+
           {reviews.map((review) => (
             <Card key={review.id} className="bg-secondary-background">
               <CardHeader className="flex flex-wrap items-start justify-between gap-3 sm:flex-row">

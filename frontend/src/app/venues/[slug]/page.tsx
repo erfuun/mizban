@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { ArrowRight, MapPin } from "lucide-react";
 
+import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -51,22 +52,24 @@ export default async function VenueDetailPage({
   }
 
   let spaces: SpaceOut[] = [];
+  let spacesError = false;
   try {
     spaces = await listPublicVenueSpaces(slug);
   } catch (err) {
     if (!(err instanceof ApiError && err.status === 404)) {
-      throw err;
+      spacesError = true;
     }
   }
 
   const firstSpaceId = spaces[0]?.id ?? null;
   let initialPanorama: PublicPanoramaOut | null = null;
+  let initialPanoramaError = false;
   if (firstSpaceId !== null) {
     try {
       initialPanorama = await getPublicSpacePanorama(firstSpaceId);
     } catch (err) {
       if (!(err instanceof ApiError && err.status === 404)) {
-        throw err;
+        initialPanoramaError = true;
       }
     }
   }
@@ -76,11 +79,12 @@ export default async function VenueDetailPage({
     review_count: 0,
     reviews: [],
   };
+  let venueReviewsError = false;
   try {
     venueReviews = await listVenueReviews(venue.id, { limit: reviewsLimit, offset: 0 });
   } catch (err) {
     if (!(err instanceof ApiError && err.status === 404)) {
-      throw err;
+      venueReviewsError = true;
     }
   }
 
@@ -106,10 +110,7 @@ export default async function VenueDetailPage({
             ) : null}
           </div>
 
-          <Link
-            href="/"
-            className={buttonVariants({ variant: "neutral", size: "sm" })}
-          >
+          <Link href="/" className={buttonVariants({ variant: "neutral", size: "sm" })}>
             <ArrowRight className="size-4" />
             بازگشت به فهرست کافه‌ها
           </Link>
@@ -131,6 +132,8 @@ export default async function VenueDetailPage({
           spaces={spaces}
           initialSpaceId={firstSpaceId}
           initialPanorama={initialPanorama}
+          spacesError={spacesError}
+          initialPanoramaError={initialPanoramaError}
         />
       </Suspense>
 
@@ -150,7 +153,11 @@ export default async function VenueDetailPage({
         </CardHeader>
 
         <CardContent>
-          {venueReviews.review_count === 0 ? (
+          {venueReviewsError ? (
+            <Alert className="bg-red-100 text-red-950">
+              <AlertDescription>دریافت نظرات مشتریان با خطا مواجه شد.</AlertDescription>
+            </Alert>
+          ) : venueReviews.review_count === 0 ? (
             <p className="text-sm text-foreground/70">هنوز نظری ثبت نشده است.</p>
           ) : (
             <div className="space-y-3">

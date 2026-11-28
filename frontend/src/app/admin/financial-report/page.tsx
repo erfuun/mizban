@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 
 import { JalaliDatePicker } from "@/components/JalaliDatePicker";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -39,6 +39,44 @@ import { formatToman } from "@/lib/panorama";
 const PAGE_SIZE = 50;
 const PAYMENT_STATUS_OPTIONS = ["INITIATED", "PENDING", "SUCCESS", "FAILED", "TIMEOUT"] as const;
 
+const PAYMENT_STATUS_LABELS: Record<string, string> = {
+  INITIATED: "آغاز شده",
+  PENDING: "در انتظار پرداخت",
+  SUCCESS: "موفق",
+  FAILED: "ناموفق",
+  TIMEOUT: "منقضی‌شده",
+};
+
+const WALLET_TYPE_LABELS: Record<string, string> = {
+  CREDIT: "واریز",
+  DEBIT: "برداشت",
+};
+
+const WALLET_REASON_LABELS: Record<string, string> = {
+  CANCELLATION_REFUND: "بازپرداخت لغو رزرو",
+  BOOKING_CANCEL_REFUND: "بازپرداخت لغو رزرو",
+  BOOKING_PAYMENT: "پرداخت رزرو",
+  BOOKING_DEBIT: "برداشت بابت رزرو",
+  WALLET_TOPUP: "شارژ کیف پول",
+  ADMIN_ADJUSTMENT: "تعدیل مدیر",
+};
+
+function getPaymentStatusLabel(status: string): string {
+  return PAYMENT_STATUS_LABELS[status] ?? "نامشخص";
+}
+
+function getWalletTypeLabel(type: string): string {
+  return WALLET_TYPE_LABELS[type] ?? "نامشخص";
+}
+
+function getWalletReasonLabel(reason: string): string {
+  const trimmed = reason.trim();
+  if (!trimmed) return "—";
+  if (WALLET_REASON_LABELS[trimmed]) return WALLET_REASON_LABELS[trimmed];
+  if (/^[A-Z0-9_]+$/.test(trimmed)) return "—";
+  return trimmed;
+}
+
 function mapFinancialReportErrorToPersian(err: unknown): string {
   if (err instanceof ApiError) {
     if (err.status === 403 || err.errorCode === "FORBIDDEN") {
@@ -67,6 +105,8 @@ export default function AdminFinancialReportPage() {
   const [hasMore, setHasMore] = useState(false);
   const [forbidden, setForbidden] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [reloadNonce, setReloadNonce] = useState(0);
+  const filterGenRef = useRef(0);
 
   useEffect(() => {
     if (authLoading) return;
@@ -76,6 +116,7 @@ export default function AdminFinancialReportPage() {
     }
 
     let active = true;
+    filterGenRef.current += 1;
     setLoading(true);
     setErrorMessage(null);
 
@@ -116,9 +157,10 @@ export default function AdminFinancialReportPage() {
     return () => {
       active = false;
     };
-  }, [authLoading, user, fromDate, toDate, paymentStatus, router]);
+  }, [authLoading, user, fromDate, toDate, paymentStatus, router, reloadNonce]);
 
   async function handleShowMore() {
+    const gen = filterGenRef.current;
     setLoadingMore(true);
     setErrorMessage(null);
     try {
@@ -130,6 +172,7 @@ export default function AdminFinancialReportPage() {
         limit: PAGE_SIZE,
         offset: nextOffset,
       });
+      if (filterGenRef.current !== gen) return;
       setReport(data);
       setPaymentRows((prev) => [...prev, ...data.payments.rows]);
       setWalletRows((prev) => [...prev, ...data.wallet.rows]);
@@ -137,9 +180,12 @@ export default function AdminFinancialReportPage() {
         data.payments.rows.length === PAGE_SIZE || data.wallet.rows.length === PAGE_SIZE
       );
     } catch (err) {
+      if (filterGenRef.current !== gen) return;
       setErrorMessage(mapFinancialReportErrorToPersian(err));
     } finally {
-      setLoadingMore(false);
+      if (filterGenRef.current === gen) {
+        setLoadingMore(false);
+      }
     }
   }
 
@@ -220,13 +266,15 @@ export default function AdminFinancialReportPage() {
                 aria-label="وضعیت پرداخت"
                 className="min-w-[160px]"
               >
-                <SelectValue>{paymentStatus || "همه"}</SelectValue>
+                <SelectValue>
+                  {paymentStatus ? getPaymentStatusLabel(paymentStatus) : "همه"}
+                </SelectValue>
               </SelectTrigger>
               <SelectContent>
                 <SelectItem value="all">همه</SelectItem>
                 {PAYMENT_STATUS_OPTIONS.map((status) => (
                   <SelectItem key={status} value={status}>
-                    {status}
+                    {getPaymentStatusLabel(status)}
                   </SelectItem>
                 ))}
               </SelectContent>
@@ -236,17 +284,34 @@ export default function AdminFinancialReportPage() {
       </Card>
 
       {errorMessage ? (
-        <Alert className="bg-red-100 text-red-950">
+        <Alert className="flex flex-wrap items-center justify-between gap-3 bg-red-100 text-red-950">
           <AlertDescription>{errorMessage}</AlertDescription>
+          {!report ? (
+            <Button
+              type="button"
+              variant="neutral"
+              size="xs"
+              onClick={() => setReloadNonce((prev) => prev + 1)}
+            >
+              تلاش مجدد
+            </Button>
+          ) : null}
         </Alert>
       ) : null}
 
-      {loading || !report ? (
-        <Card className="bg-secondary-background p-6 text-sm font-heading">
-          در حال دریافت گزارش مالی...
-        </Card>
+      {!report ? (
+        loading ? (
+          <Card className="bg-secondary-background p-6 text-sm font-heading">
+            در حال دریافت گزارش مالی...
+          </Card>
+        ) : null
       ) : (
         <div className="space-y-6">
+          {loading ? (
+            <Alert className="bg-background p-3 text-xs">
+              <AlertDescription>در حال به‌روزرسانی گزارش مالی...</AlertDescription>
+            </Alert>
+          ) : null}
           {/* Payments Totals & Rows */}
           <Card className="bg-secondary-background">
             <CardHeader>
@@ -273,7 +338,7 @@ export default function AdminFinancialReportPage() {
               <div className="flex flex-wrap gap-2 text-xs">
                 {Object.entries(report.payments.counts_by_status).map(([status, statusCount]) => (
                   <Badge key={status} variant="neutral">
-                    {status}: {statusCount}
+                    {getPaymentStatusLabel(status)}: {statusCount}
                   </Badge>
                 ))}
               </div>
@@ -303,7 +368,9 @@ export default function AdminFinancialReportPage() {
                         <TableCell className="font-heading">
                           {formatToman(row.amount_toman)}
                         </TableCell>
-                        <TableCell className="text-xs font-heading">{row.status}</TableCell>
+                        <TableCell className="text-xs font-heading">
+                          {getPaymentStatusLabel(row.status)}
+                        </TableCell>
                         <TableCell className="text-xs text-foreground/75">
                           {formatJalaliDate(row.created_at, { includeTime: true })}
                         </TableCell>
@@ -323,13 +390,13 @@ export default function AdminFinancialReportPage() {
             <CardContent className="space-y-4">
               <div className="grid gap-3 sm:grid-cols-3 text-sm">
                 <div className="rounded-base border-2 border-border bg-main/30 p-3">
-                  <div className="text-xs text-foreground/75">مجموع واریز (CREDIT)</div>
+                  <div className="text-xs text-foreground/75">مجموع واریز</div>
                   <div className="mt-1 font-heading">
                     {formatToman(report.wallet.total_credit_toman)}
                   </div>
                 </div>
                 <div className="rounded-base border-2 border-border bg-background p-3">
-                  <div className="text-xs text-foreground/75">مجموع برداشت (DEBIT)</div>
+                  <div className="text-xs text-foreground/75">مجموع برداشت</div>
                   <div className="mt-1 font-heading">
                     {formatToman(report.wallet.total_debit_toman)}
                   </div>
@@ -361,12 +428,14 @@ export default function AdminFinancialReportPage() {
                       <TableRow key={row.id} className="bg-secondary-background">
                         <TableCell className="font-mono text-xs">{row.id}</TableCell>
                         <TableCell>{row.user_id}</TableCell>
-                        <TableCell className="text-xs font-heading">{row.type}</TableCell>
+                        <TableCell className="text-xs font-heading">
+                          {getWalletTypeLabel(row.type)}
+                        </TableCell>
                         <TableCell className="font-heading">
                           {formatToman(row.amount_toman)}
                         </TableCell>
                         <TableCell>{formatToman(row.balance_after_toman)}</TableCell>
-                        <TableCell className="text-xs">{row.reason}</TableCell>
+                        <TableCell className="text-xs">{getWalletReasonLabel(row.reason)}</TableCell>
                         <TableCell className="text-xs">
                           {row.booking_id !== null ? `#${row.booking_id}` : "—"}
                         </TableCell>

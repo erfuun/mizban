@@ -56,14 +56,14 @@ export default function PanoramaViewer({
       const isSelected = Number(btn.dataset.pinId) === selectedPinId;
       btn.setAttribute("aria-pressed", String(isSelected));
       if (isSelected) {
-        btn.classList.add("bg-main", "text-main-foreground", "scale-105", "ring-2", "ring-black");
+        btn.classList.add("bg-main", "text-main-foreground", "scale-105", "ring-4", "ring-black");
         btn.classList.remove("bg-secondary-background", "text-foreground");
       } else {
-        btn.classList.remove("bg-main", "text-main-foreground", "scale-105", "ring-2", "ring-black");
+        btn.classList.remove("bg-main", "text-main-foreground", "scale-105", "ring-4", "ring-black");
         btn.classList.add("bg-secondary-background", "text-foreground");
       }
     });
-  }, [selectedPinId]);
+  }, [selectedPinId, loadedUrl]);
 
   useEffect(() => {
     let cancelled = false;

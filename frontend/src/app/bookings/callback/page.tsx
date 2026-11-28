@@ -42,24 +42,34 @@ function BookingCallbackContent() {
 
   const parsedBookingId = rawBookingId ? Number(rawBookingId) : NaN;
   const hasValidBookingId = Number.isInteger(parsedBookingId) && parsedBookingId > 0;
-  const isConfirmed = bookingStatus === "CONFIRMED";
+  const hasExplicitFailure =
+    paymentStatus === "FAILED" ||
+    paymentStatus === "TIMEOUT" ||
+    bookingStatus === "PENDING_PAYMENT" ||
+    bookingStatus === "EXPIRED" ||
+    refundRequired === "true" ||
+    refundRequired === "1";
   const restartHref = venueSlug ? `/venues/${encodeURIComponent(venueSlug)}` : "/";
 
   const [receipt, setReceipt] = useState<SplitReceiptOut | null>(null);
-  const [loadingReceipt, setLoadingReceipt] = useState(isConfirmed && hasValidBookingId);
+  const [loadingReceipt, setLoadingReceipt] = useState(hasValidBookingId);
   const [receiptError, setReceiptError] = useState<string | null>(null);
+  const [receiptFetchNonce, setReceiptFetchNonce] = useState(0);
 
   const [retryingPayment, setRetryingPayment] = useState(false);
   const [retryError, setRetryError] = useState<string | null>(null);
   const [lockExpired, setLockExpired] = useState(false);
   const retryIdempotencyRef = useRef<{ bookingId: number; key: string } | null>(null);
+  const retryInFlightRef = useRef(false);
 
   useEffect(() => {
-    if (!isConfirmed || !hasValidBookingId) {
+    if (!hasValidBookingId) {
       return;
     }
 
     let active = true;
+    setLoadingReceipt(true);
+    setReceiptError(null);
 
     getBookingReceipt(parsedBookingId)
       .then((data) => {
@@ -69,7 +79,10 @@ function BookingCallbackContent() {
         }
       })
       .catch((err) => {
-        if (active) setReceiptError(mapBookingErrorToPersian(err));
+        if (active) {
+          setReceipt(null);
+          setReceiptError(mapBookingErrorToPersian(err));
+        }
       })
       .finally(() => {
         if (active) setLoadingReceipt(false);
@@ -78,10 +91,11 @@ function BookingCallbackContent() {
     return () => {
       active = false;
     };
-  }, [isConfirmed, hasValidBookingId, parsedBookingId]);
+  }, [hasValidBookingId, parsedBookingId, receiptFetchNonce]);
 
   async function handleRetryPayment() {
-    if (!hasValidBookingId) return;
+    if (!hasValidBookingId || retryInFlightRef.current) return;
+    retryInFlightRef.current = true;
     setRetryingPayment(true);
     setRetryError(null);
 
@@ -109,6 +123,7 @@ function BookingCallbackContent() {
       }
       setRetryError(mapBookingErrorToPersian(err));
       setRetryingPayment(false);
+      retryInFlightRef.current = false;
     }
   }
 
@@ -130,48 +145,36 @@ function BookingCallbackContent() {
     );
   }
 
-  if (isConfirmed) {
-    if (loadingReceipt) {
-      return (
-        <Card className="mx-auto max-w-xl bg-secondary-background p-6 text-sm font-heading">
-          در حال دریافت رسید رزرو...
-        </Card>
-      );
-    }
+  if (loadingReceipt) {
+    return (
+      <Card className="mx-auto max-w-xl bg-secondary-background p-6 text-sm font-heading">
+        در حال بررسی وضعیت پرداخت و دریافت رسید...
+      </Card>
+    );
+  }
 
-    if (receiptError || !receipt) {
-      return (
-        <Card className="mx-auto max-w-xl bg-secondary-background">
-          <CardHeader>
-            <CardTitle className="text-lg text-red-700">دریافت رسید رزرو ناموفق بود</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <Alert className="bg-red-100 text-red-950">
-              <AlertDescription>
-                {receiptError ?? "دریافت جزئیات رسید با خطا مواجه شد."}
-              </AlertDescription>
-            </Alert>
-          </CardContent>
-          <CardFooter>
-            <Link href={restartHref} className={buttonVariants({ variant: "default" })}>
-              بازگشت به صفحه مجموعه
-            </Link>
-          </CardFooter>
-        </Card>
-      );
-    }
+  const isReceiptConfirmed = resolveCallbackReceiptConfirmed(receipt, receiptError);
 
-    const isReceiptConfirmed = resolveCallbackReceiptConfirmed(receipt, receiptError);
-
+  if (receipt && (isReceiptConfirmed || !hasExplicitFailure)) {
     return (
       <Card className="mx-auto max-w-2xl bg-secondary-background">
-        <CardHeader className="border-b-2 border-border bg-main/25 space-y-2">
-          {isReceiptConfirmed ? (
+        <CardHeader
+          className={`border-b-2 border-border space-y-2 ${
+            isReceiptConfirmed ? "bg-main/25" : "bg-amber-100"
+          }`}
+        >
+          {!isReceiptConfirmed ? (
+            <Alert className="bg-amber-200 text-amber-950">
+              <AlertDescription>
+                پرداخت یا تایید نهایی این رزرو هنوز تکمیل نشده است (وضعیت فعلی: {receipt.status}).
+              </AlertDescription>
+            </Alert>
+          ) : (
             <Badge variant="default" className="bg-main gap-1.5 font-heading">
               <CheckCircle2 className="size-3.5" />
               رزرو تایید شد
             </Badge>
-          ) : null}
+          )}
           <CardTitle className="text-xl">رسید تفکیک‌شده رزرو #{receipt.booking_id}</CardTitle>
           <CardDescription className="text-foreground">
             {receipt.venue_name} — میز {receipt.table_number}
@@ -261,6 +264,44 @@ function BookingCallbackContent() {
     );
   }
 
+  if ((receiptError || !receipt) && !hasExplicitFailure) {
+    return (
+      <Card className="mx-auto max-w-xl bg-secondary-background">
+        <CardHeader>
+          <CardTitle className="text-lg text-red-700">دریافت رسید رزرو ناموفق بود</CardTitle>
+        </CardHeader>
+        <CardContent>
+          <Alert className="bg-red-100 text-red-950">
+            <AlertDescription>
+              {receiptError ?? "دریافت جزئیات رسید با خطا مواجه شد."}
+            </AlertDescription>
+          </Alert>
+        </CardContent>
+        <CardFooter className="flex flex-wrap items-center gap-3">
+          <Button
+            type="button"
+            onClick={() => setReceiptFetchNonce((prev) => prev + 1)}
+            className="min-h-[44px]"
+          >
+            تلاش مجدد دریافت رسید
+          </Button>
+          <Link
+            href="/my-bookings"
+            className={buttonVariants({ variant: "neutral", size: "lg" })}
+          >
+            مشاهده رزروهای من
+          </Link>
+          <Link
+            href={restartHref}
+            className={buttonVariants({ variant: "neutral", size: "lg" })}
+          >
+            بازگشت به صفحه مجموعه
+          </Link>
+        </CardFooter>
+      </Card>
+    );
+  }
+
   const isTimeout = paymentStatus === "TIMEOUT";
   const showRefundNotice = refundRequired === "true" || refundRequired === "1";
 
@@ -308,10 +349,7 @@ function BookingCallbackContent() {
           </Button>
         ) : null}
 
-        <Link
-          href={restartHref}
-          className={buttonVariants({ variant: "neutral", size: "lg" })}
-        >
+        <Link href={restartHref} className={buttonVariants({ variant: "neutral", size: "lg" })}>
           شروع مجدد رزرو
         </Link>
       </CardFooter>

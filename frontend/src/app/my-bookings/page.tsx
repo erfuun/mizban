@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import React, { useEffect, useReducer, useState } from "react";
+import React, { useEffect, useReducer, useRef, useState } from "react";
 import { Wallet } from "lucide-react";
 
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -36,6 +36,9 @@ import {
 } from "@/lib/my-bookings";
 import { formatToman } from "@/lib/panorama";
 
+const BOOKINGS_PAGE_SIZE = 50;
+const REVIEWS_PAGE_SIZE = 20;
+
 export default function MyBookingsPage() {
   const router = useRouter();
   const { user, loading: authLoading } = useAuth();
@@ -44,15 +47,23 @@ export default function MyBookingsPage() {
   const [wallet, setWallet] = useState<WalletMeOut | null>(null);
   const [loadedUserId, setLoadedUserId] = useState<number | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
+  const [reloadNonce, setReloadNonce] = useState(0);
+  const [hasMoreBookings, setHasMoreBookings] = useState(false);
+  const [loadingMoreBookings, setLoadingMoreBookings] = useState(false);
+  const [refreshError, setRefreshError] = useState<string | null>(null);
 
   const [selectedBookingId, setSelectedBookingId] = useState<number | null>(null);
   const [receipt, setReceipt] = useState<SplitReceiptOut | null>(null);
   const [loadingReceipt, setLoadingReceipt] = useState(false);
   const [receiptError, setReceiptError] = useState<string | null>(null);
+  const receiptRequestIdRef = useRef(0);
 
   const [cancelState, dispatchCancel] = useReducer(cancelReducer, INITIAL_CANCEL_STATE);
 
   const [reviewsByBookingId, setReviewsByBookingId] = useState<Record<number, ReviewMineOut>>({});
+  const [reviewsOffset, setReviewsOffset] = useState(0);
+  const [hasMoreReviews, setHasMoreReviews] = useState(false);
+  const [loadingMoreReviews, setLoadingMoreReviews] = useState(false);
   const [reviewFormBookingId, setReviewFormBookingId] = useState<number | null>(null);
   const [reviewRating, setReviewRating] = useState<number>(0);
   const [reviewText, setReviewText] = useState<string>("");
@@ -72,11 +83,24 @@ export default function MyBookingsPage() {
 
     let active = true;
     const targetUserId = user.id;
+    receiptRequestIdRef.current += 1;
+    setBookings([]);
+    setWallet(null);
+    setReviewsByBookingId({});
+    setHasMoreBookings(false);
+    setReviewsOffset(0);
+    setHasMoreReviews(false);
+    setSelectedBookingId(null);
+    setReceipt(null);
+    setReceiptError(null);
+    setRefreshError(null);
+    setLoadError(null);
+    setLoadedUserId(null);
 
     Promise.all([
-      listMyBookings(),
+      listMyBookings({ limit: BOOKINGS_PAGE_SIZE, offset: 0 }),
       getMyWallet(),
-      listMyReviews().catch(() => [] as ReviewMineOut[]),
+      listMyReviews({ limit: REVIEWS_PAGE_SIZE, offset: 0 }).catch(() => [] as ReviewMineOut[]),
     ])
       .then(([bookingList, walletData, myReviews]) => {
         if (!active) return;
@@ -85,8 +109,11 @@ export default function MyBookingsPage() {
           reviewMap[r.booking_id] = r;
         }
         setBookings(bookingList);
+        setHasMoreBookings(bookingList.length >= BOOKINGS_PAGE_SIZE);
         setWallet(walletData);
         setReviewsByBookingId(reviewMap);
+        setReviewsOffset(myReviews.length);
+        setHasMoreReviews(myReviews.length >= REVIEWS_PAGE_SIZE);
         setLoadError(null);
         setLoadedUserId(targetUserId);
       })
@@ -96,26 +123,37 @@ export default function MyBookingsPage() {
           router.replace(`/login?next=${encodeURIComponent("/my-bookings")}`);
           return;
         }
+        setBookings([]);
+        setWallet(null);
+        setReviewsByBookingId({});
+        setHasMoreBookings(false);
+        setReviewsOffset(0);
+        setHasMoreReviews(false);
         setLoadError(mapMyBookingsErrorToPersian(err));
       });
 
     return () => {
       active = false;
     };
-  }, [authLoading, user, isCustomer, router]);
+  }, [authLoading, user, isCustomer, router, reloadNonce]);
 
   async function handleOpenReceipt(bookingId: number) {
+    const requestId = ++receiptRequestIdRef.current;
     setSelectedBookingId(bookingId);
     setReceipt(null);
     setReceiptError(null);
     setLoadingReceipt(true);
     try {
       const data = await getBookingReceipt(bookingId);
+      if (receiptRequestIdRef.current !== requestId) return;
       setReceipt(data);
     } catch (err) {
+      if (receiptRequestIdRef.current !== requestId) return;
       setReceiptError(mapMyBookingsErrorToPersian(err));
     } finally {
-      setLoadingReceipt(false);
+      if (receiptRequestIdRef.current === requestId) {
+        setLoadingReceipt(false);
+      }
     }
   }
 
@@ -189,19 +227,74 @@ export default function MyBookingsPage() {
     }
   }
 
+  async function refreshBookingsAndWallet() {
+    setRefreshError(null);
+    try {
+      const [nextBookings, nextWallet] = await Promise.all([
+        listMyBookings({ limit: BOOKINGS_PAGE_SIZE, offset: 0 }),
+        getMyWallet(),
+      ]);
+      setBookings(nextBookings);
+      setHasMoreBookings(nextBookings.length >= BOOKINGS_PAGE_SIZE);
+      setWallet(nextWallet);
+    } catch (err) {
+      setRefreshError(mapMyBookingsErrorToPersian(err));
+    }
+  }
+
+  async function handleLoadMoreBookings() {
+    if (loadingMoreBookings || !hasMoreBookings) return;
+    setLoadingMoreBookings(true);
+    try {
+      const nextPage = await listMyBookings({
+        limit: BOOKINGS_PAGE_SIZE,
+        offset: bookings.length,
+      });
+      setBookings((prev) => [...prev, ...nextPage]);
+      setHasMoreBookings(nextPage.length >= BOOKINGS_PAGE_SIZE);
+    } catch (err) {
+      setRefreshError(mapMyBookingsErrorToPersian(err));
+    } finally {
+      setLoadingMoreBookings(false);
+    }
+  }
+
+  async function handleLoadMoreReviews() {
+    if (loadingMoreReviews || !hasMoreReviews) return;
+    setLoadingMoreReviews(true);
+    try {
+      const nextReviews = await listMyReviews({
+        limit: REVIEWS_PAGE_SIZE,
+        offset: reviewsOffset,
+      });
+      setReviewsByBookingId((prev) => {
+        const merged = { ...prev };
+        for (const r of nextReviews) {
+          merged[r.booking_id] = r;
+        }
+        return merged;
+      });
+      setReviewsOffset((prev) => prev + nextReviews.length);
+      setHasMoreReviews(nextReviews.length >= REVIEWS_PAGE_SIZE);
+    } catch (err) {
+      setRefreshError(mapMyBookingsErrorToPersian(err));
+    } finally {
+      setLoadingMoreReviews(false);
+    }
+  }
+
   async function handleConfirmCancel() {
     if (!cancelState.targetBooking) return;
     dispatchCancel({ type: "START_CANCEL" });
     try {
       const res = await cancelBooking(cancelState.targetBooking.booking_id);
       dispatchCancel({ type: "CANCEL_SUCCEEDED", result: res });
-
-      const [nextBookings, nextWallet] = await Promise.all([listMyBookings(), getMyWallet()]);
-      setBookings(nextBookings);
-      setWallet(nextWallet);
     } catch (err) {
       dispatchCancel({ type: "CANCEL_FAILED", error: err });
+      return;
     }
+
+    await refreshBookingsAndWallet();
   }
 
   if (authLoading || (!user && !authLoading)) {
@@ -244,62 +337,82 @@ export default function MyBookingsPage() {
       </div>
 
       {loadError ? (
-        <Alert className="bg-red-100 text-red-950">
+        <Alert className="flex flex-wrap items-center justify-between gap-3 bg-red-100 text-red-950">
           <AlertDescription>{loadError}</AlertDescription>
+          <Button
+            type="button"
+            variant="neutral"
+            size="sm"
+            onClick={() => setReloadNonce((prev) => prev + 1)}
+          >
+            تلاش مجدد
+          </Button>
         </Alert>
       ) : null}
 
-      <Card className="bg-secondary-background">
-        <CardHeader className="flex flex-wrap items-center justify-between gap-3 sm:flex-row">
-          <div className="space-y-1">
-            <CardTitle className="flex items-center gap-2 text-lg">
-              <Wallet className="size-5" />
-              کیف پول درون‌برنامه‌ای
-            </CardTitle>
-            <CardDescription>{WALLET_NON_WITHDRAWABLE_NOTE}</CardDescription>
-          </div>
-          <div className="rounded-base border-2 border-border bg-main px-4 py-2 text-left shadow-shadow">
-            <div className="text-xs font-base">موجودی فعلی</div>
-            <div className="text-lg font-heading">
-              {loading ? "..." : formatToman(wallet?.balance_toman ?? 0)}
-            </div>
-          </div>
-        </CardHeader>
+      {refreshError ? (
+        <Alert className="flex flex-wrap items-center justify-between gap-3 bg-amber-100 text-amber-950">
+          <AlertDescription>به‌روزرسانی فهرست رزروها ناموفق بود: {refreshError}</AlertDescription>
+          <Button
+            type="button"
+            variant="neutral"
+            size="xs"
+            onClick={() => void refreshBookingsAndWallet()}
+          >
+            تلاش مجدد به‌روزرسانی
+          </Button>
+        </Alert>
+      ) : null}
 
-        <CardContent>
-          {wallet && wallet.entries.length > 0 ? (
-            <div className="space-y-2 border-t-2 border-border pt-3">
-              <h3 className="text-xs font-heading text-foreground/80">تراکنش‌های اخیر</h3>
-              <ul className="divide-y-2 divide-border text-xs">
-                {wallet.entries.map((entry) => (
-                  <li
-                    key={entry.id}
-                    className="flex flex-wrap items-center justify-between gap-2 py-2.5"
-                  >
-                    <div className="flex flex-wrap items-center gap-2">
-                      <Badge variant="default">{getWalletDirectionLabel(entry.direction)}</Badge>
-                      <span>{entry.reason}</span>
-                    </div>
-                    <div className="flex items-center gap-3">
-                      <span className="text-foreground/70">{entry.jalali_date}</span>
-                      <span className="font-heading">{formatToman(entry.amount_toman)}</span>
-                    </div>
-                  </li>
-                ))}
-              </ul>
+      {!loadError ? (
+        <Card className="bg-secondary-background">
+          <CardHeader className="flex flex-wrap items-center justify-between gap-3 sm:flex-row">
+            <div className="space-y-1">
+              <CardTitle className="flex items-center gap-2 text-lg">
+                <Wallet className="size-5" />
+                کیف پول درون‌برنامه‌ای
+              </CardTitle>
+              <CardDescription>{WALLET_NON_WITHDRAWABLE_NOTE}</CardDescription>
             </div>
-          ) : !loading ? (
-            <p className="text-xs text-foreground/70">هنوز تراکنشی در کیف پول شما ثبت نشده است.</p>
-          ) : null}
-        </CardContent>
-      </Card>
+            <div className="rounded-base border-2 border-border bg-main px-4 py-2 text-left shadow-shadow">
+              <div className="text-xs font-base">موجودی فعلی</div>
+              <div className="text-lg font-heading">
+                {loading ? "..." : formatToman(wallet?.balance_toman ?? 0)}
+              </div>
+            </div>
+          </CardHeader>
+
+          <CardContent>
+            {wallet && wallet.entries.length > 0 ? (
+              <div className="space-y-2 border-t-2 border-border pt-3">
+                <h3 className="text-xs font-heading text-foreground/80">تراکنش‌های اخیر</h3>
+                <ul className="divide-y-2 divide-border text-xs">
+                  {wallet.entries.map((entry) => (
+                    <li
+                      key={entry.id}
+                      className="flex flex-wrap items-center justify-between gap-2 py-2.5"
+                    >
+                      <div className="flex flex-wrap items-center gap-2">
+                        <Badge variant="default">{getWalletDirectionLabel(entry.direction)}</Badge>
+                        <span>{entry.reason}</span>
+                      </div>
+                      <div className="flex items-center gap-3">
+                        <span className="text-foreground/70">{entry.jalali_date}</span>
+                        <span className="font-heading">{formatToman(entry.amount_toman)}</span>
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ) : !loading ? (
+              <p className="text-xs text-foreground/70">هنوز تراکنشی در کیف پول شما ثبت نشده است.</p>
+            ) : null}
+          </CardContent>
+        </Card>
+      ) : null}
 
       {cancelState.step !== "idle" && cancelState.targetBooking ? (
-        <Card
-          role="region"
-          aria-label="تایید لغو رزرو"
-          className="bg-amber-100"
-        >
+        <Card role="region" aria-label="تایید لغو رزرو" className="bg-amber-100">
           <CardContent className="space-y-3">
             {cancelState.step === "done" && cancelState.result ? (
               <div className="space-y-3">
@@ -343,6 +456,7 @@ export default function MyBookingsPage() {
                       <Button
                         type="button"
                         variant="neutral"
+                        disabled={cancelState.step === "cancelling"}
                         onClick={() => dispatchCancel({ type: "RESET" })}
                         className="min-h-[44px]"
                       >
@@ -357,7 +471,7 @@ export default function MyBookingsPage() {
         </Card>
       ) : null}
 
-      {loading ? (
+      {loadError ? null : loading ? (
         <div className="space-y-3">
           <div className="h-28 animate-pulse rounded-base border-2 border-border bg-secondary-background shadow-shadow" />
           <div className="h-28 animate-pulse rounded-base border-2 border-border bg-secondary-background shadow-shadow" />
@@ -573,6 +687,39 @@ export default function MyBookingsPage() {
               </CardContent>
             </Card>
           ))}
+
+          <Card className="bg-secondary-background">
+            <CardContent className="flex flex-wrap items-center justify-between gap-3 text-xs">
+              <div className="flex flex-wrap items-center gap-4 font-heading">
+                <span>نمایش {bookings.length} رزرو</span>
+                <span>نمایش {Object.keys(reviewsByBookingId).length} نظر</span>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                {hasMoreBookings ? (
+                  <Button
+                    type="button"
+                    variant="neutral"
+                    size="xs"
+                    disabled={loadingMoreBookings}
+                    onClick={() => void handleLoadMoreBookings()}
+                  >
+                    {loadingMoreBookings ? "در حال بارگذاری..." : "نمایش بیشتر رزروها"}
+                  </Button>
+                ) : null}
+                {hasMoreReviews ? (
+                  <Button
+                    type="button"
+                    variant="neutral"
+                    size="xs"
+                    disabled={loadingMoreReviews}
+                    onClick={() => void handleLoadMoreReviews()}
+                  >
+                    {loadingMoreReviews ? "در حال بارگذاری..." : "نمایش بیشتر نظرها"}
+                  </Button>
+                ) : null}
+              </div>
+            </CardContent>
+          </Card>
         </div>
       )}
     </section>

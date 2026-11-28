@@ -8,7 +8,6 @@ import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-
 import {
   ApiError,
   getMyWallet,
@@ -28,6 +27,7 @@ import {
   buildBookingReturnUrl,
   computeBookingSummary,
   computeLockRemainingSeconds,
+  computeSlotEndIso,
   formatCountdownMmSs,
   getOrCreateBookingIdempotencyKey,
   INITIAL_BOOKING_STATE,
@@ -35,6 +35,7 @@ import {
   mapBookingErrorToPersian,
   resolveWalletOptionAvailability,
   type BookingResumeParams,
+  type BookingStep,
   type PaymentMethodChoice,
 } from "@/lib/booking";
 import {
@@ -52,6 +53,7 @@ export interface BookingFlowProps {
   designAddons: DesignAddonOut[];
   selectedPin: PublicTablePinOut;
   onChangeTable?: () => void;
+  onStepChange?: (step: BookingStep) => void;
   initialResume?: BookingResumeParams | null;
 }
 
@@ -82,6 +84,7 @@ export function BookingFlow({
   designAddons,
   selectedPin,
   onChangeTable,
+  onStepChange,
   initialResume = null,
 }: BookingFlowProps) {
   const router = useRouter();
@@ -97,7 +100,7 @@ export function BookingFlow({
           type: "SELECT_SLOT",
           slotDate: resume.slotDate,
           slotStartIso: resume.slotStartIso,
-          slotEndIso: resume.slotStartIso,
+          slotEndIso: computeSlotEndIso(resume.slotStartIso),
         });
         for (const addonId of resume.addonIds) {
           next = bookingReducer(next, { type: "TOGGLE_ADDON", addonId });
@@ -142,6 +145,14 @@ export function BookingFlow({
   const walletIdempotencyRef = useRef<{ bookingId: number; key: string } | null>(null);
   const walletFetchedBookingRef = useRef<number | null>(null);
   const paymentInFlightRef = useRef(false);
+  const lockInFlightRef = useRef(false);
+  const userSelectedPaymentMethodRef = useRef(false);
+  const stepRef = useRef(state.step);
+  stepRef.current = state.step;
+
+  useEffect(() => {
+    onStepChange?.(state.step);
+  }, [onStepChange, state.step]);
 
   const [walletState, setWalletState] = useState<{
     bookingId: number | null;
@@ -163,6 +174,12 @@ export function BookingFlow({
   const loadingSlots = state.step === "slot" && slotsState.requestKey !== currentRequestKey;
   const slots = slotsState.requestKey === currentRequestKey ? slotsState.slots : [];
   const slotsError = slotsState.requestKey === currentRequestKey ? slotsState.error : null;
+
+  useEffect(() => {
+    if (state.step !== "slot") {
+      setSlotsState((prev) => (prev.requestKey ? { ...prev, requestKey: "" } : prev));
+    }
+  }, [state.step]);
 
   useEffect(() => {
     if (state.step !== "slot") return;
@@ -194,7 +211,7 @@ export function BookingFlow({
   }, [state.step, venueId, activeDate, selectedPin.id, currentRequestKey]);
 
   useEffect(() => {
-    if (state.step !== "locked" && state.step !== "failed") {
+    if (state.step !== "locked" && state.step !== "paying" && state.step !== "failed") {
       return;
     }
 
@@ -208,6 +225,8 @@ export function BookingFlow({
     return () => window.clearInterval(timer);
   }, [state.step, state.lockExpiresAt]);
 
+  const authoritativeOnlineToman = state.amountOnlineToman ?? selectedPin.reservation_fee_toman;
+
   useEffect(() => {
     if ((state.step !== "locked" && state.step !== "failed") || !state.bookingId) {
       return;
@@ -218,6 +237,7 @@ export function BookingFlow({
 
     const targetBookingId = state.bookingId;
     walletFetchedBookingRef.current = targetBookingId;
+    userSelectedPaymentMethodRef.current = false;
     let active = true;
     setWalletState({
       bookingId: targetBookingId,
@@ -230,7 +250,7 @@ export function BookingFlow({
     getMyWallet()
       .then((wallet) => {
         if (!active) return;
-        const canUseWallet = wallet.balance_toman >= selectedPin.reservation_fee_toman;
+        const canUseWallet = wallet.balance_toman >= authoritativeOnlineToman;
         setWalletState({
           bookingId: targetBookingId,
           loading: false,
@@ -238,7 +258,9 @@ export function BookingFlow({
           error: false,
           forceInsufficient: false,
         });
-        setSelectedPaymentMethod(canUseWallet ? "wallet" : "gateway");
+        if (!userSelectedPaymentMethodRef.current) {
+          setSelectedPaymentMethod(canUseWallet ? "wallet" : "gateway");
+        }
       })
       .catch(() => {
         if (!active) return;
@@ -249,24 +271,26 @@ export function BookingFlow({
           error: true,
           forceInsufficient: false,
         });
-        setSelectedPaymentMethod("gateway");
+        if (!userSelectedPaymentMethodRef.current) {
+          setSelectedPaymentMethod("gateway");
+        }
       });
 
     return () => {
       active = false;
     };
-  }, [state.step, state.bookingId, selectedPin.reservation_fee_toman]);
+  }, [state.step, state.bookingId, authoritativeOnlineToman]);
 
   const walletAvailability = resolveWalletOptionAvailability({
     loading: walletState.loading,
     error: walletState.error,
     balanceToman: walletState.wallet?.balance_toman ?? null,
-    reservationFeeToman: selectedPin.reservation_fee_toman,
+    reservationFeeToman: authoritativeOnlineToman,
     forceInsufficient: walletState.forceInsufficient,
   });
 
   const remainingSeconds =
-    state.step === "locked" || state.step === "failed"
+    state.step === "locked" || state.step === "paying" || state.step === "failed"
       ? computeLockRemainingSeconds(state.lockExpiresAt, nowMs)
       : 0;
 
@@ -290,7 +314,7 @@ export function BookingFlow({
   }
 
   async function handleConfirmAndLock() {
-    if (authLoading) return;
+    if (authLoading || lockInFlightRef.current) return;
     setSubmitError(null);
 
     if (!user) {
@@ -311,6 +335,7 @@ export function BookingFlow({
       return;
     }
 
+    lockInFlightRef.current = true;
     setSubmittingLock(true);
     try {
       const res = await initiateBooking({
@@ -338,6 +363,7 @@ export function BookingFlow({
         setSubmitError(mapBookingErrorToPersian(err));
       }
     } finally {
+      lockInFlightRef.current = false;
       setSubmittingLock(false);
     }
   }
@@ -370,9 +396,16 @@ export function BookingFlow({
         idempotency_key: nextKey.key,
         callback_url: callbackUrl,
       });
+      if (stepRef.current === "expired") {
+        setSubmittingPayment(false);
+        paymentInFlightRef.current = false;
+        return;
+      }
       window.location.assign(res.redirect_url);
     } catch (err) {
-      dispatch({ type: "PAYMENT_FAILED", error: err });
+      if (stepRef.current !== "expired") {
+        dispatch({ type: "PAYMENT_FAILED", error: err });
+      }
       setSubmittingPayment(false);
       paymentInFlightRef.current = false;
     }
@@ -395,15 +428,22 @@ export function BookingFlow({
         booking_id: bookingId,
         idempotency_key: nextKey.key,
       });
+      if (stepRef.current === "expired") {
+        setSubmittingPayment(false);
+        paymentInFlightRef.current = false;
+        return;
+      }
       setWalletConfirmedTx(tx);
       dispatch({ type: "PAYMENT_SUCCEEDED" });
       setSubmittingPayment(false);
       paymentInFlightRef.current = false;
     } catch (err) {
-      dispatch({ type: "PAYMENT_FAILED", error: err });
+      if (stepRef.current !== "expired") {
+        dispatch({ type: "PAYMENT_FAILED", error: err });
+      }
       setSubmittingPayment(false);
       paymentInFlightRef.current = false;
-      if (isInsufficientWalletBalanceError(err)) {
+      if (stepRef.current !== "expired" && isInsufficientWalletBalanceError(err)) {
         setWalletState((prev) => ({ ...prev, forceInsufficient: true }));
         setSelectedPaymentMethod("gateway");
       }
@@ -431,6 +471,8 @@ export function BookingFlow({
     walletIdempotencyRef.current = null;
     walletFetchedBookingRef.current = null;
     paymentInFlightRef.current = false;
+    lockInFlightRef.current = false;
+    userSelectedPaymentMethodRef.current = false;
     setSlotConflictNotice(null);
     setSubmitError(null);
     setSelectedSlotLabel(null);
@@ -450,10 +492,7 @@ export function BookingFlow({
   }
 
   return (
-    <Card
-      aria-label="فرآیند رزرو میز"
-      className="bg-secondary-background"
-    >
+    <Card aria-label="فرآیند رزرو میز" className="bg-secondary-background">
       <CardHeader className="flex flex-wrap items-center justify-between gap-2 border-b-2 border-border bg-main/20 sm:flex-row">
         <div>
           <CardTitle className="text-lg">
@@ -477,496 +516,506 @@ export function BookingFlow({
       </CardHeader>
 
       <CardContent className="space-y-5">
-      {/* Step 2: Slot Selection */}
-      {state.step === "slot" ? (
-        <div className="space-y-4">
-          <div className="space-y-2">
-            <h3 className="text-sm font-heading">۱. انتخاب تاریخ (۷ روز آینده)</h3>
-            <div className="flex flex-wrap gap-2">
-              {dateOptions.map((dateIso) => {
-                const isSelected = dateIso === activeDate;
-                return (
+        {state.step === "slot" ? (
+          <div className="space-y-4">
+            <div className="space-y-2">
+              <h3 className="text-sm font-heading">۱. انتخاب تاریخ (۷ روز آینده)</h3>
+              <div className="flex flex-wrap gap-2">
+                {dateOptions.map((dateIso) => {
+                  const isSelected = dateIso === activeDate;
+                  return (
+                    <Button
+                      key={dateIso}
+                      type="button"
+                      variant={isSelected ? "default" : "neutral"}
+                      size="sm"
+                      onClick={() => {
+                        setActiveDate(dateIso);
+                        setSlotConflictNotice(null);
+                      }}
+                      className="min-h-[40px] text-xs"
+                    >
+                      {formatJalaliFromIsoDate(dateIso)}
+                    </Button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {slotConflictNotice ? (
+              <Alert className="bg-amber-100 text-amber-950">
+                <AlertDescription>{slotConflictNotice}</AlertDescription>
+              </Alert>
+            ) : null}
+
+            <div className="space-y-2">
+              <h3 className="text-sm font-heading">
+                ۲. انتخاب ساعت برای {formatJalaliFromIsoDate(activeDate)}
+              </h3>
+
+              {loadingSlots ? (
+                <div className="rounded-base border-2 border-border bg-background p-4 text-sm">
+                  در حال دریافت زمان‌های قابل رزرو...
+                </div>
+              ) : slotsError ? (
+                <Alert className="flex flex-wrap items-center justify-between gap-3 bg-red-100 text-red-950">
+                  <AlertDescription>{slotsError}</AlertDescription>
                   <Button
-                    key={dateIso}
                     type="button"
-                    variant={isSelected ? "default" : "neutral"}
-                    size="sm"
-                    onClick={() => {
-                      setActiveDate(dateIso);
-                      setSlotConflictNotice(null);
-                    }}
-                    className="min-h-[40px] text-xs"
+                    variant="neutral"
+                    size="xs"
+                    onClick={() => setSlotsRefreshNonce((prev) => prev + 1)}
                   >
-                    {formatJalaliFromIsoDate(dateIso)}
+                    تلاش مجدد
                   </Button>
-                );
-              })}
+                </Alert>
+              ) : slots.length === 0 ? (
+                <div className="rounded-base border-2 border-border bg-background p-4 text-sm">
+                  در این تاریخ زمانی برای رزرو یافت نشد.
+                </div>
+              ) : (
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 md:grid-cols-3">
+                  {slots.map((slot) => {
+                    const meetsLeadTime = isSlotAtLeast24HoursAhead(slot.start);
+                    const selectable = slot.is_bookable && meetsLeadTime;
+                    const isSelected = state.slotStartIso === slot.start;
+                    const jalaliDateLabel = formatJalaliFromIsoDate(activeDate);
+                    const timeRangeLabel = `${slot.start_jalali} تا ${slot.end_jalali}`;
+
+                    return (
+                      <button
+                        key={slot.start}
+                        type="button"
+                        disabled={!selectable}
+                        aria-pressed={isSelected}
+                        onClick={() => {
+                          setSelectedSlotLabel(`${jalaliDateLabel} — ${timeRangeLabel}`);
+                          setSlotConflictNotice(null);
+                          dispatch({
+                            type: "SELECT_SLOT",
+                            slotDate: activeDate,
+                            slotStartIso: slot.start,
+                            slotEndIso: slot.end,
+                          });
+                        }}
+                        className={`flex flex-col items-start gap-1 rounded-base border-2 border-border p-3 text-right transition ${
+                          isSelected
+                            ? "bg-main text-main-foreground shadow-shadow"
+                            : selectable
+                              ? "bg-secondary-background text-foreground shadow-shadow hover:bg-main hover:translate-x-boxShadowX hover:translate-y-boxShadowY hover:shadow-none"
+                              : "cursor-not-allowed bg-stone-200 text-foreground/45 opacity-70"
+                        }`}
+                      >
+                        <span className="text-sm font-heading">{timeRangeLabel}</span>
+                        <span className="text-xs">{jalaliDateLabel}</span>
+                        {!selectable ? (
+                          <span className="text-[11px] font-heading">
+                            {!meetsLeadTime ? "کمتر از ۲۴ ساعت تا شروع" : "غیرقابل رزرو"}
+                          </span>
+                        ) : null}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
             </div>
           </div>
+        ) : null}
 
-          {slotConflictNotice ? (
-            <Alert className="bg-amber-100 text-amber-950">
-              <AlertDescription>{slotConflictNotice}</AlertDescription>
-            </Alert>
-          ) : null}
+        {state.step === "addons" ? (
+          <div className="space-y-4">
+            <div className="space-y-1">
+              <h3 className="text-sm font-heading">۳. افزودنی‌های طراحی میز (اختیاری)</h3>
+              <p className="text-xs text-foreground/80">
+                هزینه افزودنی‌های انتخابی به‌صورت{" "}
+                <strong className="font-heading">پرداخت حضوری در کافه</strong> محاسبه می‌شود و
+                در پرداخت آنلاین دریافت نمی‌گردد.
+              </p>
+            </div>
 
-          <div className="space-y-2">
-            <h3 className="text-sm font-heading">
-              ۲. انتخاب ساعت برای {formatJalaliFromIsoDate(activeDate)}
-            </h3>
-
-            {loadingSlots ? (
+            {activeAddons.length === 0 ? (
               <div className="rounded-base border-2 border-border bg-background p-4 text-sm">
-                در حال دریافت زمان‌های قابل رزرو...
-              </div>
-            ) : slotsError ? (
-              <Alert className="flex flex-wrap items-center justify-between gap-3 bg-red-100 text-red-950">
-                <AlertDescription>{slotsError}</AlertDescription>
-                <Button
-                  type="button"
-                  variant="neutral"
-                  size="xs"
-                  onClick={() => setSlotsRefreshNonce((prev) => prev + 1)}
-                >
-                  تلاش مجدد
-                </Button>
-              </Alert>
-            ) : slots.length === 0 ? (
-              <div className="rounded-base border-2 border-border bg-background p-4 text-sm">
-                در این تاریخ زمانی برای رزرو یافت نشد.
+                افزودنی طراحی برای این مجموعه ثبت نشده است.
               </div>
             ) : (
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 md:grid-cols-3">
-                {slots.map((slot) => {
-                  const meetsLeadTime = isSlotAtLeast24HoursAhead(slot.start);
-                  const selectable = slot.is_bookable && meetsLeadTime;
-                  const jalaliDateLabel = formatJalaliFromIsoDate(activeDate);
-                  const timeRangeLabel = `${slot.start_jalali} تا ${slot.end_jalali}`;
-
+              <div className="space-y-2.5">
+                {activeAddons.map((addon) => {
+                  const checked = state.addonIds.includes(addon.id);
                   return (
-                    <button
-                      key={slot.start}
-                      type="button"
-                      disabled={!selectable}
-                      onClick={() => {
-                        setSelectedSlotLabel(`${jalaliDateLabel} — ${timeRangeLabel}`);
-                        setSlotConflictNotice(null);
-                        dispatch({
-                          type: "SELECT_SLOT",
-                          slotDate: activeDate,
-                          slotStartIso: slot.start,
-                          slotEndIso: slot.end,
-                        });
-                      }}
-                      className={`flex flex-col items-start gap-1 rounded-base border-2 border-border p-3 text-right transition ${
-                        selectable
-                          ? "bg-secondary-background text-foreground shadow-shadow hover:bg-main hover:translate-x-boxShadowX hover:translate-y-boxShadowY hover:shadow-none"
-                          : "cursor-not-allowed bg-stone-200 text-foreground/45 opacity-70"
+                    <label
+                      key={addon.id}
+                      className={`flex cursor-pointer items-center justify-between gap-3 rounded-base border-2 border-border p-3 transition ${
+                        checked
+                          ? "bg-main/30 shadow-shadow"
+                          : "bg-secondary-background hover:bg-background"
                       }`}
                     >
-                      <span className="text-sm font-heading">{timeRangeLabel}</span>
-                      <span className="text-xs">{jalaliDateLabel}</span>
-                      {!selectable ? (
-                        <span className="text-[11px] font-heading">
-                          {!meetsLeadTime ? "کمتر از ۲۴ ساعت تا شروع" : "غیرقابل رزرو"}
-                        </span>
-                      ) : null}
-                    </button>
+                      <div className="flex items-center gap-3">
+                        <input
+                          type="checkbox"
+                          checked={checked}
+                          onChange={() => dispatch({ type: "TOGGLE_ADDON", addonId: addon.id })}
+                          className="h-4 w-4 accent-black"
+                        />
+                        <div>
+                          <div className="text-sm font-heading">{addon.title}</div>
+                          <div className="text-xs text-foreground/75">پرداخت حضوری در کافه</div>
+                        </div>
+                      </div>
+                      <Badge variant="neutral" className="font-heading">
+                        {formatToman(addon.fee)}
+                      </Badge>
+                    </label>
                   );
                 })}
               </div>
             )}
+
+            <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
+              <Button
+                type="button"
+                variant="neutral"
+                onClick={() => dispatch({ type: "BACK_TO_SLOT" })}
+              >
+                بازگشت به انتخاب زمان
+              </Button>
+              <Button
+                type="button"
+                size="lg"
+                onClick={() => dispatch({ type: "PROCEED_TO_REVIEW" })}
+                className="min-h-[44px]"
+              >
+                ادامه به مرور و تایید
+              </Button>
+            </div>
           </div>
-        </div>
-      ) : null}
+        ) : null}
 
-      {/* Step 3: Design Add-ons */}
-      {state.step === "addons" ? (
-        <div className="space-y-4">
-          <div className="space-y-1">
-            <h3 className="text-sm font-heading">۳. افزودنی‌های طراحی میز (اختیاری)</h3>
-            <p className="text-xs text-foreground/80">
-              هزینه افزودنی‌های انتخابی به‌صورت{" "}
-              <strong className="font-heading">پرداخت حضوری در کافه</strong> محاسبه
-              می‌شود و در پرداخت آنلاین دریافت نمی‌گردد.
-            </p>
-          </div>
+        {state.step === "review" ? (
+          <div className="space-y-4">
+            <h3 className="text-sm font-heading">۴. مرور اطلاعات و تایید رزرو</h3>
 
-          {activeAddons.length === 0 ? (
-            <div className="rounded-base border-2 border-border bg-background p-4 text-sm">
-              افزودنی طراحی برای این مجموعه ثبت نشده است.
-            </div>
-          ) : (
-            <div className="space-y-2.5">
-              {activeAddons.map((addon) => {
-                const checked = state.addonIds.includes(addon.id);
-                return (
-                  <label
-                    key={addon.id}
-                    className={`flex cursor-pointer items-center justify-between gap-3 rounded-base border-2 border-border p-3 transition ${
-                      checked
-                        ? "bg-main/30 shadow-shadow"
-                        : "bg-secondary-background hover:bg-background"
-                    }`}
-                  >
-                    <div className="flex items-center gap-3">
-                      <input
-                        type="checkbox"
-                        checked={checked}
-                        onChange={() => dispatch({ type: "TOGGLE_ADDON", addonId: addon.id })}
-                        className="h-4 w-4 accent-black"
-                      />
-                      <div>
-                        <div className="text-sm font-heading">{addon.title}</div>
-                        <div className="text-xs text-foreground/75">پرداخت حضوری در کافه</div>
-                      </div>
-                    </div>
-                    <Badge variant="neutral" className="font-heading">
-                      {formatToman(addon.fee)}
-                    </Badge>
-                  </label>
-                );
-              })}
-            </div>
-          )}
-
-          <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
-            <Button
-              type="button"
-              variant="neutral"
-              onClick={() => dispatch({ type: "BACK_TO_SLOT" })}
-            >
-              بازگشت به انتخاب زمان
-            </Button>
-            <Button
-              type="button"
-              size="lg"
-              onClick={() => dispatch({ type: "PROCEED_TO_REVIEW" })}
-              className="min-h-[44px]"
-            >
-              ادامه به مرور و تایید
-            </Button>
-          </div>
-        </div>
-      ) : null}
-
-      {/* Step 4: Review & Confirm */}
-      {state.step === "review" ? (
-        <div className="space-y-4">
-          <h3 className="text-sm font-heading">۴. مرور اطلاعات و تایید رزرو</h3>
-
-          <div className="space-y-2 rounded-base border-2 border-border bg-background p-4 text-sm">
-            <div className="flex justify-between gap-2">
-              <span className="text-foreground/75">مجموعه:</span>
-              <span className="font-heading">{venueName}</span>
-            </div>
-            <div className="flex justify-between gap-2">
-              <span className="text-foreground/75">میز:</span>
-              <span className="font-heading">
-                {selectedPin.table_number} (ظرفیت {selectedPin.capacity} نفر)
-              </span>
-            </div>
-            <div className="flex justify-between gap-2">
-              <span className="text-foreground/75">تاریخ و ساعت:</span>
-              <span className="font-heading">
-                {selectedSlotLabel ??
-                  (state.slotStartIso
-                    ? formatJalaliDate(state.slotStartIso, { includeTime: true })
-                    : "")}
-              </span>
-            </div>
-
-            <hr className="my-2 border-t-2 border-border" />
-
-            <div className="flex justify-between gap-2">
-              <span className="text-foreground/75">هزینه رزرو میز (پرداخت آنلاین):</span>
-              <span className="font-heading">{formatToman(summary.onlineTotalToman)}</span>
-            </div>
-
-            <div className="space-y-1">
+            <div className="space-y-2 rounded-base border-2 border-border bg-background p-4 text-sm">
               <div className="flex justify-between gap-2">
-                <span className="text-foreground/75">افزودنی‌ها (پرداخت حضوری در کافه):</span>
+                <span className="text-foreground/75">مجموعه:</span>
+                <span className="font-heading">{venueName}</span>
+              </div>
+              <div className="flex justify-between gap-2">
+                <span className="text-foreground/75">میز:</span>
                 <span className="font-heading">
-                  {selectedAddons.length === 0
-                    ? "بدون افزودنی — پرداخت حضوری در کافه"
-                    : `${formatToman(summary.inPersonTotalToman)} (پرداخت حضوری در کافه)`}
+                  {selectedPin.table_number} (ظرفیت {selectedPin.capacity} نفر)
                 </span>
               </div>
-              {selectedAddons.length > 0 ? (
-                <ul className="space-y-1 pr-4 text-xs text-foreground/80">
-                  {selectedAddons.map((addon) => (
-                    <li key={addon.id} className="flex justify-between">
-                      <span>{addon.title}</span>
-                      <span>{formatToman(addon.fee)}</span>
-                    </li>
-                  ))}
-                </ul>
-              ) : null}
-            </div>
+              <div className="flex justify-between gap-2">
+                <span className="text-foreground/75">تاریخ و ساعت:</span>
+                <span className="font-heading">
+                  {selectedSlotLabel ??
+                    (state.slotStartIso
+                      ? formatJalaliDate(state.slotStartIso, { includeTime: true })
+                      : "")}
+                </span>
+              </div>
 
-            <hr className="my-2 border-t-2 border-border" />
+              <hr className="my-2 border-t-2 border-border" />
 
-            <div className="flex justify-between gap-2 text-base font-heading">
-              <span>مبلغ قابل پرداخت آنلاین همین الان:</span>
-              <span>{formatToman(summary.onlineTotalToman)}</span>
-            </div>
-          </div>
+              <div className="flex justify-between gap-2">
+                <span className="text-foreground/75">هزینه رزرو میز (پرداخت آنلاین):</span>
+                <span className="font-heading">{formatToman(summary.onlineTotalToman)}</span>
+              </div>
 
-          {submitError ? (
-            <Alert className="bg-red-100 text-red-950">
-              <AlertDescription>{submitError}</AlertDescription>
-            </Alert>
-          ) : null}
+              <div className="space-y-1">
+                <div className="flex justify-between gap-2">
+                  <span className="text-foreground/75">افزودنی‌ها (پرداخت حضوری در کافه):</span>
+                  <span className="font-heading">
+                    {selectedAddons.length === 0
+                      ? "بدون افزودنی — پرداخت حضوری در کافه"
+                      : `${formatToman(summary.inPersonTotalToman)} (پرداخت حضوری در کافه)`}
+                  </span>
+                </div>
+                {selectedAddons.length > 0 ? (
+                  <ul className="space-y-1 pr-4 text-xs text-foreground/80">
+                    {selectedAddons.map((addon) => (
+                      <li key={addon.id} className="flex justify-between">
+                        <span>{addon.title}</span>
+                        <span>{formatToman(addon.fee)}</span>
+                      </li>
+                    ))}
+                  </ul>
+                ) : null}
+              </div>
 
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <Button
-              type="button"
-              variant="neutral"
-              onClick={() => dispatch({ type: "BACK_TO_ADDONS" })}
-            >
-              بازگشت به افزودنی‌ها
-            </Button>
-            <Button
-              type="button"
-              size="lg"
-              disabled={submittingLock || authLoading}
-              onClick={() => void handleConfirmAndLock()}
-              className="min-h-[44px]"
-            >
-              {submittingLock
-                ? "در حال قفل کردن میز..."
-                : !user
-                  ? "ورود و تایید رزرو"
-                  : "تایید و قفل موقت میز"}
-            </Button>
-          </div>
-        </div>
-      ) : null}
+              <hr className="my-2 border-t-2 border-border" />
 
-      {/* Step 5: Locked / Paying / Failed */}
-      {state.step === "locked" || state.step === "paying" || state.step === "failed" ? (
-        <div className="space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-3 rounded-base border-2 border-border bg-main/30 p-4 shadow-shadow">
-            <div className="space-y-1">
-              <h3 className="text-sm font-heading">میز برای شما به‌صورت موقت قفل شد</h3>
-              <p className="text-xs text-foreground/85">
-                لطفاً پیش از پایان زمان باقی‌مانده، پرداخت آنلاین را تکمیل کنید.
-              </p>
-            </div>
-            <div className="rounded-base border-2 border-border bg-secondary-background px-3 py-1.5 text-center shadow-shadow">
-              <div className="text-[11px] text-foreground/75">زمان باقی‌مانده</div>
-              <div dir="ltr" className="font-mono text-lg font-heading">
-                {formatCountdownMmSs(remainingSeconds)}
+              <div className="flex justify-between gap-2 text-base font-heading">
+                <span>مبلغ قابل پرداخت آنلاین همین الان:</span>
+                <span>{formatToman(summary.onlineTotalToman)}</span>
               </div>
             </div>
-          </div>
 
-          <div className="space-y-2 rounded-base border-2 border-border bg-background p-4 text-sm">
-            <div className="flex justify-between gap-2">
-              <span className="text-foreground/75">مبلغ قابل پرداخت آنلاین:</span>
-              <span className="font-heading">
-                {formatToman(state.amountOnlineToman ?? summary.onlineTotalToman)}
-              </span>
+            {submitError ? (
+              <Alert className="bg-red-100 text-red-950">
+                <AlertDescription>{submitError}</AlertDescription>
+              </Alert>
+            ) : null}
+
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <Button
+                type="button"
+                variant="neutral"
+                onClick={() => dispatch({ type: "BACK_TO_ADDONS" })}
+              >
+                بازگشت به افزودنی‌ها
+              </Button>
+              <Button
+                type="button"
+                size="lg"
+                disabled={submittingLock || authLoading}
+                onClick={() => void handleConfirmAndLock()}
+                className="min-h-[44px]"
+              >
+                {submittingLock
+                  ? "در حال قفل کردن میز..."
+                  : !user
+                    ? "ورود و تایید رزرو"
+                    : "تایید و قفل موقت میز"}
+              </Button>
             </div>
-            <div className="flex justify-between gap-2 text-xs text-foreground/80">
-              <span>مبلغ پرداخت حضوری در کافه:</span>
-              <span>
-                {(state.amountInPersonToman ?? summary.inPersonTotalToman) > 0
-                  ? `${formatToman(state.amountInPersonToman ?? summary.inPersonTotalToman)} (پرداخت حضوری در کافه)`
-                  : "بدون افزودنی — پرداخت حضوری در کافه"}
-              </span>
-            </div>
           </div>
+        ) : null}
 
-          {state.errorMessage ? (
-            <Alert className="bg-red-100 text-red-950">
-              <AlertDescription>{state.errorMessage}</AlertDescription>
-            </Alert>
-          ) : null}
+        {state.step === "locked" || state.step === "paying" || state.step === "failed" ? (
+          <div className="space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-base border-2 border-border bg-main/30 p-4 shadow-shadow">
+              <div className="space-y-1">
+                <h3 className="text-sm font-heading">میز برای شما به‌صورت موقت قفل شد</h3>
+                <p className="text-xs text-foreground/85">
+                  لطفاً پیش از پایان زمان باقی‌مانده، پرداخت آنلاین را تکمیل کنید.
+                </p>
+              </div>
+              <div className="rounded-base border-2 border-border bg-secondary-background px-3 py-1.5 text-center shadow-shadow">
+                <div className="text-[11px] text-foreground/75">زمان باقی‌مانده</div>
+                <div dir="ltr" className="font-mono text-lg font-heading">
+                  {formatCountdownMmSs(remainingSeconds)}
+                </div>
+              </div>
+            </div>
 
-          <fieldset
-            disabled={submittingPayment || state.step === "paying" || remainingSeconds <= 0}
-            className="space-y-2.5"
-          >
-            <legend className="mb-1 text-xs font-heading">روش پرداخت</legend>
+            <div className="space-y-2 rounded-base border-2 border-border bg-background p-4 text-sm">
+              <div className="flex justify-between gap-2">
+                <span className="text-foreground/75">مبلغ قابل پرداخت آنلاین:</span>
+                <span className="font-heading">
+                  {formatToman(state.amountOnlineToman ?? summary.onlineTotalToman)}
+                </span>
+              </div>
+              <div className="flex justify-between gap-2 text-xs text-foreground/80">
+                <span>مبلغ پرداخت حضوری در کافه:</span>
+                <span>
+                  {(state.amountInPersonToman ?? summary.inPersonTotalToman) > 0
+                    ? `${formatToman(state.amountInPersonToman ?? summary.inPersonTotalToman)} (پرداخت حضوری در کافه)`
+                    : "بدون افزودنی — پرداخت حضوری در کافه"}
+                </span>
+              </div>
+            </div>
 
-            <label
-              className={`flex cursor-pointer items-start gap-3 rounded-base border-2 border-border p-3.5 text-sm transition ${
-                selectedPaymentMethod === "wallet" && walletAvailability.enabled
-                  ? "bg-main/25 shadow-shadow"
-                  : "bg-secondary-background"
-              } ${
-                !walletAvailability.enabled ||
-                submittingPayment ||
-                state.step === "paying" ||
-                remainingSeconds <= 0
-                  ? "cursor-not-allowed opacity-65"
-                  : "hover:bg-background"
-              }`}
+            {state.errorMessage ? (
+              <Alert className="bg-red-100 text-red-950">
+                <AlertDescription>{state.errorMessage}</AlertDescription>
+              </Alert>
+            ) : null}
+
+            <fieldset
+              disabled={submittingPayment || state.step === "paying" || remainingSeconds <= 0}
+              className="space-y-2.5"
             >
-              <input
-                type="radio"
-                name="booking-payment-method"
-                value="wallet"
-                checked={selectedPaymentMethod === "wallet"}
-                disabled={
+              <legend className="mb-1 text-xs font-heading">روش پرداخت</legend>
+
+              <label
+                className={`flex cursor-pointer items-start gap-3 rounded-base border-2 border-border p-3.5 text-sm transition ${
+                  selectedPaymentMethod === "wallet" && walletAvailability.enabled
+                    ? "bg-main/25 shadow-shadow"
+                    : "bg-secondary-background"
+                } ${
                   !walletAvailability.enabled ||
                   submittingPayment ||
                   state.step === "paying" ||
                   remainingSeconds <= 0
-                }
-                onChange={() => setSelectedPaymentMethod("wallet")}
-                className="mt-1 h-4 w-4 accent-black"
-              />
-              <div className="flex-1 space-y-1">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="font-heading">پرداخت با کیف پول</span>
-                  {walletState.wallet ? (
-                    <Badge variant="neutral">
-                      موجودی فعلی: {formatToman(walletState.wallet.balance_toman)}
-                    </Badge>
-                  ) : null}
+                    ? "cursor-not-allowed opacity-65"
+                    : "hover:bg-background"
+                }`}
+              >
+                <input
+                  type="radio"
+                  name="booking-payment-method"
+                  value="wallet"
+                  checked={selectedPaymentMethod === "wallet"}
+                  disabled={
+                    !walletAvailability.enabled ||
+                    submittingPayment ||
+                    state.step === "paying" ||
+                    remainingSeconds <= 0
+                  }
+                  onClick={() => {
+                    userSelectedPaymentMethodRef.current = true;
+                  }}
+                  onChange={() => {
+                    userSelectedPaymentMethodRef.current = true;
+                    setSelectedPaymentMethod("wallet");
+                  }}
+                  className="mt-1 h-4 w-4 accent-black"
+                />
+                <div className="flex-1 space-y-1">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="font-heading">پرداخت با کیف پول</span>
+                    {walletState.wallet ? (
+                      <Badge variant="neutral">
+                        موجودی فعلی: {formatToman(walletState.wallet.balance_toman)}
+                      </Badge>
+                    ) : null}
+                  </div>
+                  {walletAvailability.note ? (
+                    <p className="text-xs font-heading text-amber-900">{walletAvailability.note}</p>
+                  ) : (
+                    <p className="text-xs text-foreground/80">
+                      پرداخت آنی از موجودی کیف پول بدون نیاز به انتقال به درگاه بانکی.
+                    </p>
+                  )}
                 </div>
-                {walletAvailability.note ? (
-                  <p className="text-xs font-heading text-amber-900">{walletAvailability.note}</p>
-                ) : (
+              </label>
+
+              <label
+                className={`flex cursor-pointer items-start gap-3 rounded-base border-2 border-border p-3.5 text-sm transition ${
+                  selectedPaymentMethod === "gateway"
+                    ? "bg-main/25 shadow-shadow"
+                    : "bg-secondary-background"
+                } ${
+                  submittingPayment || state.step === "paying" || remainingSeconds <= 0
+                    ? "cursor-not-allowed opacity-65"
+                    : "hover:bg-background"
+                }`}
+              >
+                <input
+                  type="radio"
+                  name="booking-payment-method"
+                  value="gateway"
+                  checked={selectedPaymentMethod === "gateway"}
+                  disabled={submittingPayment || state.step === "paying" || remainingSeconds <= 0}
+                  onClick={() => {
+                    userSelectedPaymentMethodRef.current = true;
+                  }}
+                  onChange={() => {
+                    userSelectedPaymentMethodRef.current = true;
+                    setSelectedPaymentMethod("gateway");
+                  }}
+                  className="mt-1 h-4 w-4 accent-black"
+                />
+                <div className="flex-1 space-y-1">
+                  <div className="font-heading">پرداخت آنلاین (درگاه آزمایشی)</div>
                   <p className="text-xs text-foreground/80">
-                    پرداخت آنی از موجودی کیف پول بدون نیاز به انتقال به درگاه بانکی.
+                    انتقال به درگاه پرداخت آنلاین و بازگشت خودکار پس از تایید.
                   </p>
-                )}
-              </div>
-            </label>
+                </div>
+              </label>
+            </fieldset>
 
-            <label
-              className={`flex cursor-pointer items-start gap-3 rounded-base border-2 border-border p-3.5 text-sm transition ${
-                selectedPaymentMethod === "gateway"
-                  ? "bg-main/25 shadow-shadow"
-                  : "bg-secondary-background"
-              } ${
-                submittingPayment || state.step === "paying" || remainingSeconds <= 0
-                  ? "cursor-not-allowed opacity-65"
-                  : "hover:bg-background"
-              }`}
+            <Button
+              type="button"
+              size="lg"
+              disabled={
+                submittingPayment ||
+                state.step === "paying" ||
+                remainingSeconds <= 0 ||
+                (selectedPaymentMethod === "wallet" && !walletAvailability.enabled)
+              }
+              onClick={handleSubmitPayment}
+              className="min-h-[44px] w-full"
             >
-              <input
-                type="radio"
-                name="booking-payment-method"
-                value="gateway"
-                checked={selectedPaymentMethod === "gateway"}
-                disabled={submittingPayment || state.step === "paying" || remainingSeconds <= 0}
-                onChange={() => setSelectedPaymentMethod("gateway")}
-                className="mt-1 h-4 w-4 accent-black"
-              />
-              <div className="flex-1 space-y-1">
-                <div className="font-heading">پرداخت آنلاین (درگاه آزمایشی)</div>
-                <p className="text-xs text-foreground/80">
-                  انتقال به درگاه پرداخت آنلاین و بازگشت خودکار پس از تایید.
-                </p>
-              </div>
-            </label>
-          </fieldset>
+              {submittingPayment || state.step === "paying"
+                ? selectedPaymentMethod === "wallet"
+                  ? "در حال پرداخت با کیف پول..."
+                  : "در حال انتقال به درگاه پرداخت..."
+                : selectedPaymentMethod === "wallet"
+                  ? "پرداخت با کیف پول"
+                  : "پرداخت آنلاین (درگاه آزمایشی)"}
+            </Button>
+          </div>
+        ) : null}
 
-          <Button
-            type="button"
-            size="lg"
-            disabled={
-              submittingPayment ||
-              state.step === "paying" ||
-              remainingSeconds <= 0 ||
-              (selectedPaymentMethod === "wallet" && !walletAvailability.enabled)
-            }
-            onClick={handleSubmitPayment}
-            className="min-h-[44px] w-full"
-          >
-            {submittingPayment || state.step === "paying"
-              ? selectedPaymentMethod === "wallet"
-                ? "در حال پرداخت با کیف پول..."
-                : "در حال انتقال به درگاه پرداخت..."
-              : selectedPaymentMethod === "wallet"
-                ? "پرداخت با کیف پول"
-                : "پرداخت آنلاین (درگاه آزمایشی)"}
-          </Button>
-        </div>
-      ) : null}
+        {state.step === "confirmed" ? (
+          <div className="space-y-4">
+            <Alert role="status" className="bg-main/30">
+              <AlertTitle>رزرو شما با موفقیت تایید شد</AlertTitle>
+              <AlertDescription>
+                پرداخت از کیف پول با موفقیت انجام شد و میز برای شما ثبت گردید.
+              </AlertDescription>
+            </Alert>
 
-      {/* Confirmed state (immediate wallet payment success) */}
-      {state.step === "confirmed" ? (
-        <div className="space-y-4">
-          <Alert role="status" className="bg-main/30">
-            <AlertTitle>رزرو شما با موفقیت تایید شد</AlertTitle>
-            <AlertDescription>
-              پرداخت از کیف پول با موفقیت انجام شد و میز برای شما ثبت گردید.
-            </AlertDescription>
-          </Alert>
-
-          <div className="space-y-2 rounded-base border-2 border-border bg-background p-4 text-sm">
-            <div className="flex justify-between gap-2">
-              <span className="text-foreground/75">کافه:</span>
-              <span className="font-heading">{venueName}</span>
-            </div>
-            <div className="flex justify-between gap-2">
-              <span className="text-foreground/75">میز:</span>
-              <span className="font-heading">میز {selectedPin.table_number}</span>
-            </div>
-            <div className="flex justify-between gap-2">
-              <span className="text-foreground/75">مبلغ پرداخت‌شده:</span>
-              <span className="font-heading">
-                {formatToman(
-                  walletConfirmedTx?.amount_toman ??
-                    state.amountOnlineToman ??
-                    selectedPin.reservation_fee_toman
-                )}
-              </span>
-            </div>
-            {walletConfirmedTx?.tracking_code ? (
+            <div className="space-y-2 rounded-base border-2 border-border bg-background p-4 text-sm">
               <div className="flex justify-between gap-2">
-                <span className="text-foreground/75">کد پیگیری:</span>
-                <span dir="ltr" className="font-mono font-heading">
-                  {walletConfirmedTx.tracking_code}
+                <span className="text-foreground/75">کافه:</span>
+                <span className="font-heading">{venueName}</span>
+              </div>
+              <div className="flex justify-between gap-2">
+                <span className="text-foreground/75">میز:</span>
+                <span className="font-heading">میز {selectedPin.table_number}</span>
+              </div>
+              <div className="flex justify-between gap-2">
+                <span className="text-foreground/75">مبلغ پرداخت‌شده:</span>
+                <span className="font-heading">
+                  {formatToman(
+                    walletConfirmedTx?.amount_toman ??
+                      state.amountOnlineToman ??
+                      selectedPin.reservation_fee_toman
+                  )}
                 </span>
               </div>
-            ) : null}
-            {(state.amountInPersonToman ?? summary.inPersonTotalToman) > 0 ? (
-              <div className="flex justify-between gap-2 text-xs text-foreground/80">
-                <span>پرداخت حضوری در کافه:</span>
-                <span>
-                  {formatToman(state.amountInPersonToman ?? summary.inPersonTotalToman)}
-                </span>
-              </div>
-            ) : null}
-          </div>
+              {walletConfirmedTx?.tracking_code ? (
+                <div className="flex justify-between gap-2">
+                  <span className="text-foreground/75">کد پیگیری:</span>
+                  <span dir="ltr" className="font-mono font-heading">
+                    {walletConfirmedTx.tracking_code}
+                  </span>
+                </div>
+              ) : null}
+              {(state.amountInPersonToman ?? summary.inPersonTotalToman) > 0 ? (
+                <div className="flex justify-between gap-2 text-xs text-foreground/80">
+                  <span>پرداخت حضوری در کافه:</span>
+                  <span>
+                    {formatToman(state.amountInPersonToman ?? summary.inPersonTotalToman)}
+                  </span>
+                </div>
+              ) : null}
+            </div>
 
-          <div className="flex flex-wrap items-center gap-3">
-            <Link
-              href="/bookings"
-              className={buttonVariants({ variant: "default", size: "lg" })}
+            <div className="flex flex-wrap items-center gap-3">
+              <Link
+                href="/my-bookings"
+                className={buttonVariants({ variant: "default", size: "lg" })}
+              >
+                مشاهده رزروهای من
+              </Link>
+            </div>
+          </div>
+        ) : null}
+
+        {state.step === "expired" ? (
+          <div className="space-y-4">
+            <Alert className="bg-amber-100 text-amber-950">
+              <AlertTitle>زمان قفل رزرو به پایان رسید (۰۰:۰۰)</AlertTitle>
+              <AlertDescription>
+                مهلت ۱۰ دقیقه‌ای پرداخت به اتمام رسیده و میز آزاد شده است. برای رزرو مجدد، زمان
+                مورد نظر را دوباره انتخاب کنید.
+              </AlertDescription>
+            </Alert>
+            <Button
+              type="button"
+              size="lg"
+              onClick={handleRestartBooking}
+              className="min-h-[44px]"
             >
-              مشاهده رزروهای من
-            </Link>
+              شروع مجدد رزرو
+            </Button>
           </div>
-        </div>
-      ) : null}
-
-      {/* Expired state */}
-      {state.step === "expired" ? (
-        <div className="space-y-4">
-          <Alert className="bg-amber-100 text-amber-950">
-            <AlertTitle>زمان قفل رزرو به پایان رسید (۰۰:۰۰)</AlertTitle>
-            <AlertDescription>
-              مهلت ۱۰ دقیقه‌ای پرداخت به اتمام رسیده و میز آزاد شده است. برای رزرو مجدد، زمان مورد
-              نظر را دوباره انتخاب کنید.
-            </AlertDescription>
-          </Alert>
-          <Button
-            type="button"
-            size="lg"
-            onClick={handleRestartBooking}
-            className="min-h-[44px]"
-          >
-            شروع مجدد رزرو
-          </Button>
-        </div>
-      ) : null}
+        ) : null}
       </CardContent>
     </Card>
   );

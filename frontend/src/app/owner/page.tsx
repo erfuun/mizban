@@ -125,20 +125,16 @@ export default function OwnerVenuesPage() {
       ) : (
         <div className="grid gap-5 sm:grid-cols-2">
           {items.map(({ venue, subscription }) => {
-            const subBadge = subscription
-              ? getSubscriptionBadge(subscription)
-              : getSubscriptionBadge({
-                  is_active: venue.subscription_status === "ACTIVE",
-                  days_remaining: 0,
-                  has_ever_subscribed: venue.subscription_status === "ACTIVE",
-                });
+            const subBadge = getSubscriptionBadge(subscription);
 
             const toneClasses =
               subBadge.tone === "emerald"
                 ? "bg-main text-main-foreground"
                 : subBadge.tone === "amber"
                   ? "bg-amber-300 text-foreground"
-                  : "bg-red-200 text-red-950";
+                  : subBadge.tone === "neutral"
+                    ? "bg-stone-200 text-foreground"
+                    : "bg-red-200 text-red-950";
 
             return (
               <Card key={venue.id} className="justify-between bg-secondary-background">
@@ -162,7 +158,7 @@ export default function OwnerVenuesPage() {
                     <div className="flex items-center justify-between gap-2">
                       <span className="text-foreground/75">وضعیت اشتراک:</span>
                       <Badge variant="default" className={toneClasses}>
-                        {venue.subscription_status} ({subBadge.label})
+                        {subBadge.label}
                       </Badge>
                     </div>
                     {subscription?.plan_name ? (
