@@ -20,13 +20,18 @@ from ninja.responses import Status
 
 from apps.accounts.auth import auth
 from apps.accounts.models import UserRole
-from apps.billing.models import PaymentTransaction
+from apps.billing.models import PaymentTransaction, SubscriptionPayment
 from apps.billing.schemas import (
     FinancialReportOut,
     PaymentCallbackOut,
     PaymentInitiateIn,
     PaymentInitiateOut,
     PaymentTransactionOut,
+    SubscriptionPaymentCallbackOut,
+    SubscriptionPaymentInitiateIn,
+    SubscriptionPaymentInitiateOut,
+    SubscriptionPaymentOut,
+    VenueSubscriptionHistoryOut,
     WalletPayIn,
 )
 from apps.billing.services.gateway import get_gateway
@@ -36,6 +41,13 @@ from apps.billing.services.payment import (
     pay_booking_with_wallet,
 )
 from apps.billing.services.report import get_financial_report
+from apps.billing.services.subscription_payment import (
+    SubscriptionCallbackResult,
+    handle_subscription_payment_callback,
+    initiate_subscription_payment,
+    list_venue_subscription_history,
+    list_venue_subscription_payments,
+)
 from apps.bookings.models import Booking
 
 logger = logging.getLogger(__name__)
@@ -126,6 +138,8 @@ def validate_callback_url(raw_url: str, *, request: HttpRequest) -> str | None:
 def _resolve_safe_dev_redirect_url(
     request: HttpRequest,
     params: dict[str, Any],
+    *,
+    model_cls: type[PaymentTransaction] | type[SubscriptionPayment] = PaymentTransaction,
 ) -> str | None:
     """Resolve redirect target for DEBUG browser callback (Task T-028-FIX / B5).
 
@@ -143,7 +157,7 @@ def _resolve_safe_dev_redirect_url(
     stored_url: str | None = None
     if reference:
         tx = (
-            PaymentTransaction.objects.filter(provider_reference=reference)
+            model_cls.objects.filter(provider_reference=reference)
             .only("provider_name")
             .first()
         )
@@ -161,20 +175,46 @@ def _resolve_safe_dev_redirect_url(
     return validate_callback_url(candidate_url, request=request)
 
 
-def _append_callback_query(callback_url: str, result: Any) -> str:
-    """Append standardized outcome parameters to a dev browser callback_url."""
+def _append_query_params(callback_url: str, extra_params: dict[str, str]) -> str:
     parsed = urlparse(callback_url)
     query = dict(parse_qsl(parsed.query, keep_blank_values=True))
-    query.update(
+    query.update(extra_params)
+    return urlunparse(parsed._replace(query=urlencode(query)))
+
+
+def _append_callback_query(callback_url: str, result: Any) -> str:
+    """Append standardized outcome parameters to a dev browser callback_url."""
+    return _append_query_params(
+        callback_url,
         {
             "booking_id": "" if result.booking_id is None else str(result.booking_id),
             "booking_status": result.booking_status,
             "payment_status": result.payment_status,
             "refund_required": "true" if result.refund_required else "false",
             "tracking_code": result.tracking_code,
-        }
+        },
     )
-    return urlunparse(parsed._replace(query=urlencode(query)))
+
+
+def _resolve_safe_sub_dev_redirect_url(
+    request: HttpRequest,
+    params: dict[str, Any],
+) -> str | None:
+    return _resolve_safe_dev_redirect_url(request, params, model_cls=SubscriptionPayment)
+
+
+def _append_sub_callback_query(callback_url: str, result: SubscriptionCallbackResult) -> str:
+    """Append standardized subscription outcome parameters to a dev browser callback_url."""
+    return _append_query_params(
+        callback_url,
+        {
+            "venue_id": str(result.venue_id),
+            "subscription_payment_id": str(result.subscription_payment_id),
+            "payment_status": result.payment_status,
+            "subscription_id": "" if result.subscription_id is None else str(result.subscription_id),
+            "tracking_code": result.tracking_code,
+        },
+    )
 
 
 @router.post(
@@ -331,3 +371,170 @@ def admin_financial_report(
         limit=limit,
         offset=offset,
     )
+
+
+@router.post(
+    "/subscriptions/initiate/",
+    response={201: SubscriptionPaymentInitiateOut},
+    auth=auth,
+    summary="Initiate venue subscription purchase or 0-Toman activation",
+)
+@router.post(
+    "/subscriptions/initiate",
+    response={201: SubscriptionPaymentInitiateOut},
+    auth=auth,
+    summary="Initiate venue subscription purchase (no trailing slash)",
+    include_in_schema=False,
+)
+def initiate_subscription_payment_endpoint(
+    request: HttpRequest,
+    payload: SubscriptionPaymentInitiateIn,
+):
+    """Expose initiate_subscription_payment over HTTP."""
+    auth_user = getattr(request, "auth", None)
+    if not (
+        getattr(auth_user, "is_staff", False)
+        or getattr(auth_user, "role", None) in (UserRole.VENUE_OWNER, UserRole.ADMIN)
+    ):
+        raise PermissionDenied("Only venue owners or admins can initiate subscription payments.")
+
+    validated_callback_url = validate_callback_url(payload.callback_url, request=request)
+    if validated_callback_url is None:
+        raise ValidationError(
+            [
+                {
+                    "loc": ["body", "callback_url"],
+                    "msg": "Callback URL must be a relative path or an allowlisted origin.",
+                    "type": "value_error",
+                }
+            ]
+        )
+
+    tx, redirect_url, activated_immediately = initiate_subscription_payment(
+        user=auth_user,
+        venue_id=payload.venue_id,
+        plan_id=payload.plan_id,
+        idempotency_key=payload.idempotency_key,
+        callback_url=validated_callback_url,
+    )
+    return Status(
+        201,
+        SubscriptionPaymentInitiateOut(
+            transaction_id=tx.id,
+            venue_id=tx.venue_id,
+            plan_id=tx.plan_id,
+            amount_toman=tx.amount_toman,
+            currency=tx.currency,
+            status=tx.status,
+            provider_name=tx.provider_name,
+            provider_reference=tx.provider_reference,
+            redirect_url=redirect_url,
+            activated_immediately=activated_immediately,
+            subscription_id=tx.venue_subscription_id,
+        ),
+    )
+
+
+@router.api_operation(
+    ["GET", "POST"],
+    "/subscriptions/callback/",
+    response={200: SubscriptionPaymentCallbackOut},
+    auth=None,
+    summary="Process subscription payment gateway callback",
+)
+@router.api_operation(
+    ["GET", "POST"],
+    "/subscriptions/callback",
+    response={200: SubscriptionPaymentCallbackOut},
+    auth=None,
+    summary="Process subscription payment gateway callback (no trailing slash)",
+    include_in_schema=False,
+)
+def subscription_payment_callback(request: HttpRequest):
+    """Process incoming subscription payment gateway callback."""
+    params = _extract_callback_params(request)
+    result = handle_subscription_payment_callback(callback_params=params)
+
+    accept = request.META.get("HTTP_ACCEPT", "")
+    if (
+        getattr(settings, "DEBUG", False)
+        and request.method == "GET"
+        and "text/html" in accept
+    ):
+        safe_callback_url = _resolve_safe_sub_dev_redirect_url(request, params)
+        if safe_callback_url:
+            return HttpResponseRedirect(_append_sub_callback_query(safe_callback_url, result))
+
+    return result
+
+
+@router.get(
+    "/subscriptions/venues/{venue_id}/history/",
+    response={200: list[VenueSubscriptionHistoryOut]},
+    auth=auth,
+    summary="List subscription activation history for an owner's venue",
+)
+@router.get(
+    "/subscriptions/venues/{venue_id}/history",
+    response={200: list[VenueSubscriptionHistoryOut]},
+    auth=auth,
+    summary="List subscription activation history (no trailing slash)",
+    include_in_schema=False,
+)
+def venue_subscription_history_endpoint(
+    request: HttpRequest,
+    venue_id: int,
+    limit: int = 50,
+    offset: int = 0,
+):
+    """List online and admin-granted subscription windows for a venue."""
+    return list_venue_subscription_history(
+        getattr(request, "auth", None),
+        venue_id,
+        limit=limit,
+        offset=offset,
+    )
+
+
+@router.get(
+    "/subscriptions/venues/{venue_id}/payments/",
+    response={200: list[SubscriptionPaymentOut]},
+    auth=auth,
+    summary="List subscription payment attempts for an owner's venue",
+)
+@router.get(
+    "/subscriptions/venues/{venue_id}/payments",
+    response={200: list[SubscriptionPaymentOut]},
+    auth=auth,
+    summary="List subscription payment attempts (no trailing slash)",
+    include_in_schema=False,
+)
+def venue_subscription_payments_endpoint(
+    request: HttpRequest,
+    venue_id: int,
+    limit: int = 50,
+    offset: int = 0,
+):
+    """List subscription payment attempts (pending, failed, succeeded) for a venue."""
+    payments = list_venue_subscription_payments(
+        getattr(request, "auth", None),
+        venue_id,
+        limit=limit,
+        offset=offset,
+    )
+    return [
+        SubscriptionPaymentOut(
+            id=p.id,
+            venue_id=p.venue_id,
+            plan_id=p.plan_id,
+            plan_name=p.plan.name,
+            amount_toman=p.amount_toman,
+            status=p.status,
+            provider_name=p.provider_name,
+            tracking_code=p.tracking_code,
+            venue_subscription_id=p.venue_subscription_id,
+            created_at=p.created_at,
+            verified_at=p.verified_at,
+        )
+        for p in payments
+    ]

@@ -78,8 +78,8 @@
     <h1>شبیه‌ساز پرداخت سندباکس میزبان</h1>
 
     <div class="row">
-      <span>شماره رزرو</span>
-      <strong>#{{ booking_id }}</strong>
+      <span>{{ item_label|default:"شماره رزرو" }}</span>
+      <strong>{{ item_value }}</strong>
     </div>
     <div class="row">
       <span>مجموعه</span>
@@ -91,7 +91,7 @@
     </div>
 
     <div class="actions">
-      <form method="get" action="/api/v1/billing/callback/">
+      <form method="get" action="{{ form_action|default:'/api/v1/billing/callback/' }}">
         <input type="hidden" name="authority" value="{{ authority }}" />
         <input type="hidden" name="outcome" value="success" />
         {% if callback_url %}
@@ -100,7 +100,7 @@
         <button type="submit" class="btn-success">پرداخت موفق (تست)</button>
       </form>
 
-      <form method="get" action="/api/v1/billing/callback/">
+      <form method="get" action="{{ form_action|default:'/api/v1/billing/callback/' }}">
         <input type="hidden" name="authority" value="{{ authority }}" />
         <input type="hidden" name="outcome" value="fail" />
         {% if callback_url %}
