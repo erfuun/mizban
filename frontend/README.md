@@ -7,8 +7,8 @@ From the repository root (`mizban-backend/`):
 1. Start PostgreSQL 16 and Redis 8 (`docker compose up -d db redis` or `kiri compose up -d db redis`).
 2. Run migrations and start the Django backend on `http://127.0.0.1:8000`:
    ```bash
-   python manage.py migrate
-   python manage.py runserver 8000
+   uv run python manage.py migrate
+   uv run python manage.py runserver 8000
    ```
 
 ## Environment Variables
@@ -19,12 +19,12 @@ Copy `.env.example` to `.env.local` if customising URLs:
 
 ## Scripts
 ```bash
-npm install
-npm run dev
-npm run build
-npm run lint
-npm run typecheck
-npm test
+bun install
+bun run dev
+bun run build
+bun run lint
+bun run typecheck
+bun run test
 ```
 
 ## Auth & CSRF Contract (3 Lines)
@@ -37,15 +37,15 @@ npm test
 - In `next.config.ts`, `/media/:path*` is proxied to `BACKEND_INTERNAL_URL/media/:path*` so relative `/media/...` WebP panorama URLs load same-origin in dev (with `config/urls.py` serving `MEDIA_URL` when `DEBUG=True`).
 - To seed clearly-labelled DEV-ONLY sample data (venue `کافه نمونه — توسعه`, slug `sample-cafe-dev`, 1 space, synthetic `4096x2048` WebP panorama, 4 table pins):
   ```bash
-  python manage.py seed_dev_panorama
+  uv run python manage.py seed_dev_panorama
   ```
   To remove the dev seed:
   ```bash
-  python manage.py seed_dev_panorama --clear
+  uv run python manage.py seed_dev_panorama --clear
   ```
 - For LAN mobile testing (e.g., Galaxy A31):
   ```bash
-  npm run dev -- -H 0.0.0.0 -p 3000
+  bun run dev -- -H 0.0.0.0 -p 3000
   ```
 
 ## Customer Booking & Split-Payment Flow (`T-028`)

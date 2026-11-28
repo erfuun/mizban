@@ -8,10 +8,10 @@ Tailwind 4, Pannellum 2.5.7) lives in this repo under `frontend/`.
 
 ## Commands
 - Run everything (Docker): `docker compose up --build`
-- Run locally: `python manage.py runserver` (dev settings are the default)
-- Migrate: `python manage.py migrate` - generate: `python manage.py makemigrations`
-- Sanity: `python manage.py check`
-- Test: `pytest` - Lint: `ruff check .` - Types: `mypy .`
+- Run locally: `uv run python manage.py runserver` (dev settings are the default)
+- Migrate: `uv run python manage.py migrate` - generate: `uv run python manage.py makemigrations`
+- Sanity: `uv run python manage.py check`
+- Test: `uv run pytest` - Lint: `uv run ruff check .` - Types: `uv run mypy .`
 - Contract: `./check-contract.sh` (live OpenAPI must match `api/openapi.snapshot.json`)
 - API docs: http://127.0.0.1:8000/api/v1/docs - Health: http://127.0.0.1:8000/api/v1/healthz
 

@@ -1,12 +1,36 @@
-[build-system]
-requires = ["setuptools>=68"]
-build-backend = "setuptools.build_meta"
-
 [project]
 name = "mizban-backend"
 version = "0.1.0"
 description = "Miz Ban - two-sided 360-degree visual table-reservation platform (Django + Django Ninja backend)"
 requires-python = ">=3.12"
+dependencies = [
+    "Django==5.2.*",
+    "django-ninja>=1.8",
+    "psycopg[binary]>=3.3",
+    "redis>=8.2",
+    "celery>=5.7",
+    "django-environ>=0.14",
+    "jdatetime>=6.1",
+    "Pillow>=13.0",
+    "python-magic>=0.4.27",
+    "sentry-sdk>=3.0",
+    "gunicorn>=27.0",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=9.2",
+    "pytest-django>=4.14",
+    "pytest-cov>=7.1",
+    "coverage>=7.17",
+    "factory_boy>=3.3.3",
+    "ruff>=0.17",
+    "mypy>=2.4",
+    "django-stubs==6.1.2",
+]
+
+[tool.uv]
+package = false
 
 [tool.ruff]
 line-length = 120

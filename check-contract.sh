@@ -11,7 +11,7 @@ SNAPSHOT="api/openapi.snapshot.json"
 TMP="$(mktemp)"
 PRETTY="$(mktemp)"
 
-python manage.py runserver "127.0.0.1:${PORT}" --noreload > /tmp/mizban-contract-server.log 2>&1 &
+uv run python manage.py runserver "127.0.0.1:${PORT}" --noreload > /tmp/mizban-contract-server.log 2>&1 &
 SERVER_PID=$!
 cleanup() { kill "${SERVER_PID}" 2>/dev/null || true; rm -f "${TMP}" "${PRETTY}"; }
 trap cleanup EXIT
@@ -26,7 +26,7 @@ if [ -z "${ok}" ]; then
   exit 1
 fi
 
-python -m json.tool "${TMP}" > "${PRETTY}"
+uv run python -m json.tool "${TMP}" > "${PRETTY}"
 
 if [ ! -f "${SNAPSHOT}" ]; then
   cp "${PRETTY}" "${SNAPSHOT}"
@@ -36,7 +36,7 @@ fi
 
 SNAP_PRETTY="$(mktemp)"
 trap 'kill "${SERVER_PID}" 2>/dev/null || true; rm -f "${TMP}" "${PRETTY}" "${SNAP_PRETTY}"' EXIT
-python -m json.tool "${SNAPSHOT}" > "${SNAP_PRETTY}"
+uv run python -m json.tool "${SNAPSHOT}" > "${SNAP_PRETTY}"
 if diff -u "${SNAP_PRETTY}" "${PRETTY}" > /dev/null; then
   echo "OpenAPI contract unchanged."
 else

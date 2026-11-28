@@ -15,7 +15,7 @@
 *.pem
 
 # Debug
-npm-debug.log*
+bun-debug.log*
 
 # Local env files
 .env*.local

@@ -28,15 +28,13 @@ api/             OpenAPI contract snapshot (verified against live schema via che
 
 ## Quick Start
 
-### Option A: Local with Virtual Environment
+### Option A: Local with Virtual Environment (`uv`)
 
 ```bash
-python -m venv .venv
-source .venv/bin/activate        # Windows: .venv\Scripts\activate
-pip install -r requirements.txt  # also re-run after pulling new commits
+uv sync                            # also re-run after pulling new commits
 cp .env.example .env
-python manage.py migrate
-python manage.py runserver
+uv run python manage.py migrate
+uv run python manage.py runserver
 ```
 
 ### Option B: Docker Compose
@@ -50,9 +48,9 @@ docker compose up --build
 
 - **API Docs:** `http://127.0.0.1:8000/api/v1/docs`
 - **Health Check:** `http://127.0.0.1:8000/api/v1/healthz`
-- **Run Backend Tests:** `pytest -q` (with coverage: `pytest --cov --cov-report=term-missing -q`)
+- **Run Backend Tests:** `uv run pytest -q` (with coverage: `uv run pytest --cov --cov-report=term-missing -q`)
 - **Verify OpenAPI Contract:** `./check-contract.sh`
-- **Run Frontend Tests:** `cd frontend && npm test`
+- **Run Frontend Tests:** `cd frontend && bun run test`
 
 > **Development note:** When `DATABASE_URL` is unset, `config.settings.development` falls back to SQLite so `manage.py check` and unit tests can run without external services. However, **booking concurrency / row-lock tests require PostgreSQL** (SQLite does not support `select_for_update()` row locking).
 
