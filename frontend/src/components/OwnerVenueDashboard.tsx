@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import React, { useEffect, useMemo, useState } from "react";
 
+import { CityCombobox } from "@/components/CityCombobox";
 import { OwnerForbidden } from "@/components/OwnerForbidden";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
@@ -964,10 +965,11 @@ export function OwnerVenueDashboard({ venueId }: OwnerVenueDashboardProps) {
                     <Label htmlFor="edit-venue-city" className="text-xs">
                       شهر
                     </Label>
-                    <Input
+                    <CityCombobox
                       id="edit-venue-city"
                       value={editVenueCity}
-                      onChange={(e) => setEditVenueCity(e.target.value)}
+                      onChange={setEditVenueCity}
+                      placeholder="تهران"
                       required
                     />
                   </div>
