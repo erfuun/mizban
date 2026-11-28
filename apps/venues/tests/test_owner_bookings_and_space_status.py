@@ -135,6 +135,80 @@ class TestOwnerVenueBookingsEndpoint:
         assert len(r5.json()) == 5
         assert len(ctx5) == len(ctx1)
 
+    def test_filters_by_status_and_date_range(self):
+        owner = UserFactory(role=UserRole.VENUE_OWNER)
+        venue = VenueFactory(owner=owner, is_approved=True)
+        pin = TablePinFactory(venue=venue, table_number="T-1")
+        customer = UserFactory(role=UserRole.CUSTOMER)
+        now = timezone.now().replace(hour=10, minute=0, second=0, microsecond=0)
+
+        b_day1_confirmed = BookingFactory(
+            venue=venue,
+            table_pin=pin,
+            customer=customer,
+            status=BookingStatus.CONFIRMED,
+            start_at=now + timedelta(days=1),
+            end_at=now + timedelta(days=1, hours=1, minutes=30),
+        )
+        b_day2_pending = BookingFactory(
+            venue=venue,
+            table_pin=pin,
+            customer=customer,
+            status=BookingStatus.PENDING_PAYMENT,
+            start_at=now + timedelta(days=2),
+            end_at=now + timedelta(days=2, hours=1, minutes=30),
+        )
+        b_day4_cancelled = BookingFactory(
+            venue=venue,
+            table_pin=pin,
+            customer=customer,
+            status=BookingStatus.CANCELLED,
+            start_at=now + timedelta(days=4),
+            end_at=now + timedelta(days=4, hours=1, minutes=30),
+        )
+
+        client = Client()
+        client.force_login(owner)
+
+        r_status = client.get(
+            f"/api/v1/venues/owner/venues/{venue.id}/bookings/?status={BookingStatus.PENDING_PAYMENT}"
+        )
+        assert r_status.status_code == 200
+        assert [item["booking_id"] for item in r_status.json()] == [b_day2_pending.id]
+
+        from_iso = b_day2_pending.slot_date.isoformat()
+        to_iso = b_day4_cancelled.slot_date.isoformat()
+        r_dates = client.get(
+            f"/api/v1/venues/owner/venues/{venue.id}/bookings/?from_date={from_iso}&to_date={to_iso}"
+        )
+        assert r_dates.status_code == 200
+        assert [item["booking_id"] for item in r_dates.json()] == [
+            b_day2_pending.id,
+            b_day4_cancelled.id,
+        ]
+
+        r_combo = client.get(
+            f"/api/v1/venues/owner/venues/{venue.id}/bookings/?status={BookingStatus.CONFIRMED}&from_date={from_iso}"
+        )
+        assert r_combo.status_code == 200
+        assert r_combo.json() == []
+
+        r_single = client.get(
+            f"/api/v1/venues/owner/venues/{venue.id}/bookings/?from_date={b_day1_confirmed.slot_date.isoformat()}&to_date={b_day1_confirmed.slot_date.isoformat()}"
+        )
+        assert r_single.status_code == 200
+        assert [item["booking_id"] for item in r_single.json()] == [b_day1_confirmed.id]
+
+        r_bad_status = client.get(
+            f"/api/v1/venues/owner/venues/{venue.id}/bookings/?status=BOGUS"
+        )
+        assert r_bad_status.status_code == 422
+
+        r_bad_range = client.get(
+            f"/api/v1/venues/owner/venues/{venue.id}/bookings/?from_date={to_iso}&to_date={from_iso}"
+        )
+        assert r_bad_range.status_code == 422
+
 
 class TestSpaceOutPanoramaStatus:
     def test_panorama_status_values_and_constant_queries(self):

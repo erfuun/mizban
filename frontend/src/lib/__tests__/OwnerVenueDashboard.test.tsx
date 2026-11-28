@@ -8,6 +8,13 @@ import userEvent from "@testing-library/user-event";
 
 import { OwnerVenueDashboard } from "@/components/OwnerVenueDashboard";
 import {
+  formatPersianDigits,
+  getJalaliPartsFromIsoDate,
+  getTehranDateIso,
+  JALALI_MONTH_NAMES,
+  jalaliToIsoDate,
+} from "@/lib/jalali";
+import {
   ApiError,
   createVenueAddon,
   deleteVenueAddon,
@@ -19,6 +26,7 @@ import {
   submitVenueForReview,
   updateVenueAddon,
   type DesignAddonOut,
+  type OwnerBookingOut,
   type VenueOwnerOut,
   type VenueSubscriptionOut,
 } from "@/lib/api";
@@ -435,5 +443,197 @@ describe("OwnerVenueDashboard review-status panel (T-036 frontend)", () => {
     expect(alert.textContent).toContain("امکان ارسال برای بررسی را ندارد");
     await waitFor(() => expect(mockedGetOwnerVenue).toHaveBeenCalledTimes(2));
     expect(await screen.findByText("تایید شده")).toBeInTheDocument();
+  });
+});
+
+function makeBookingFixture(overrides: Partial<OwnerBookingOut> = {}): OwnerBookingOut {
+  return {
+    booking_id: 101,
+    status: "CONFIRMED",
+    table_number: "کنج",
+    slot_date: "2026-11-29",
+    jalali_date: "1405/09/08",
+    slot_start_time: "21:00:00",
+    start_at: "2026-11-29T17:30:00Z",
+    end_at: "2026-11-29T19:00:00Z",
+    start_jalali: "1405/09/08 21:00",
+    end_jalali: "1405/09/08 22:30",
+    amount_online_toman: 100_000,
+    amount_in_person_toman: 120_000,
+    customer_phone_masked: "0912***789",
+    created_at: "2026-11-28T10:00:00Z",
+    ...overrides,
+  };
+}
+
+describe("OwnerVenueDashboard prominent reservations section & filters", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  afterEach(() => {
+    cleanup();
+  });
+
+  it("places #section-bookings prominently before status/subscription/spaces/blocks and renders summary stats", async () => {
+    mockedGetOwnerVenue.mockResolvedValueOnce(VENUE_FIXTURE);
+    mockedGetOwnerVenueSubscription.mockResolvedValueOnce(SUB_FIXTURE);
+    mockedListOwnerVenueSpaces.mockResolvedValueOnce([]);
+    mockedListOwnerVenueBookings.mockResolvedValueOnce([
+      makeBookingFixture({ booking_id: 1, status: "PENDING_PAYMENT", amount_in_person_toman: 120_000 }),
+      makeBookingFixture({ booking_id: 2, status: "CONFIRMED", amount_in_person_toman: 80_000 }),
+      makeBookingFixture({ booking_id: 3, status: "COMPLETED", amount_in_person_toman: 50_000 }),
+    ]);
+    mockedListVenueAddons.mockResolvedValueOnce([]);
+
+    const { container } = render(React.createElement(OwnerVenueDashboard, { venueId: 9 }));
+    await screen.findByText("نمای کلی رزروها");
+
+    const bookingsSection = container.querySelector("#section-bookings");
+    const statusSection = container.querySelector("#section-status");
+    const blocksSection = container.querySelector("#section-blocks");
+    expect(bookingsSection).not.toBeNull();
+    expect(statusSection).not.toBeNull();
+    expect(blocksSection).not.toBeNull();
+
+    // Bookings section must appear before review status and blocked slots (not end of page)
+    expect(
+      bookingsSection!.compareDocumentPosition(statusSection!) & Node.DOCUMENT_POSITION_FOLLOWING
+    ).toBeTruthy();
+    expect(
+      bookingsSection!.compareDocumentPosition(blocksSection!) & Node.DOCUMENT_POSITION_FOLLOWING
+    ).toBeTruthy();
+
+    // Summary data cards: 3 total, 1 confirmed, 1 pending, 130,000 toman in-person for confirmed+completed
+    expect(screen.getByText("۳ رزرو".replace("۳", "3"))).toBeInTheDocument();
+    expect(screen.getByText("کل رزروهای فهرست")).toBeInTheDocument();
+    expect(screen.getByText("رزروهای تایید شده")).toBeInTheDocument();
+    expect(screen.getByText("رزروهای در انتظار پرداخت")).toBeInTheDocument();
+    expect(screen.getByText("۱۳۰٬۰۰۰ تومان")).toBeInTheDocument();
+  });
+
+  it("filters bookings by status and Jalali date range and supports clearing filters", async () => {
+    const user = userEvent.setup();
+    const initialBookings = [
+      makeBookingFixture({ booking_id: 1, status: "PENDING_PAYMENT", table_number: "کنج" }),
+      makeBookingFixture({ booking_id: 2, status: "CONFIRMED", table_number: "میز ۵" }),
+    ];
+    const pendingOnly = [initialBookings[0]!];
+    const todayBookings = [
+      makeBookingFixture({ booking_id: 9, status: "CONFIRMED", table_number: "تراس" }),
+    ];
+
+    mockedGetOwnerVenue.mockResolvedValueOnce(VENUE_FIXTURE);
+    mockedGetOwnerVenueSubscription.mockResolvedValueOnce(SUB_FIXTURE);
+    mockedListOwnerVenueSpaces.mockResolvedValueOnce([]);
+    mockedListOwnerVenueBookings
+      .mockResolvedValueOnce(initialBookings)
+      .mockResolvedValueOnce(pendingOnly)
+      .mockResolvedValueOnce(todayBookings)
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce(initialBookings);
+    mockedListVenueAddons.mockResolvedValueOnce([]);
+
+    render(React.createElement(OwnerVenueDashboard, { venueId: 9 }));
+    await screen.findByText("#1");
+
+    // 1. Filter by status
+    await user.click(screen.getByLabelText("فیلتر وضعیت رزرو"));
+    await user.click(await screen.findByRole("option", { name: "در انتظار پرداخت" }));
+
+    await waitFor(() =>
+      expect(mockedListOwnerVenueBookings).toHaveBeenLastCalledWith(9, {
+        limit: 50,
+        offset: 0,
+        status: "PENDING_PAYMENT",
+      })
+    );
+    expect(screen.queryByText("#2")).not.toBeInTheDocument();
+    expect(screen.getByText("#1")).toBeInTheDocument();
+
+    // 2. Quick Today date preset (sends both from_date and to_date)
+    const todayIso = getTehranDateIso(0);
+    await user.click(screen.getByRole("button", { name: "رزروهای امروز" }));
+
+    await waitFor(() =>
+      expect(mockedListOwnerVenueBookings).toHaveBeenLastCalledWith(9, {
+        limit: 50,
+        offset: 0,
+        status: "PENDING_PAYMENT",
+        from_date: todayIso,
+        to_date: todayIso,
+      })
+    );
+    expect(await screen.findByText("#9")).toBeInTheDocument();
+
+    // 3. Pick a custom from_date via JalaliDatePicker (first of current Jalali month) -> empty filtered result
+    const todayParts = getJalaliPartsFromIsoDate(todayIso);
+    const firstDayIso = jalaliToIsoDate(todayParts.jy, todayParts.jm, 1);
+    const firstDayAria = `${formatPersianDigits(1)} ${JALALI_MONTH_NAMES[todayParts.jm - 1]} ${formatPersianDigits(todayParts.jy)}`;
+
+    await user.click(screen.getByLabelText("از تاریخ رزرو"));
+    await user.click(await screen.findByRole("button", { name: firstDayAria }));
+
+    await waitFor(() =>
+      expect(mockedListOwnerVenueBookings).toHaveBeenLastCalledWith(9, {
+        limit: 50,
+        offset: 0,
+        status: "PENDING_PAYMENT",
+        from_date: firstDayIso,
+        to_date: todayIso,
+      })
+    );
+    expect(await screen.findByText("رزروی با فیلترهای انتخاب‌شده یافت نشد.")).toBeInTheDocument();
+
+    // 4. Clear filters restores unfiltered list
+    await user.click(screen.getByRole("button", { name: "پاک کردن فیلترها" }));
+    await waitFor(() =>
+      expect(mockedListOwnerVenueBookings).toHaveBeenLastCalledWith(9, {
+        limit: 50,
+        offset: 0,
+      })
+    );
+    expect(await screen.findByText("#2")).toBeInTheDocument();
+  });
+
+  it("shows validation alert and skips API call when from_date is after to_date", async () => {
+    const user = userEvent.setup();
+    const todayIso = getTehranDateIso(0);
+    const tomorrowIso = getTehranDateIso(1);
+    const todayParts = getJalaliPartsFromIsoDate(todayIso);
+    const tomorrowParts = getJalaliPartsFromIsoDate(tomorrowIso);
+
+    mockedGetOwnerVenue.mockResolvedValueOnce(VENUE_FIXTURE);
+    mockedGetOwnerVenueSubscription.mockResolvedValueOnce(SUB_FIXTURE);
+    mockedListOwnerVenueSpaces.mockResolvedValueOnce([]);
+    mockedListOwnerVenueBookings.mockResolvedValue([makeBookingFixture()]);
+    mockedListVenueAddons.mockResolvedValueOnce([]);
+
+    render(React.createElement(OwnerVenueDashboard, { venueId: 9 }));
+    await screen.findByText("#101");
+
+    // Set to_date = today
+    await user.click(screen.getByLabelText("تا تاریخ رزرو"));
+    await user.click(await screen.findByRole("button", { name: "امروز" }));
+    await waitFor(() => expect(mockedListOwnerVenueBookings).toHaveBeenCalledTimes(2));
+
+    // Set from_date = tomorrow (> today)
+    const tomorrowAria = `${formatPersianDigits(tomorrowParts.jd)} ${JALALI_MONTH_NAMES[tomorrowParts.jm - 1]} ${formatPersianDigits(tomorrowParts.jy)}`;
+    await user.click(screen.getByLabelText("از تاریخ رزرو"));
+    const tomorrowBtn = screen.queryByRole("button", { name: tomorrowAria });
+    if (tomorrowBtn) {
+      await user.click(tomorrowBtn);
+    } else {
+      // Tomorrow crossed into next Jalali month -> navigate to next month first
+      await user.click(screen.getByRole("button", { name: "ماه بعد" }));
+      await user.click(await screen.findByRole("button", { name: tomorrowAria }));
+    }
+
+    expect(
+      await screen.findByText("بازه تاریخ معتبر نیست؛ «از تاریخ» نمی‌تواند بعد از «تا تاریخ» باشد.")
+    ).toBeInTheDocument();
+    // Should NOT issue a 3rd API call for invalid range (nor unused todayParts lint)
+    expect(todayParts.jy).toBeGreaterThan(1400);
+    expect(mockedListOwnerVenueBookings).toHaveBeenCalledTimes(2);
   });
 });

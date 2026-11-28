@@ -11,7 +11,8 @@ from __future__ import annotations
 
 import logging
 import math
-from datetime import datetime, timedelta
+import re
+from datetime import date, datetime, timedelta
 from typing import Any
 
 from django.core.cache import cache
@@ -553,29 +554,69 @@ def mask_phone(phone: str) -> str:
     return "***"
 
 
+_ISO_DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+
+
+def _parse_iso_date(value: str | None, field_name: str) -> date | None:
+    """Validate and parse a strict YYYY-MM-DD date string (or blank/None)."""
+    if value is None or value == "":
+        return None
+    if not isinstance(value, str) or not _ISO_DATE_RE.match(value):
+        raise DjangoValidationError(
+            {field_name: f"Invalid date format for {field_name}. Expected YYYY-MM-DD."}
+        )
+    try:
+        return date.fromisoformat(value)
+    except ValueError as exc:
+        raise DjangoValidationError(
+            {field_name: f"Invalid calendar date for {field_name}."}
+        ) from exc
+
+
 def list_owner_venue_bookings(
     user: Any,
     venue_id: int,
     *,
+    status: str | None = None,
+    from_date: str | None = None,
+    to_date: str | None = None,
     limit: int = 50,
     offset: int = 0,
 ) -> list[dict[str, Any]]:
     """List bookings for an owner's venue ordered by nearest slot start first (PH-06-02-PRE).
 
+    Supports optional status and Tehran-local slot_date range filters (from_date, to_date).
     Enforces identical role/IDOR checks (403/404) via get_owner_venue().
     Constant-query read via select_related('table_pin', 'customer').
     """
     from apps.bookings.models import Booking, BookingStatus
 
     venue = get_owner_venue(user, venue_id)
+
+    cleaned_status = status.strip() if isinstance(status, str) else status
+    if cleaned_status:
+        if cleaned_status not in BookingStatus.values:
+            raise DjangoValidationError({"status": "Invalid booking status."})
+    else:
+        cleaned_status = None
+
+    parsed_from = _parse_iso_date(from_date, "from_date")
+    parsed_to = _parse_iso_date(to_date, "to_date")
+    if parsed_from is not None and parsed_to is not None and parsed_from > parsed_to:
+        raise DjangoValidationError({"from_date": "from_date must not be after to_date."})
+
     clamped_limit = max(1, min(int(limit), 200))
     clamped_offset = max(0, int(offset))
 
-    bookings = list(
-        Booking.objects.select_related("table_pin", "customer")
-        .filter(venue=venue)
-        .order_by("start_at", "id")[clamped_offset : clamped_offset + clamped_limit]
-    )
+    qs = Booking.objects.select_related("table_pin", "customer").filter(venue=venue)
+    if cleaned_status is not None:
+        qs = qs.filter(status=cleaned_status)
+    if parsed_from is not None:
+        qs = qs.filter(slot_date__gte=parsed_from)
+    if parsed_to is not None:
+        qs = qs.filter(slot_date__lte=parsed_to)
+
+    bookings = list(qs.order_by("start_at", "id")[clamped_offset : clamped_offset + clamped_limit])
 
     return [
         {

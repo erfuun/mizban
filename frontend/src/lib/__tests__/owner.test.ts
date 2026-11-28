@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { formatJalaliDate } from "../jalali";
 import {
   formatMaskedPhone,
+  getBookingStatusBadge,
   getBookingStatusLabel,
   getPanoramaStatusLabel,
   getSubscriptionBadge,
@@ -149,5 +150,20 @@ describe("owner dashboard helpers (PH-06-02)", () => {
     // Empty operatingHours: 120-min grid -> 10:00 Tehran (600m) valid, 11:00 Tehran (660m) invalid
     expect(validateBlockedSlotInput("2026-11-26T06:30:00Z", [], baseNow).valid).toBe(true);
     expect(validateBlockedSlotInput("2026-11-26T07:30:00Z", [], baseNow).valid).toBe(false);
+  });
+
+  it("maps booking status badges with Persian labels and tone classes", () => {
+    expect(getBookingStatusBadge("CONFIRMED")).toEqual({
+      label: "تایید شده",
+      toneClass: "bg-main text-main-foreground",
+    });
+    expect(getBookingStatusBadge("PENDING_PAYMENT")).toEqual({
+      label: "در انتظار پرداخت",
+      toneClass: "bg-amber-300 text-foreground",
+    });
+    expect(getBookingStatusBadge("CANCELLED")).toEqual({
+      label: "لغو شده",
+      toneClass: "bg-red-200 text-red-950",
+    });
   });
 });

@@ -32,7 +32,7 @@ export function JalaliDatePicker({
   ariaLabel,
   value,
   onChange,
-  placeholder = "انتخاب تاریخ جلالی",
+  placeholder = "انتخاب تاریخ",
   className,
 }: JalaliDatePickerProps) {
   const todayIso = useMemo(() => getTehranDateIso(0), []);

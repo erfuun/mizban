@@ -611,13 +611,24 @@ export async function deleteBlockedSlot(blockId: number): Promise<void> {
   });
 }
 
+export interface ListOwnerVenueBookingsParams {
+  limit?: number;
+  offset?: number;
+  status?: string;
+  from_date?: string;
+  to_date?: string;
+}
+
 export async function listOwnerVenueBookings(
   venueId: number,
-  params: { limit?: number; offset?: number } = {}
+  params: ListOwnerVenueBookingsParams = {}
 ): Promise<OwnerBookingOut[]> {
   const search = new URLSearchParams();
   if (params.limit !== undefined) search.set("limit", String(params.limit));
   if (params.offset !== undefined) search.set("offset", String(params.offset));
+  if (params.status) search.set("status", params.status);
+  if (params.from_date) search.set("from_date", params.from_date);
+  if (params.to_date) search.set("to_date", params.to_date);
   const qs = search.toString();
   return apiFetch<OwnerBookingOut[]>(
     `/venues/owner/venues/${venueId}/bookings/${qs ? `?${qs}` : ""}`,

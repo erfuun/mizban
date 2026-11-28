@@ -128,11 +128,22 @@ def get_my_venue_subscription(request, venue_id: int):
     summary="List owner venue bookings (trailing-slash alias)",
     include_in_schema=False,
 )
-def list_my_venue_bookings(request, venue_id: int, limit: int = 50, offset: int = 0):
+def list_my_venue_bookings(
+    request,
+    venue_id: int,
+    status: str | None = None,
+    from_date: str | None = None,
+    to_date: str | None = None,
+    limit: int = 50,
+    offset: int = 0,
+):
     """Read-only bounded list of bookings for the authenticated owner's venue."""
     return services.list_owner_venue_bookings(
         request.auth,
         venue_id,
+        status=status,
+        from_date=from_date,
+        to_date=to_date,
         limit=limit,
         offset=offset,
     )

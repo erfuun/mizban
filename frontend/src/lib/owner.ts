@@ -99,6 +99,27 @@ export function getBookingStatusLabel(status: string): string {
   }
 }
 
+export function getBookingStatusBadge(status: string): {
+  label: string;
+  toneClass: string;
+} {
+  const label = getBookingStatusLabel(status);
+  switch (status) {
+    case "CONFIRMED":
+      return { label, toneClass: "bg-main text-main-foreground" };
+    case "PENDING_PAYMENT":
+      return { label, toneClass: "bg-amber-300 text-foreground" };
+    case "COMPLETED":
+      return { label, toneClass: "bg-emerald-200 text-emerald-950" };
+    case "CANCELLED":
+      return { label, toneClass: "bg-red-200 text-red-950" };
+    case "EXPIRED":
+    case "INITIATED":
+    default:
+      return { label, toneClass: "bg-stone-200 text-foreground" };
+  }
+}
+
 export function formatMaskedPhone(phone: string | null | undefined): string {
   if (!phone) return "***";
   const trimmed = phone.trim();

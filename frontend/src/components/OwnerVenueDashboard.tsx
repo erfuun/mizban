@@ -3,8 +3,10 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import React, { useEffect, useMemo, useRef, useState } from "react";
+import { CalendarCheck, FilterX, RefreshCw } from "lucide-react";
 
 import { CityCombobox } from "@/components/CityCombobox";
+import { JalaliDatePicker } from "@/components/JalaliDatePicker";
 import { OwnerForbidden } from "@/components/OwnerForbidden";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
@@ -53,6 +55,7 @@ import {
   updateVenueAddon,
   type BlockedSlotOut,
   type DesignAddonOut,
+  type ListOwnerVenueBookingsParams,
   type OwnerBookingOut,
   type SlotOut,
   type SpaceOut,
@@ -67,6 +70,7 @@ import { useAuth } from "@/lib/auth";
 import { formatJalaliDate, formatJalaliFromIsoDate, getTehranDateIso } from "@/lib/jalali";
 import {
   formatMaskedPhone,
+  getBookingStatusBadge,
   getBookingStatusLabel,
   getPanoramaStatusLabel,
   getReviewStatusBadge,
@@ -110,6 +114,13 @@ function validateAddonInput(
 }
 
 const OWNER_BOOKINGS_PAGE_SIZE = 50;
+const BOOKING_STATUS_OPTIONS = [
+  "CONFIRMED",
+  "PENDING_PAYMENT",
+  "COMPLETED",
+  "CANCELLED",
+  "EXPIRED",
+] as const;
 
 function generateSubscriptionIdempotencyKey(venueId: number, planId: number): string {
   if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
@@ -224,6 +235,11 @@ export function OwnerVenueDashboard({ venueId }: OwnerVenueDashboardProps) {
   const [bookingsError, setBookingsError] = useState<string | null>(null);
   const [hasMoreBookings, setHasMoreBookings] = useState(false);
   const [loadingMoreBookings, setLoadingMoreBookings] = useState(false);
+  const [bookingStatusFilter, setBookingStatusFilter] = useState<string>("");
+  const [bookingFromDate, setBookingFromDate] = useState<string>("");
+  const [bookingToDate, setBookingToDate] = useState<string>("");
+  const [loadingBookingsFilter, setLoadingBookingsFilter] = useState(false);
+  const bookingsRequestGenRef = useRef(0);
 
   // Section (b): Pin edit state
   const [editingPinId, setEditingPinId] = useState<number | null>(null);
@@ -274,6 +290,31 @@ export function OwnerVenueDashboard({ venueId }: OwnerVenueDashboardProps) {
   const [newSpaceOrder, setNewSpaceOrder] = useState("0");
   const [creatingSpace, setCreatingSpace] = useState(false);
   const [createSpaceError, setCreateSpaceError] = useState<string | null>(null);
+
+  const bookingsSummary = useMemo(() => {
+    let confirmed = 0;
+    let pendingPayment = 0;
+    let completed = 0;
+    let inPersonTotalToman = 0;
+    for (const b of bookings) {
+      if (b.status === "CONFIRMED") {
+        confirmed += 1;
+        inPersonTotalToman += b.amount_in_person_toman;
+      } else if (b.status === "PENDING_PAYMENT") {
+        pendingPayment += 1;
+      } else if (b.status === "COMPLETED") {
+        completed += 1;
+        inPersonTotalToman += b.amount_in_person_toman;
+      }
+    }
+    return {
+      total: bookings.length,
+      confirmed,
+      pendingPayment,
+      completed,
+      inPersonTotalToman,
+    };
+  }, [bookings]);
 
   // Section (c): BlockedSlot manager state
   const dateOptions = useMemo(
@@ -420,34 +461,104 @@ export function OwnerVenueDashboard({ venueId }: OwnerVenueDashboardProps) {
     }
   }
 
-  async function retryBookings() {
+  function buildBookingQueryParams(
+    statusVal: string,
+    fromVal: string,
+    toVal: string,
+    offset = 0
+  ): ListOwnerVenueBookingsParams {
+    const params: ListOwnerVenueBookingsParams = {
+      limit: OWNER_BOOKINGS_PAGE_SIZE,
+      offset,
+    };
+    if (statusVal) params.status = statusVal;
+    if (fromVal) params.from_date = fromVal;
+    if (toVal) params.to_date = toVal;
+    return params;
+  }
+
+  async function fetchBookingsWithFilters(
+    statusVal: string,
+    fromVal: string,
+    toVal: string
+  ) {
+    if (fromVal && toVal && fromVal > toVal) {
+      return;
+    }
+    const reqGen = ++bookingsRequestGenRef.current;
+    setLoadingBookingsFilter(true);
     setBookingsError(null);
     try {
-      const bookingList = await listOwnerVenueBookings(venueId, {
-        limit: OWNER_BOOKINGS_PAGE_SIZE,
-        offset: 0,
-      });
+      const bookingList = await listOwnerVenueBookings(
+        venueId,
+        buildBookingQueryParams(statusVal, fromVal, toVal, 0)
+      );
+      if (bookingsRequestGenRef.current !== reqGen) return;
       setBookings(bookingList);
       setHasMoreBookings(bookingList.length >= OWNER_BOOKINGS_PAGE_SIZE);
     } catch {
+      if (bookingsRequestGenRef.current !== reqGen) return;
       setBookingsError("دریافت فهرست رزروها با خطا مواجه شد.");
+    } finally {
+      if (bookingsRequestGenRef.current === reqGen) {
+        setLoadingBookingsFilter(false);
+      }
     }
+  }
+
+  function handleBookingStatusChange(nextStatus: string) {
+    setBookingStatusFilter(nextStatus);
+    void fetchBookingsWithFilters(nextStatus, bookingFromDate, bookingToDate);
+  }
+
+  function handleBookingFromDateChange(nextFrom: string) {
+    setBookingFromDate(nextFrom);
+    void fetchBookingsWithFilters(bookingStatusFilter, nextFrom, bookingToDate);
+  }
+
+  function handleBookingToDateChange(nextTo: string) {
+    setBookingToDate(nextTo);
+    void fetchBookingsWithFilters(bookingStatusFilter, bookingFromDate, nextTo);
+  }
+
+  function handleSelectTodayBookings() {
+    const todayIso = getTehranDateIso(0);
+    setBookingFromDate(todayIso);
+    setBookingToDate(todayIso);
+    void fetchBookingsWithFilters(bookingStatusFilter, todayIso, todayIso);
+  }
+
+  function handleResetBookingFilters() {
+    setBookingStatusFilter("");
+    setBookingFromDate("");
+    setBookingToDate("");
+    void fetchBookingsWithFilters("", "", "");
+  }
+
+  async function retryBookings() {
+    await fetchBookingsWithFilters(bookingStatusFilter, bookingFromDate, bookingToDate);
   }
 
   async function handleLoadMoreBookings() {
     if (loadingMoreBookings || !hasMoreBookings) return;
+    if (bookingFromDate && bookingToDate && bookingFromDate > bookingToDate) return;
+    const reqGen = bookingsRequestGenRef.current;
     setLoadingMoreBookings(true);
     try {
-      const nextPage = await listOwnerVenueBookings(venueId, {
-        limit: OWNER_BOOKINGS_PAGE_SIZE,
-        offset: bookings.length,
-      });
+      const nextPage = await listOwnerVenueBookings(
+        venueId,
+        buildBookingQueryParams(bookingStatusFilter, bookingFromDate, bookingToDate, bookings.length)
+      );
+      if (bookingsRequestGenRef.current !== reqGen) return;
       setBookings((prev) => [...prev, ...nextPage]);
       setHasMoreBookings(nextPage.length >= OWNER_BOOKINGS_PAGE_SIZE);
     } catch {
+      if (bookingsRequestGenRef.current !== reqGen) return;
       setBookingsError("دریافت رزروهای بیشتر با خطا مواجه شد.");
     } finally {
-      setLoadingMoreBookings(false);
+      if (bookingsRequestGenRef.current === reqGen) {
+        setLoadingMoreBookings(false);
+      }
     }
   }
 
@@ -1020,6 +1131,11 @@ export function OwnerVenueDashboard({ venueId }: OwnerVenueDashboardProps) {
   const hasReadyPanorama = spaces.some((s) => s.panorama_status === "READY");
   const hasActivePin = pins.some((p) => p.is_active);
   const showSetupChecklist = venue.review_status === "DRAFT" || venue.review_status === "REJECTED";
+  const hasActiveBookingFilters = Boolean(bookingStatusFilter || bookingFromDate || bookingToDate);
+  const bookingDateRangeError =
+    bookingFromDate && bookingToDate && bookingFromDate > bookingToDate
+      ? "بازه تاریخ معتبر نیست؛ «از تاریخ» نمی‌تواند بعد از «تا تاریخ» باشد."
+      : null;
 
   return (
     <section className="space-y-8">
@@ -1034,6 +1150,9 @@ export function OwnerVenueDashboard({ venueId }: OwnerVenueDashboardProps) {
         </nav>
 
         <div className="flex flex-wrap items-center gap-1.5 text-xs font-heading">
+          <a href="#section-bookings" className="rounded-base border border-border bg-main/40 px-2.5 py-1 hover:bg-main">
+            رزروها ({bookings.length})
+          </a>
           <a href="#section-status" className="rounded-base border border-border bg-background px-2.5 py-1 hover:bg-main">
             وضعیت و اشتراک
           </a>
@@ -1048,9 +1167,6 @@ export function OwnerVenueDashboard({ venueId }: OwnerVenueDashboardProps) {
           </a>
           <a href="#section-blocks" className="rounded-base border border-border bg-background px-2.5 py-1 hover:bg-main">
             مسدودیت‌ها
-          </a>
-          <a href="#section-bookings" className="rounded-base border border-border bg-background px-2.5 py-1 hover:bg-main">
-            رزروها ({bookings.length})
           </a>
         </div>
       </div>
@@ -1191,6 +1307,250 @@ export function OwnerVenueDashboard({ venueId }: OwnerVenueDashboardProps) {
             ) : null}
           </CardContent>
         ) : null}
+      </Card>
+
+      {/* (e) Bookings Overview — Primary Operational Section */}
+      <Card id="section-bookings" className="border-2 border-border bg-secondary-background pt-0">
+        <CardHeader className="flex flex-wrap items-center justify-between gap-3 border-b-2 border-border bg-main/20 py-5 sm:flex-row">
+          <div className="space-y-1">
+            <div className="flex flex-wrap items-center gap-2">
+              <CalendarCheck className="size-5 text-foreground" strokeWidth={1.75} />
+              <CardTitle className="text-xl">نمای کلی رزروها</CardTitle>
+              <Badge variant="default" className="bg-background font-heading tabular-nums">
+                {bookingsSummary.total}
+                {hasMoreBookings ? "+" : ""} رزرو
+              </Badge>
+            </div>
+            <CardDescription className="text-foreground/80">
+              مشاهده و فیلتر رزروهای میزهای مجموعه بر اساس بازه تاریخ و وضعیت پرداخت
+            </CardDescription>
+          </div>
+          <Button
+            type="button"
+            variant="neutral"
+            size="sm"
+            disabled={loadingBookingsFilter}
+            onClick={() => void retryBookings()}
+            className="gap-1.5"
+          >
+            <RefreshCw className={`size-4 ${loadingBookingsFilter ? "animate-spin" : ""}`} strokeWidth={1.5} />
+            {loadingBookingsFilter ? "در حال به‌روزرسانی..." : "به‌روزرسانی"}
+          </Button>
+        </CardHeader>
+
+        <CardContent className="space-y-4">
+          {/* Summary Data Strip */}
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            <div className="rounded-base border-2 border-border bg-background p-3">
+              <div className="text-xs text-foreground/75">کل رزروهای فهرست</div>
+              <div className="mt-1 text-lg font-heading tabular-nums">
+                {bookingsSummary.total}
+                {hasMoreBookings ? "+" : ""}
+              </div>
+            </div>
+            <div className="rounded-base border-2 border-border bg-main/25 p-3">
+              <div className="text-xs text-foreground/75">رزروهای تایید شده</div>
+              <div className="mt-1 text-lg font-heading tabular-nums">{bookingsSummary.confirmed}</div>
+            </div>
+            <div className="rounded-base border-2 border-border bg-amber-100 p-3">
+              <div className="text-xs text-foreground/75">رزروهای در انتظار پرداخت</div>
+              <div className="mt-1 text-lg font-heading tabular-nums">
+                {bookingsSummary.pendingPayment}
+              </div>
+            </div>
+            <div className="rounded-base border-2 border-border bg-background p-3">
+              <div className="text-xs text-foreground/75">جمع پرداخت حضوری (تایید و تکمیل)</div>
+              <div className="mt-1 text-lg font-heading tabular-nums">
+                {formatToman(bookingsSummary.inPersonTotalToman)}
+              </div>
+            </div>
+          </div>
+
+          {/* Date & Status Filters */}
+          <div
+            role="region"
+            aria-label="فیلترهای رزروها"
+            className="flex flex-wrap items-end gap-3 rounded-base border-2 border-border bg-background p-4"
+          >
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor="owner-bookings-status-filter" className="text-xs">
+                وضعیت رزرو
+              </Label>
+              <Select
+                value={bookingStatusFilter || "all"}
+                onValueChange={(val) =>
+                  handleBookingStatusChange(!val || val === "all" ? "" : val)
+                }
+              >
+                <SelectTrigger
+                  id="owner-bookings-status-filter"
+                  aria-label="فیلتر وضعیت رزرو"
+                  className="min-w-[170px]"
+                >
+                  <SelectValue>
+                    {bookingStatusFilter
+                      ? getBookingStatusLabel(bookingStatusFilter)
+                      : "همه وضعیت‌ها"}
+                  </SelectValue>
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">همه وضعیت‌ها</SelectItem>
+                  {BOOKING_STATUS_OPTIONS.map((statusCode) => (
+                    <SelectItem key={statusCode} value={statusCode}>
+                      {getBookingStatusLabel(statusCode)}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor="owner-bookings-from-date" className="text-xs">
+                از تاریخ
+              </Label>
+              <JalaliDatePicker
+                id="owner-bookings-from-date"
+                ariaLabel="از تاریخ رزرو"
+                value={bookingFromDate}
+                onChange={handleBookingFromDateChange}
+              />
+            </div>
+
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor="owner-bookings-to-date" className="text-xs">
+                تا تاریخ
+              </Label>
+              <JalaliDatePicker
+                id="owner-bookings-to-date"
+                ariaLabel="تا تاریخ رزرو"
+                value={bookingToDate}
+                onChange={handleBookingToDateChange}
+              />
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <Button
+                type="button"
+                variant="neutral"
+                size="sm"
+                onClick={handleSelectTodayBookings}
+              >
+                رزروهای امروز
+              </Button>
+              {hasActiveBookingFilters ? (
+                <Button
+                  type="button"
+                  variant="neutral"
+                  size="sm"
+                  onClick={handleResetBookingFilters}
+                  className="gap-1.5 bg-red-100 text-red-950"
+                >
+                  <FilterX className="size-4" strokeWidth={1.5} />
+                  پاک کردن فیلترها
+                </Button>
+              ) : null}
+            </div>
+          </div>
+
+          {bookingDateRangeError ? (
+            <Alert className="bg-red-100 p-3 text-xs text-red-950">
+              <AlertDescription>{bookingDateRangeError}</AlertDescription>
+            </Alert>
+          ) : null}
+
+          {bookingsError ? (
+            <Alert className="flex flex-wrap items-center justify-between gap-2 bg-red-100 p-3 text-xs text-red-950">
+              <AlertDescription>{bookingsError}</AlertDescription>
+              <Button
+                type="button"
+                variant="neutral"
+                size="xs"
+                onClick={() => void retryBookings()}
+              >
+                تلاش مجدد رزروها
+              </Button>
+            </Alert>
+          ) : loadingBookingsFilter ? (
+            <p className="text-sm font-heading text-foreground/75">در حال بارگذاری رزروها...</p>
+          ) : bookings.length === 0 ? (
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-base border-2 border-border bg-background p-4">
+              <p className="text-sm text-foreground/75">
+                {hasActiveBookingFilters
+                  ? "رزروی با فیلترهای انتخاب‌شده یافت نشد."
+                  : "هنوز رزروی برای این مجموعه ثبت نشده است."}
+              </p>
+              {hasActiveBookingFilters ? (
+                <Button
+                  type="button"
+                  variant="neutral"
+                  size="xs"
+                  onClick={handleResetBookingFilters}
+                >
+                  نمایش همه رزروها
+                </Button>
+              ) : null}
+            </div>
+          ) : (
+            <div className="space-y-3">
+              <Table>
+                <TableHeader>
+                  <TableRow className="bg-main/25">
+                    <TableHead>شناسه</TableHead>
+                    <TableHead>وضعیت</TableHead>
+                    <TableHead>میز</TableHead>
+                    <TableHead>تاریخ و ساعت</TableHead>
+                    <TableHead>پرداخت آنلاین</TableHead>
+                    <TableHead>پرداخت حضوری</TableHead>
+                    <TableHead>شماره مشتری</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {bookings.map((b) => {
+                    const statusBadge = getBookingStatusBadge(b.status);
+                    return (
+                      <TableRow key={b.booking_id} className="bg-secondary-background">
+                        <TableCell className="font-heading">#{b.booking_id}</TableCell>
+                        <TableCell>
+                          <Badge variant="default" className={statusBadge.toneClass}>
+                            {statusBadge.label}
+                          </Badge>
+                        </TableCell>
+                        <TableCell>{b.table_number}</TableCell>
+                        <TableCell className="text-xs tabular-nums">
+                          {b.start_jalali || formatJalaliDate(b.start_at, { includeTime: true })}
+                        </TableCell>
+                        <TableCell className="tabular-nums">
+                          {formatToman(b.amount_online_toman)}
+                        </TableCell>
+                        <TableCell className="tabular-nums">
+                          {formatToman(b.amount_in_person_toman)}
+                        </TableCell>
+                        <TableCell className="text-xs font-mono" dir="ltr">
+                          {formatMaskedPhone(b.customer_phone_masked)}
+                        </TableCell>
+                      </TableRow>
+                    );
+                  })}
+                </TableBody>
+              </Table>
+
+              <div className="flex flex-wrap items-center justify-between gap-3 border-t-2 border-border pt-3 text-xs">
+                <span className="font-heading">نمایش {bookings.length} رزرو</span>
+                {hasMoreBookings ? (
+                  <Button
+                    type="button"
+                    variant="neutral"
+                    size="xs"
+                    disabled={loadingMoreBookings}
+                    onClick={() => void handleLoadMoreBookings()}
+                  >
+                    {loadingMoreBookings ? "در حال بارگذاری..." : "نمایش بیشتر"}
+                  </Button>
+                ) : null}
+              </div>
+            </div>
+          )}
+        </CardContent>
       </Card>
 
       {/* Review Status Panel */}
@@ -2210,14 +2570,14 @@ export function OwnerVenueDashboard({ venueId }: OwnerVenueDashboardProps) {
                 </div>
 
                 <div className="space-y-1">
-                  <Label className="text-xs">تاریخ (جلالی)</Label>
+                  <Label className="text-xs">تاریخ</Label>
                   <Select
                     value={selectedDate}
                     onValueChange={(val) => {
                       if (val) setSelectedDate(val);
                     }}
                   >
-                    <SelectTrigger aria-label="تاریخ (جلالی)">
+                    <SelectTrigger aria-label="تاریخ">
                       <SelectValue>{formatJalaliFromIsoDate(selectedDate)}</SelectValue>
                     </SelectTrigger>
                     <SelectContent>
@@ -2338,80 +2698,6 @@ export function OwnerVenueDashboard({ venueId }: OwnerVenueDashboardProps) {
                 </div>
               )}
             </>
-          )}
-        </CardContent>
-      </Card>
-
-      {/* (e) Bookings Overview (Read-only, masked phone, no money actions) */}
-      <Card id="section-bookings" className="bg-secondary-background">
-        <CardHeader>
-          <CardTitle className="text-lg">نمای کلی رزروها</CardTitle>
-        </CardHeader>
-        <CardContent>
-          {bookingsError ? (
-            <Alert className="flex flex-wrap items-center justify-between gap-2 bg-red-100 p-3 text-xs text-red-950">
-              <AlertDescription>{bookingsError}</AlertDescription>
-              <Button
-                type="button"
-                variant="neutral"
-                size="xs"
-                onClick={() => void retryBookings()}
-              >
-                تلاش مجدد رزروها
-              </Button>
-            </Alert>
-          ) : bookings.length === 0 ? (
-            <p className="text-sm text-foreground/70">هنوز رزروی برای این مجموعه ثبت نشده است.</p>
-          ) : (
-            <div className="space-y-3">
-              <Table>
-                <TableHeader>
-                  <TableRow className="bg-main/25">
-                    <TableHead>شناسه</TableHead>
-                    <TableHead>وضعیت</TableHead>
-                    <TableHead>میز</TableHead>
-                    <TableHead>تاریخ و ساعت (جلالی)</TableHead>
-                    <TableHead>پرداخت آنلاین</TableHead>
-                    <TableHead>پرداخت حضوری</TableHead>
-                    <TableHead>شماره مشتری</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {bookings.map((b) => (
-                    <TableRow key={b.booking_id} className="bg-secondary-background">
-                      <TableCell className="font-heading">#{b.booking_id}</TableCell>
-                      <TableCell className="text-xs font-heading">
-                        {getBookingStatusLabel(b.status)}
-                      </TableCell>
-                      <TableCell>{b.table_number}</TableCell>
-                      <TableCell className="text-xs">
-                        {b.start_jalali || formatJalaliDate(b.start_at, { includeTime: true })}
-                      </TableCell>
-                      <TableCell>{formatToman(b.amount_online_toman)}</TableCell>
-                      <TableCell>{formatToman(b.amount_in_person_toman)}</TableCell>
-                      <TableCell className="text-xs font-mono" dir="ltr">
-                        {formatMaskedPhone(b.customer_phone_masked)}
-                      </TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-
-              <div className="flex flex-wrap items-center justify-between gap-3 border-t-2 border-border pt-3 text-xs">
-                <span className="font-heading">نمایش {bookings.length} رزرو</span>
-                {hasMoreBookings ? (
-                  <Button
-                    type="button"
-                    variant="neutral"
-                    size="xs"
-                    disabled={loadingMoreBookings}
-                    onClick={() => void handleLoadMoreBookings()}
-                  >
-                    {loadingMoreBookings ? "در حال بارگذاری..." : "نمایش بیشتر"}
-                  </Button>
-                ) : null}
-              </div>
-            </div>
           )}
         </CardContent>
       </Card>

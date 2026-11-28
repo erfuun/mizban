@@ -135,7 +135,7 @@ def dashboard_callback(request: HttpRequest, context: dict[str, Any]) -> dict[st
                     _("کافه"),
                     _("میز"),
                     _("مشتری"),
-                    _("تاریخ جلالی"),
+                    _("تاریخ"),
                     _("مبلغ آنلاین"),
                     _("وضعیت"),
                 ],
