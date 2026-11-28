@@ -129,6 +129,7 @@ describe("Owner venue creation, space creation, and 360 studio", () => {
 
     await user.type(screen.getByLabelText("نام مجموعه"), "کافه جدید");
     await user.type(screen.getByLabelText("شهر"), "شیراز");
+    await user.click(await screen.findByRole("option", { name: /شیراز/ }));
     await user.click(screen.getByLabelText("نوع مجموعه"));
     await user.click(await screen.findByRole("option", { name: "رستوران" }));
     await user.type(screen.getByLabelText("آدرس"), "بلوار چمران");
@@ -189,6 +190,7 @@ describe("Owner venue creation, space creation, and 360 studio", () => {
     vi.mocked(updateOwnerVenue).mockResolvedValue({
       ...baseVenue,
       name: "کافه تست ویرایش‌شده",
+      city: "اصفهان",
     });
     vi.mocked(createOwnerSpace).mockResolvedValue({
       id: 22,
@@ -211,9 +213,22 @@ describe("Owner venue creation, space creation, and 360 studio", () => {
     const nameInput = screen.getByLabelText("نام مجموعه");
     await user.clear(nameInput);
     await user.type(nameInput, "کافه تست ویرایش‌شده");
+    const cityInput = screen.getByLabelText("شهر");
+    expect(cityInput).toHaveValue("تهران");
+    await user.click(screen.getByRole("button", { name: "پاک کردن شهر" }));
+    await user.type(cityInput, "اصفهان");
+    await user.click(await screen.findByRole("option", { name: /اصفهان/ }));
     await user.click(screen.getByRole("button", { name: "ذخیره تغییرات مجموعه" }));
 
-    await waitFor(() => expect(updateOwnerVenue).toHaveBeenCalledTimes(1));
+    await waitFor(() =>
+      expect(updateOwnerVenue).toHaveBeenCalledWith(
+        1,
+        expect.objectContaining({
+          name: "کافه تست ویرایش‌شده",
+          city: "اصفهان",
+        })
+      )
+    );
     expect(await screen.findByText("کافه تست ویرایش‌شده")).toBeInTheDocument();
 
     // Create a space and check studio link

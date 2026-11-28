@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import React, { useEffect, useState } from "react";
 import { Store } from "lucide-react";
 
+import { CityCombobox } from "@/components/CityCombobox";
 import { OwnerForbidden } from "@/components/OwnerForbidden";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -148,10 +149,10 @@ export default function NewOwnerVenuePage() {
 
               <div className="space-y-1.5">
                 <Label htmlFor="venue-city">شهر</Label>
-                <Input
+                <CityCombobox
                   id="venue-city"
                   value={city}
-                  onChange={(e) => setCity(e.target.value)}
+                  onChange={setCity}
                   placeholder="تهران"
                   required
                 />
