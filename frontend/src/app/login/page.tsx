@@ -6,13 +6,7 @@ import { KeyRound, Smartphone } from "lucide-react";
 
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { ApiError, otpRequest } from "@/lib/api";
@@ -100,7 +94,7 @@ function LoginForm() {
       } else if (verified.role === "VENUE_OWNER") {
         router.push("/owner");
       } else {
-        router.push("/");
+        router.push("/venues");
       }
     } catch (err) {
       if (err instanceof ApiError) {
@@ -124,9 +118,7 @@ function LoginForm() {
           )}
         </div>
         <CardTitle className="text-xl">ورود با شماره موبایل</CardTitle>
-        <CardDescription>
-          کد تایید یک‌بارمصرف به شماره موبایل شما ارسال می‌شود.
-        </CardDescription>
+        <CardDescription>کد تایید یک‌بارمصرف به شماره موبایل شما ارسال می‌شود.</CardDescription>
       </CardHeader>
 
       <CardContent className="space-y-4">

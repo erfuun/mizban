@@ -112,7 +112,7 @@ export default async function VenueDetailPage({
             ) : null}
           </div>
 
-          <Link href="/" className={buttonVariants({ variant: "neutral", size: "sm" })}>
+          <Link href="/venues" className={buttonVariants({ variant: "neutral", size: "sm" })}>
             <ArrowRight className="size-4" strokeWidth={1.5} />
             بازگشت به فهرست کافه‌ها
           </Link>
@@ -183,7 +183,9 @@ export default async function VenueDetailPage({
                         <Star className="size-3.5 fill-current" strokeWidth={1.5} />
                         {review.rating} از ۵
                       </Badge>
-                      <span className="text-foreground/70">{formatJalaliDate(review.created_at)}</span>
+                      <span className="text-foreground/70">
+                        {formatJalaliDate(review.created_at)}
+                      </span>
                     </div>
                   </div>
                   <p className="text-foreground/90">{review.text}</p>

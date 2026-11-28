@@ -82,10 +82,10 @@ export function Header() {
   const navLinks = (
     <>
       <Link
-        href="/"
-        className={getNavLinkClass(isActive("/") || isActive("/venues", true))}
+        href="/venues"
+        className={getNavLinkClass(isActive("/venues", true))}
         onClick={() => {
-          setPathname("/");
+          setPathname("/venues");
           setMobileOpen(false);
         }}
       >

@@ -105,10 +105,13 @@ export default function OwnerVenuesPage() {
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <Link href="/owner/venues/new" className={buttonVariants({ variant: "default", size: "sm" })}>
+          <Link
+            href="/owner/venues/new"
+            className={buttonVariants({ variant: "default", size: "sm" })}
+          >
             ثبت مجموعه جدید
           </Link>
-          <Link href="/" className={buttonVariants({ variant: "neutral", size: "sm" })}>
+          <Link href="/venues" className={buttonVariants({ variant: "neutral", size: "sm" })}>
             مشاهده صفحه عمومی
           </Link>
         </div>
@@ -127,7 +130,10 @@ export default function OwnerVenuesPage() {
         <Card className="space-y-4 bg-secondary-background p-8 text-center">
           <p className="text-sm font-heading text-foreground/75">{OWNER_EMPTY_VENUES_TEXT}</p>
           <div>
-            <Link href="/owner/venues/new" className={buttonVariants({ variant: "default", size: "sm" })}>
+            <Link
+              href="/owner/venues/new"
+              className={buttonVariants({ variant: "default", size: "sm" })}
+            >
               ثبت مجموعه جدید
             </Link>
           </div>

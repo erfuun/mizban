@@ -339,7 +339,7 @@ export default function MyBookingsPage() {
             مشاهده رزروها، رسید تفکیک‌شده، لغو رزرو و موجودی کیف پول درون‌برنامه‌ای
           </p>
         </div>
-        <Link href="/" className={buttonVariants({ variant: "neutral", size: "sm" })}>
+        <Link href="/venues" className={buttonVariants({ variant: "neutral", size: "sm" })}>
           مشاهده کافه‌ها
         </Link>
       </div>
