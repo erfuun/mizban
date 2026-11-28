@@ -31,6 +31,35 @@ function generateIdempotencyKey(bookingId: number): string {
   return `mizban-retry-${bookingId}-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
 }
 
+function formatTableLabel(tableNumber: string): string {
+  const trimmed = tableNumber.trim();
+  return trimmed.startsWith("میز") ? trimmed : `میز ${trimmed}`;
+}
+
+function formatReceiptProviderName(providerName: string): string {
+  switch (providerName.trim().toLowerCase()) {
+    case "sandbox":
+      return "درگاه آزمایشی (سندباکس)";
+    case "wallet":
+      return "کیف پول درون‌برنامه‌ای";
+    case "direct":
+      return "ثبت مستقیم";
+    default:
+      return providerName;
+  }
+}
+
+function formatReceiptTimeRange(receipt: SplitReceiptOut): string {
+  const datePrefix = `${receipt.jalali_date} `;
+  const start = receipt.jalali_start_datetime.startsWith(datePrefix)
+    ? receipt.jalali_start_datetime.slice(datePrefix.length)
+    : receipt.jalali_start_datetime;
+  const end = receipt.jalali_end_datetime.startsWith(datePrefix)
+    ? receipt.jalali_end_datetime.slice(datePrefix.length)
+    : receipt.jalali_end_datetime;
+  return `${start} تا ${end}`;
+}
+
 function BookingCallbackContent() {
   const searchParams = useSearchParams();
 
@@ -156,10 +185,21 @@ function BookingCallbackContent() {
   const isReceiptConfirmed = resolveCallbackReceiptConfirmed(receipt, receiptError);
 
   if (receipt && (isReceiptConfirmed || !hasExplicitFailure)) {
+    const tableLabel = formatTableLabel(receipt.table_number);
+    const paidOnlineLabel = /^paid online/i.test(receipt.paid_online.label)
+      ? "پرداخت آنلاین (۱۰۰٪ سهم پلتفرم)"
+      : receipt.paid_online.label;
+    const paidOnlineDescription = /^table reservation fee/i.test(receipt.paid_online.description)
+      ? `هزینه رزرو ${tableLabel}`
+      : receipt.paid_online.description;
+    const inPersonLabel = /^payable in person/i.test(receipt.payable_in_person.label)
+      ? "پرداخت حضوری در کافه"
+      : receipt.payable_in_person.label;
+
     return (
-      <Card className="mx-auto max-w-2xl bg-secondary-background">
+      <Card className="mx-auto max-w-2xl overflow-hidden bg-secondary-background pt-0">
         <CardHeader
-          className={`border-b-2 border-border space-y-2 ${
+          className={`space-y-2 border-b-2 border-border py-(--card-spacing) ${
             isReceiptConfirmed ? "bg-main/25" : "bg-amber-100"
           }`}
         >
@@ -171,34 +211,34 @@ function BookingCallbackContent() {
             </Alert>
           ) : (
             <Badge variant="default" className="bg-main gap-1.5 font-heading">
-              <CheckCircle2 className="size-4" strokeWidth={1.5} />
+              <CheckCircle2 className="size-4" strokeWidth={2} />
               رزرو تایید شد
             </Badge>
           )}
           <CardTitle className="text-xl tabular-nums">
-            رسید تفکیک‌شده رزرو #{receipt.booking_id}
+            رسید تفکیک‌شده رزرو <bdi dir="ltr">#{receipt.booking_id}</bdi>
           </CardTitle>
           <CardDescription className="text-foreground">
-            <bdi>{receipt.venue_name}</bdi>، میز {receipt.table_number}
+            <bdi>{receipt.venue_name}</bdi>، {tableLabel}
           </CardDescription>
           <p className="text-[13px] tabular-nums text-foreground/75">
-            تاریخ: {receipt.jalali_date} | بازه زمانی: {receipt.jalali_start_datetime} تا{" "}
-            {receipt.jalali_end_datetime}
+            تاریخ: <bdi dir="ltr">{receipt.jalali_date}</bdi> • بازه زمانی:{" "}
+            <bdi dir="ltr">{formatReceiptTimeRange(receipt)}</bdi>
           </p>
         </CardHeader>
 
         <CardContent className="space-y-4">
           <div className="space-y-2 rounded-base border-2 border-border bg-background p-4">
             <div className="flex items-center justify-between gap-2">
-              <h2 className="text-sm font-heading">{receipt.paid_online.label}</h2>
+              <h2 className="text-sm font-heading">{paidOnlineLabel}</h2>
               <span className="text-sm font-heading tabular-nums">
                 {formatToman(receipt.paid_online.amount_online_toman)}
               </span>
             </div>
-            <p className="text-[13px] text-foreground/80">{receipt.paid_online.description}</p>
+            <p className="text-[13px] text-foreground/80">{paidOnlineDescription}</p>
             {receipt.paid_online.provider_name ? (
               <p className="text-[13px] text-foreground/75">
-                درگاه پرداخت: {receipt.paid_online.provider_name}
+                درگاه پرداخت: {formatReceiptProviderName(receipt.paid_online.provider_name)}
               </p>
             ) : null}
             {receipt.paid_online.card_pan_masked ? (
@@ -213,9 +253,7 @@ function BookingCallbackContent() {
 
           <div className="space-y-2 rounded-base border-2 border-border bg-background p-4">
             <div className="flex items-center justify-between gap-2">
-              <h2 className="text-sm font-heading">
-                {receipt.payable_in_person.label} (پرداخت حضوری در کافه)
-              </h2>
+              <h2 className="text-sm font-heading">{inPersonLabel}</h2>
               <span className="text-sm font-heading tabular-nums">
                 {formatToman(receipt.payable_in_person.total_in_person_toman)}
               </span>
@@ -313,10 +351,10 @@ function BookingCallbackContent() {
   const showRefundNotice = refundRequired === "true" || refundRequired === "1";
 
   return (
-    <Card className="mx-auto max-w-xl bg-secondary-background">
-      <CardHeader className="border-b-2 border-border bg-red-100">
+    <Card className="mx-auto max-w-xl overflow-hidden bg-secondary-background pt-0">
+      <CardHeader className="border-b-2 border-border bg-red-100 py-(--card-spacing)">
         <div className="mb-1 inline-flex size-10 items-center justify-center rounded-base border-2 border-border bg-secondary-background">
-          <XCircle className="size-5 text-red-700" strokeWidth={1.5} />
+          <XCircle className="size-5 text-red-700" strokeWidth={2} />
         </div>
         <CardTitle className="text-lg text-red-900">
           {isTimeout ? "زمان پرداخت در درگاه به پایان رسید" : "پرداخت آنلاین ناموفق بود"}

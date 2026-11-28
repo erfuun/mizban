@@ -941,4 +941,56 @@ describe("F-01 booking-journey fixes", () => {
     expect(screen.queryByRole("button", { name: "لغو رزرو" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "تکمیل پرداخت" })).not.toBeInTheDocument();
   });
+
+  it("renders confirmed callback receipt in clean Persian without top header gap or duplicate میز", async () => {
+    mockSearchParams = new URLSearchParams("booking_id=3&booking_status=CONFIRMED&venue=real-cafe");
+    mockedGetBookingReceipt.mockResolvedValueOnce({
+      ...makeReceipt(3),
+      venue_name: "کافه واقعی – توسعه",
+      venue_slug: "real-cafe",
+      table_number: "میز ۲ (پنجره وسط)",
+      jalali_date: "1405/09/09",
+      jalali_start_datetime: "1405/09/09 17:00",
+      jalali_end_datetime: "1405/09/09 18:30",
+      paid_online: {
+        label: "Paid online (100% platform share)",
+        description: "Table reservation fee (میز ۲ (پنجره وسط))",
+        amount_online_toman: 75_000,
+        provider_name: "sandbox",
+        card_pan_masked: "603799******1234",
+      },
+      payable_in_person: {
+        label: "Payable in person at the venue",
+        items: [],
+        total_in_person_toman: 0,
+      },
+      total_online_toman: 75_000,
+      total_in_person_toman: 0,
+      grand_total_toman: 75_000,
+    });
+
+    const { container } = render(React.createElement(BookingCallbackPage));
+
+    expect(await screen.findByText("رزرو تایید شد")).toBeInTheDocument();
+    const card = container.querySelector("[data-slot='card']");
+    const header = container.querySelector("[data-slot='card-header']");
+    expect(card?.className).toContain("overflow-hidden");
+    expect(card?.className).toContain("pt-0");
+    expect(header?.className).toContain("py-(--card-spacing)");
+
+    expect(
+      screen.getByText(
+        (_, el) =>
+          el?.getAttribute("data-slot") === "card-description" &&
+          el.textContent === "کافه واقعی – توسعه، میز ۲ (پنجره وسط)"
+      )
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/میز میز/)).not.toBeInTheDocument();
+    expect(screen.getByText("پرداخت آنلاین (۱۰۰٪ سهم پلتفرم)")).toBeInTheDocument();
+    expect(screen.getByText("هزینه رزرو میز ۲ (پنجره وسط)")).toBeInTheDocument();
+    expect(screen.getByText("درگاه پرداخت: درگاه آزمایشی (سندباکس)")).toBeInTheDocument();
+    expect(screen.getByText("پرداخت حضوری در کافه")).toBeInTheDocument();
+    expect(screen.getByText("17:00 تا 18:30")).toBeInTheDocument();
+    expect(screen.queryByText(/Paid online|Payable in person|Table reservation fee|sandbox/)).not.toBeInTheDocument();
+  });
 });
