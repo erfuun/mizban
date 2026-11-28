@@ -31,10 +31,12 @@ import {
   getFinancialReport,
   type FinancialReportOut,
   type FinancialReportPaymentRowOut,
+  type FinancialReportSubscriptionRowOut,
   type FinancialReportWalletRowOut,
 } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { formatJalaliDate } from "@/lib/jalali";
+import { getSubscriptionPaymentStatusLabel } from "@/lib/owner";
 import { formatToman } from "@/lib/panorama";
 
 const PAGE_SIZE = 50;
@@ -101,13 +103,22 @@ export default function AdminFinancialReportPage() {
   const [report, setReport] = useState<FinancialReportOut | null>(null);
   const [paymentRows, setPaymentRows] = useState<FinancialReportPaymentRowOut[]>([]);
   const [walletRows, setWalletRows] = useState<FinancialReportWalletRowOut[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [subscriptionRows, setSubscriptionRows] = useState<FinancialReportSubscriptionRowOut[]>([]);
+  const [settledKey, setSettledKey] = useState("");
   const [loadingMore, setLoadingMore] = useState(false);
   const [hasMore, setHasMore] = useState(false);
   const [forbidden, setForbidden] = useState(false);
-  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [errorState, setErrorState] = useState<{ key: string; message: string | null }>({
+    key: "",
+    message: null,
+  });
   const [reloadNonce, setReloadNonce] = useState(0);
   const filterGenRef = useRef(0);
+
+  const requestKey =
+    !authLoading && user ? `${fromDate}|${toDate}|${paymentStatus}|${reloadNonce}` : "";
+  const loading = Boolean(requestKey && settledKey !== requestKey);
+  const errorMessage = errorState.key === requestKey ? errorState.message : null;
 
   useEffect(() => {
     if (authLoading) return;
@@ -117,9 +128,8 @@ export default function AdminFinancialReportPage() {
     }
 
     let active = true;
+    const reqKey = requestKey;
     filterGenRef.current += 1;
-    setLoading(true);
-    setErrorMessage(null);
 
     getFinancialReport({
       ...(fromDate ? { from_date: fromDate } : {}),
@@ -133,10 +143,14 @@ export default function AdminFinancialReportPage() {
         setReport(data);
         setPaymentRows(data.payments.rows);
         setWalletRows(data.wallet.rows);
+        setSubscriptionRows(data.subscriptions.rows);
         setHasMore(
-          data.payments.rows.length === PAGE_SIZE || data.wallet.rows.length === PAGE_SIZE
+          data.payments.rows.length === PAGE_SIZE ||
+            data.wallet.rows.length === PAGE_SIZE ||
+            data.subscriptions.rows.length === PAGE_SIZE
         );
         setForbidden(false);
+        setErrorState({ key: reqKey, message: null });
       })
       .catch((err) => {
         if (!active) return;
@@ -146,26 +160,31 @@ export default function AdminFinancialReportPage() {
         }
         if (err instanceof ApiError && (err.status === 403 || err.errorCode === "FORBIDDEN")) {
           setForbidden(true);
-          setErrorMessage(mapFinancialReportErrorToPersian(err));
+          setErrorState({ key: reqKey, message: mapFinancialReportErrorToPersian(err) });
           return;
         }
-        setErrorMessage(mapFinancialReportErrorToPersian(err));
+        setErrorState({ key: reqKey, message: mapFinancialReportErrorToPersian(err) });
       })
       .finally(() => {
-        if (active) setLoading(false);
+        if (active) setSettledKey(reqKey);
       });
 
     return () => {
       active = false;
     };
-  }, [authLoading, user, fromDate, toDate, paymentStatus, router, reloadNonce]);
+  }, [authLoading, user, fromDate, toDate, paymentStatus, router, requestKey]);
 
   async function handleShowMore() {
     const gen = filterGenRef.current;
+    const reqKey = requestKey;
     setLoadingMore(true);
-    setErrorMessage(null);
+    setErrorState({ key: reqKey, message: null });
     try {
-      const nextOffset = Math.max(paymentRows.length, walletRows.length);
+      const nextOffset = Math.max(
+        paymentRows.length,
+        walletRows.length,
+        subscriptionRows.length
+      );
       const data = await getFinancialReport({
         ...(fromDate ? { from_date: fromDate } : {}),
         ...(toDate ? { to_date: toDate } : {}),
@@ -177,12 +196,15 @@ export default function AdminFinancialReportPage() {
       setReport(data);
       setPaymentRows((prev) => [...prev, ...data.payments.rows]);
       setWalletRows((prev) => [...prev, ...data.wallet.rows]);
+      setSubscriptionRows((prev) => [...prev, ...data.subscriptions.rows]);
       setHasMore(
-        data.payments.rows.length === PAGE_SIZE || data.wallet.rows.length === PAGE_SIZE
+        data.payments.rows.length === PAGE_SIZE ||
+          data.wallet.rows.length === PAGE_SIZE ||
+          data.subscriptions.rows.length === PAGE_SIZE
       );
     } catch (err) {
       if (filterGenRef.current !== gen) return;
-      setErrorMessage(mapFinancialReportErrorToPersian(err));
+      setErrorState({ key: reqKey, message: mapFinancialReportErrorToPersian(err) });
     } finally {
       if (filterGenRef.current === gen) {
         setLoadingMore(false);
@@ -471,11 +493,50 @@ export default function AdminFinancialReportPage() {
                   <div className="mt-1 font-heading">{report.subscriptions.count}</div>
                 </div>
               </div>
-              {report.subscriptions.rows.length === 0 ? (
+              {subscriptionRows.length === 0 ? (
                 <p className="text-sm text-foreground/70">
                   هنوز پرداخت آنلاین اشتراکی ثبت نشده است.
                 </p>
-              ) : null}
+              ) : (
+                <Table>
+                  <TableHeader>
+                    <TableRow className="bg-main/25">
+                      <TableHead>شناسه</TableHead>
+                      <TableHead>مجموعه</TableHead>
+                      <TableHead>طرح</TableHead>
+                      <TableHead>شناسه مالک</TableHead>
+                      <TableHead>درگاه</TableHead>
+                      <TableHead>مبلغ</TableHead>
+                      <TableHead>وضعیت</TableHead>
+                      <TableHead>تاریخ</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {subscriptionRows.map((row) => (
+                      <TableRow key={row.id} className="bg-secondary-background">
+                        <TableCell className="font-mono text-xs">{row.id}</TableCell>
+                        <TableCell className="font-heading">#{row.venue_id}</TableCell>
+                        <TableCell className="font-heading">{row.plan_name}</TableCell>
+                        <TableCell>{row.owner_id}</TableCell>
+                        <TableCell className="text-xs">
+                          {row.provider_name === "direct"
+                            ? "فعال‌سازی مستقیم"
+                            : row.provider_name}
+                        </TableCell>
+                        <TableCell className="font-heading">
+                          {row.amount_toman === 0 ? "رایگان" : formatToman(row.amount_toman)}
+                        </TableCell>
+                        <TableCell className="text-xs font-heading">
+                          {getSubscriptionPaymentStatusLabel(row.status)}
+                        </TableCell>
+                        <TableCell className="text-xs text-foreground/75">
+                          {formatJalaliDate(row.created_at, { includeTime: true })}
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              )}
             </CardContent>
           </Card>
 

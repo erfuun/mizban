@@ -274,4 +274,102 @@ describe("T-040 frontend: Admin financial report page & Header", () => {
     expect(alert.textContent).not.toContain("FORBIDDEN");
     expect(alert.textContent).toContain("فقط مدیران کل پلتفرم");
   });
+
+  it("renders report.subscriptions.rows table columns and appends rows on نمایش ردیف‌های بیشتر", async () => {
+    const user = userEvent.setup();
+    const firstPageSubRows = Array.from({ length: 50 }, (_, idx) => ({
+      id: 300 + idx,
+      venue_id: 610 + idx,
+      plan_id: 1,
+      plan_name: idx === 0 ? "طرح طلایی" : `طرح ${idx}`,
+      owner_id: 740 + idx,
+      provider_name: idx === 0 ? "sandbox" : "direct",
+      amount_toman: idx === 0 ? 250_000 : 100_000,
+      status: "SUCCESS",
+      venue_subscription_id: 700 + idx,
+      created_at: "2026-11-28T08:00:00Z",
+    }));
+    const secondPageSubRows = [
+      {
+        id: 399,
+        venue_id: 699,
+        plan_id: 2,
+        plan_name: "طرح نقره‌ای صفحه دوم",
+        owner_id: 888,
+        provider_name: "sandbox",
+        amount_toman: 120_000,
+        status: "FAILED",
+        venue_subscription_id: null,
+        created_at: "2026-11-27T08:00:00Z",
+      },
+    ];
+
+    mockedGetFinancialReport
+      .mockResolvedValueOnce(
+        makeReport({
+          subscriptions: {
+            total_toman: 5_150_000,
+            count: 51,
+            rows: firstPageSubRows,
+          },
+        })
+      )
+      .mockResolvedValueOnce(
+        makeReport({
+          payments: {
+            total_toman: 300_000,
+            count: 3,
+            counts_by_status: {
+              INITIATED: 0,
+              PENDING: 0,
+              SUCCESS: 2,
+              FAILED: 1,
+              TIMEOUT: 0,
+            },
+            rows: [],
+          },
+          wallet: {
+            total_credit_toman: 150_000,
+            total_debit_toman: 40_000,
+            count: 1,
+            rows: [],
+          },
+          subscriptions: {
+            total_toman: 5_150_000,
+            count: 51,
+            rows: secondPageSubRows,
+          },
+        })
+      );
+
+    render(React.createElement(AdminFinancialReportPage));
+
+    expect(await screen.findByText("طرح طلایی")).toBeInTheDocument();
+    expect(screen.getByText("300")).toBeInTheDocument();
+    expect(screen.getByText("#610")).toBeInTheDocument();
+    expect(screen.getByText("740")).toBeInTheDocument();
+    expect(screen.getByText("۲۵۰٬۰۰۰ تومان")).toBeInTheDocument();
+    expect(screen.getByText("۵٬۱۵۰٬۰۰۰ تومان")).toBeInTheDocument();
+    // Persian status label (never raw SUCCESS)
+    expect(screen.getAllByText("موفق").length).toBeGreaterThan(0);
+    expect(document.body.textContent).not.toContain("SUCCESS");
+    // Jalali timestamp formatted for 2026-11-28T08:00:00Z in Asia/Tehran
+    expect(screen.getAllByText(/۱۴۰۵\/۰۹\/۰۷/).length).toBeGreaterThan(0);
+
+    const showMoreBtn = screen.getByRole("button", { name: "نمایش ردیف‌های بیشتر" });
+    await user.click(showMoreBtn);
+
+    await waitFor(() =>
+      expect(mockedGetFinancialReport).toHaveBeenLastCalledWith({
+        limit: 50,
+        offset: 50,
+      })
+    );
+    expect(await screen.findByText("طرح نقره‌ای صفحه دوم")).toBeInTheDocument();
+    expect(screen.getByText("#699")).toBeInTheDocument();
+    expect(screen.getByText("۱۲۰٬۰۰۰ تومان")).toBeInTheDocument();
+    expect(screen.getByText("ناموفق")).toBeInTheDocument();
+    // Row from first page is still present (appended, not replaced)
+    expect(screen.getByText("طرح طلایی")).toBeInTheDocument();
+  });
 });

@@ -2,13 +2,13 @@
 
 import Link from "next/link";
 import React from "react";
-import { BarChart3, LayoutDashboard, MessageSquare, Store } from "lucide-react";
+import { BarChart3, CreditCard, LayoutDashboard, MessageSquare, Store } from "lucide-react";
 
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
 
 export interface AdminNavProps {
-  current: "overview" | "venues" | "reviews" | "financial";
+  current: "overview" | "venues" | "reviews" | "subscriptions" | "financial";
   pendingVenuesCount?: number;
 }
 
@@ -29,6 +29,7 @@ export function AdminNav({ current, pendingVenuesCount }: AdminNavProps) {
       badge: pendingVenuesCount,
     },
     { key: "reviews", href: "/admin/reviews", label: "مدیریت نظرها", icon: MessageSquare },
+    { key: "subscriptions", href: "/admin/subscriptions", label: "اشتراک‌ها", icon: CreditCard },
     { key: "financial", href: "/admin/financial-report", label: "گزارش مالی", icon: BarChart3 },
   ];
 

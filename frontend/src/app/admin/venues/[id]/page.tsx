@@ -51,8 +51,8 @@ export default function AdminVenueReviewDetailPage() {
   const [selectedSpaceId, setSelectedSpaceId] = useState<number | null>(null);
   const [preview, setPreview] = useState<OwnerPanoramaPreviewOut | null>(null);
   const [selectedPinId, setSelectedPinId] = useState<number | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [forbidden, setForbidden] = useState(false);
+  const [loadedKey, setLoadedKey] = useState("");
+  const [apiForbidden, setApiForbidden] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
 
@@ -60,25 +60,22 @@ export default function AdminVenueReviewDetailPage() {
   const [rejectReason, setRejectReason] = useState("");
   const [mutating, setMutating] = useState(false);
 
+  const isNonAdmin = Boolean(!authLoading && user && user.role !== "ADMIN");
+  const forbidden = isNonAdmin || apiForbidden;
+  const requestKey = !authLoading && user && user.role === "ADMIN" && validId ? String(venueId) : "";
+  const loading = Boolean(requestKey && loadedKey !== requestKey);
+  const displayError = !validId ? "شناسه مجموعه نامعتبر است." : errorMessage;
+
   useEffect(() => {
     if (authLoading) return;
     if (!user) {
       router.replace(`/login?next=${encodeURIComponent(`/admin/venues/${params.id}`)}`);
       return;
     }
-    if (user.role !== "ADMIN") {
-      setForbidden(true);
-      setLoading(false);
-      return;
-    }
-    if (!validId) {
-      setErrorMessage("شناسه مجموعه نامعتبر است.");
-      setLoading(false);
-      return;
-    }
+    if (!requestKey) return;
 
     let active = true;
-    setLoading(true);
+    const reqKey = requestKey;
     Promise.all([
       getOwnerVenue(venueId),
       getOwnerVenueSubscription(venueId).catch(() => null),
@@ -99,19 +96,19 @@ export default function AdminVenueReviewDetailPage() {
       .catch((err) => {
         if (!active) return;
         if (err instanceof ApiError && err.status === 403) {
-          setForbidden(true);
+          setApiForbidden(true);
           return;
         }
         setErrorMessage(err instanceof ApiError ? err.message : "دریافت جزئیات مجموعه ناموفق بود.");
       })
       .finally(() => {
-        if (active) setLoading(false);
+        if (active) setLoadedKey(reqKey);
       });
 
     return () => {
       active = false;
     };
-  }, [authLoading, user, validId, venueId, params.id, router]);
+  }, [authLoading, user, requestKey, venueId, params.id, router]);
 
   async function handleSelectSpace(spaceId: number) {
     setSelectedSpaceId(spaceId);
@@ -209,7 +206,7 @@ export default function AdminVenueReviewDetailPage() {
     return (
       <section className="space-y-6">
         <Alert className="bg-red-100 text-red-950">
-          <AlertDescription>{errorMessage ?? "مجموعه یافت نشد."}</AlertDescription>
+          <AlertDescription>{displayError ?? "مجموعه یافت نشد."}</AlertDescription>
         </Alert>
       </section>
     );
@@ -380,12 +377,20 @@ export default function AdminVenueReviewDetailPage() {
             <div className="text-xs text-foreground/80">
               افزودنی‌های طراحی: {venue.design_addons.length} مورد
             </div>
-            <Link
-              href={`/owner/venues/${venue.id}`}
-              className={buttonVariants({ variant: "neutral", size: "xs" })}
-            >
-              باز کردن نمای کامل مدیریتی مالک
-            </Link>
+            <div className="flex flex-wrap gap-2">
+              <Link
+                href={`/admin/subscriptions?venue_id=${venue.id}`}
+                className={buttonVariants({ variant: "default", size: "xs" })}
+              >
+                مدیریت / فعال‌سازی اشتراک
+              </Link>
+              <Link
+                href={`/owner/venues/${venue.id}`}
+                className={buttonVariants({ variant: "neutral", size: "xs" })}
+              >
+                باز کردن نمای کامل مدیریتی مالک
+              </Link>
+            </div>
           </CardContent>
         </Card>
       </div>
