@@ -129,6 +129,30 @@ class InactiveSubscriptionPlanError(DomainError):
     default_message = "Cannot activate an inactive subscription plan."
 
 
+class SubscriptionPlanAlreadyExistsError(DomainError):
+    """A subscription plan with this name already exists."""
+
+    error_code = "SUBSCRIPTION_PLAN_ALREADY_EXISTS"
+    status_code = 409
+    default_message = "A subscription plan with this name already exists."
+
+
+class VenueNotApprovedForSubscriptionError(DomainError):
+    """Only approved venues can purchase or claim a subscription."""
+
+    error_code = "VENUE_NOT_APPROVED_FOR_SUBSCRIPTION"
+    status_code = 409
+    default_message = "Venue must be approved before purchasing a subscription."
+
+
+class FreePlanAlreadyClaimedError(DomainError):
+    """A free subscription plan can only be claimed once per venue."""
+
+    error_code = "FREE_PLAN_ALREADY_CLAIMED"
+    status_code = 409
+    default_message = "This free subscription plan has already been claimed for this venue."
+
+
 class TableNotBookableError(DomainError):
     """Table is inactive or not available."""
 

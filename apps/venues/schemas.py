@@ -192,3 +192,70 @@ class VenueAdminItemOut(Schema):
     slug: str
     is_approved: bool
     review_status: str
+
+
+class SubscriptionPlanOut(Schema):
+    """Subscription plan representation for owner and admin APIs."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    id: int
+    name: str
+    duration_days: int
+    price_toman: int
+    is_active: bool
+
+
+class _SubscriptionPlanInBase(Schema):
+    """Shared validation for admin subscription plan create/update payloads."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    name: str = Field(min_length=1, max_length=100)
+    duration_days: StrictInt = Field(gt=0, le=3650)
+    price_toman: StrictInt = Field(ge=0, le=9_223_372_036_854_775_807)
+
+    @field_validator("name")
+    @classmethod
+    def _validate_name(cls, value: str) -> str:
+        cleaned = value.strip()
+        if not cleaned:
+            raise ValueError("Subscription plan name cannot be blank.")
+        return cleaned
+
+
+class SubscriptionPlanCreateIn(_SubscriptionPlanInBase):
+    """Admin payload for creating a subscription plan."""
+
+    is_active: bool = True
+
+
+class SubscriptionPlanUpdateIn(_SubscriptionPlanInBase):
+    """Admin payload for updating an existing subscription plan."""
+
+    is_active: bool
+
+
+class VenueSubscriptionActivateIn(Schema):
+    """Admin payload for manually activating or extending a venue subscription."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    plan_id: StrictInt = Field(gt=0)
+    note: str = Field(default="", max_length=500)
+
+
+class VenueSubscriptionActivationOut(Schema):
+    """Result payload after manual admin subscription activation."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    id: int
+    venue_id: int
+    plan_id: int
+    plan_name: str
+    starts_at: datetime
+    expires_at: datetime
+    jalali_expires_at: str
+    note: str
+    created_at: datetime

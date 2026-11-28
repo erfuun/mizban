@@ -12,7 +12,7 @@ from django.db.models.functions import Coalesce
 from django.utils import timezone
 
 from apps.accounts.models import UserRole
-from apps.billing.models import PaymentStatus, PaymentTransaction
+from apps.billing.models import PaymentStatus, PaymentTransaction, SubscriptionPayment
 from apps.wallets.models import WalletTransaction, WalletTransactionType
 from core.jalali import TEHRAN
 
@@ -146,6 +146,47 @@ def get_financial_report(
         )[clamped_offset : clamped_offset + clamped_limit]
     ]
 
+    # Subscriptions section (sums SUCCESS only over date range; payment_status filters count & rows)
+    sub_range_qs = SubscriptionPayment.objects.filter(**date_filters)
+    sub_total_toman = int(
+        sub_range_qs.filter(status=PaymentStatus.SUCCESS).aggregate(
+            total=Coalesce(Sum("amount_toman"), 0)
+        )["total"]
+        or 0
+    )
+    sub_list_qs = (
+        sub_range_qs.filter(status=payment_status)
+        if payment_status is not None
+        else sub_range_qs
+    )
+    sub_count = sub_list_qs.count()
+    sub_rows = [
+        {
+            "id": r["id"],
+            "venue_id": r["venue_id"],
+            "plan_id": r["plan_id"],
+            "plan_name": r["plan__name"],
+            "owner_id": r["owner_id"],
+            "provider_name": r["provider_name"],
+            "amount_toman": r["amount_toman"],
+            "status": r["status"],
+            "venue_subscription_id": r["venue_subscription_id"],
+            "created_at": r["created_at"],
+        }
+        for r in sub_list_qs.order_by("-created_at", "-id").values(
+            "id",
+            "venue_id",
+            "plan_id",
+            "plan__name",
+            "owner_id",
+            "provider_name",
+            "amount_toman",
+            "status",
+            "venue_subscription_id",
+            "created_at",
+        )[clamped_offset : clamped_offset + clamped_limit]
+    ]
+
     return {
         "payments": {
             "total_toman": total_toman,
@@ -160,8 +201,8 @@ def get_financial_report(
             "rows": wallet_rows,
         },
         "subscriptions": {
-            "total_toman": 0,
-            "count": 0,
-            "rows": [],
+            "total_toman": sub_total_toman,
+            "count": sub_count,
+            "rows": sub_rows,
         },
     }

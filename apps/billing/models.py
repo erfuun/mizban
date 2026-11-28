@@ -177,3 +177,136 @@ class PaymentTransaction(models.Model):
             update_fields.append(key)
         if self.pk:
             self.save(update_fields=update_fields)
+
+
+class SubscriptionPayment(models.Model):
+    """An online payment transaction for a venue subscription purchase."""
+
+    venue = models.ForeignKey(
+        "venues.Venue",
+        on_delete=models.PROTECT,
+        related_name="subscription_payments",
+        help_text="The venue this subscription payment is for.",
+    )
+    plan = models.ForeignKey(
+        "venues.SubscriptionPlan",
+        on_delete=models.PROTECT,
+        related_name="subscription_payments",
+        help_text="The subscription plan being purchased.",
+    )
+    owner = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name="subscription_payments",
+        help_text="Venue owner paying for the subscription.",
+    )
+    venue_subscription = models.OneToOneField(
+        "venues.VenueSubscription",
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="payment",
+        help_text="Activated venue subscription created upon payment verification.",
+    )
+    amount_toman = models.BigIntegerField(
+        help_text="Subscription payment amount in integer Toman.",
+    )
+    currency = models.CharField(
+        max_length=10,
+        default="TOMAN",
+        help_text="Currency identifier (default: TOMAN).",
+    )
+    status = models.CharField(
+        max_length=20,
+        choices=PaymentStatus.choices,
+        default=PaymentStatus.INITIATED,
+        db_index=True,
+    )
+    provider_name = models.CharField(
+        max_length=50,
+        default="sandbox",
+        db_index=True,
+        help_text="Gateway provider name for factory lookup (e.g. sandbox).",
+    )
+    provider_reference = models.CharField(
+        max_length=255,
+        null=True,
+        blank=True,
+        db_index=True,
+        help_text="Gateway authority or reference token (unique when set).",
+    )
+    idempotency_key = models.CharField(
+        max_length=100,
+        unique=True,
+        db_index=True,
+        help_text="Unique client or service idempotency token.",
+    )
+    redirect_url = models.TextField(
+        blank=True,
+        default="",
+        help_text="Gateway payment URL for client browser redirection.",
+    )
+    tracking_code = models.CharField(
+        max_length=100,
+        blank=True,
+        default="",
+        help_text="Reference/tracking code issued by gateway on successful settlement.",
+    )
+    card_pan_masked = models.CharField(
+        max_length=30,
+        blank=True,
+        default="",
+        help_text="Masked card PAN (e.g. 603799******1234) - never store raw PCI data.",
+    )
+    error_message = models.TextField(
+        blank=True,
+        default="",
+        help_text="Error message or failure reason if transaction failed.",
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+    verified_at = models.DateTimeField(
+        null=True,
+        blank=True,
+        help_text="Timestamp when gateway verification was completed.",
+    )
+
+    class Meta:
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(amount_toman__gte=0),
+                name="sub_pay_amount_non_negative",
+            ),
+            models.UniqueConstraint(
+                fields=["provider_reference"],
+                condition=models.Q(provider_reference__isnull=False),
+                name="unique_sub_pay_provider_reference",
+            ),
+        ]
+        indexes = [
+            models.Index(fields=["venue", "status"], name="idx_subpay_venue_status"),
+            models.Index(fields=["owner", "status"], name="idx_subpay_owner_status"),
+            models.Index(fields=["created_at"], name="idx_subpay_created_at"),
+            models.Index(fields=["status", "created_at"], name="idx_subpay_status_created_at"),
+        ]
+
+    def __str__(self) -> str:
+        return (
+            f"SubscriptionPayment(id={self.pk}, venue={self.venue_id}, "
+            f"plan={self.plan_id}, amount={self.amount_toman} {self.currency}, status={self.status})"
+        )
+
+    def transition_to(self, new_status: str, **kwargs: Any) -> None:
+        """Validate and apply state transition."""
+        allowed = VALID_PAYMENT_TRANSITIONS.get(self.status, set())
+        if new_status not in allowed:
+            raise InvalidStatusTransitionError(
+                f"Cannot transition subscription payment {self.pk or 'new'} from {self.status} to {new_status}"
+            )
+        self.status = new_status
+        update_fields = ["status", "updated_at"]
+        for key, value in kwargs.items():
+            setattr(self, key, value)
+            update_fields.append(key)
+        if self.pk:
+            self.save(update_fields=update_fields)

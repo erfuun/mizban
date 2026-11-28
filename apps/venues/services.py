@@ -35,6 +35,7 @@ from apps.venues.models import (
 from core.exceptions import (
     AddonInUseError,
     InactiveSubscriptionPlanError,
+    SubscriptionPlanAlreadyExistsError,
     VenueNotSubmittableError,
 )
 from core.jalali import format_jalali
@@ -421,6 +422,7 @@ def activate_subscription(
     activated_by: Any,
     note: str = "",
     now: datetime | None = None,
+    allow_inactive_plan: bool = False,
 ) -> VenueSubscription:
     """Manually activate or stack a subscription window for a venue (Decision 5 / Task T-025).
 
@@ -442,7 +444,7 @@ def activate_subscription(
         if not plan_obj:
             raise Http404("Subscription plan not found.")
 
-        if not plan_obj.is_active:
+        if not allow_inactive_plan and not plan_obj.is_active:
             raise InactiveSubscriptionPlanError(
                 "Cannot activate an inactive subscription plan.",
                 details={"plan_id": plan_obj.id, "plan_name": plan_obj.name},
@@ -511,19 +513,32 @@ def get_owner_venue_subscription(
             "has_ever_subscribed": False,
         }
 
-    is_active = latest.starts_at <= current_time < latest.expires_at
-    days_remaining = (
-        max(0, math.ceil((latest.expires_at - current_time).total_seconds() / 86400))
-        if is_active
-        else 0
+    active_now = (
+        VenueSubscription.objects.select_related("plan")
+        .filter(venue=venue, starts_at__lte=current_time, expires_at__gt=current_time)
+        .order_by("-expires_at", "-id")
+        .first()
     )
+    if active_now is not None:
+        return {
+            "is_active": True,
+            "plan_name": latest.plan.name,
+            "starts_at": active_now.starts_at,
+            "expires_at": latest.expires_at,
+            "jalali_expires_at": format_jalali(latest.expires_at),
+            "days_remaining": max(
+                0, math.ceil((latest.expires_at - current_time).total_seconds() / 86400)
+            ),
+            "has_ever_subscribed": True,
+        }
+
     return {
-        "is_active": is_active,
+        "is_active": False,
         "plan_name": latest.plan.name,
         "starts_at": latest.starts_at,
         "expires_at": latest.expires_at,
         "jalali_expires_at": format_jalali(latest.expires_at),
-        "days_remaining": days_remaining,
+        "days_remaining": 0,
         "has_ever_subscribed": True,
     }
 
@@ -693,3 +708,129 @@ def delete_owner_addon(user: Any, venue_id: int, addon_id: int) -> None:
             raise AddonInUseError() from exc
         vid, vslug = venue.id, venue.slug
         transaction.on_commit(lambda: invalidate_venue_cache(vid, vslug))
+
+
+def _require_admin(user: Any) -> None:
+    """Ensure caller is an admin user (role == ADMIN or is_staff)."""
+    if not (getattr(user, "is_staff", False) or getattr(user, "role", None) == UserRole.ADMIN):
+        raise PermissionDenied("Only administrators can manage subscription plans.")
+
+
+def _validate_subscription_plan_fields(name: str, duration_days: int, price_toman: int) -> str:
+    """Validate and normalize subscription plan attributes."""
+    cleaned_name = name.strip() if isinstance(name, str) else ""
+    if not cleaned_name:
+        raise DjangoValidationError({"name": "Subscription plan name cannot be blank."})
+    if len(cleaned_name) > 100:
+        raise DjangoValidationError({"name": "Subscription plan name must be at most 100 characters."})
+    if isinstance(duration_days, bool) or duration_days <= 0 or duration_days > 3650:
+        raise DjangoValidationError({"duration_days": "Duration must be between 1 and 3650 days."})
+    if isinstance(price_toman, bool) or price_toman < 0 or price_toman > MAX_BIGINT:
+        raise DjangoValidationError({"price_toman": "Price must be a non-negative integer."})
+    return cleaned_name
+
+
+def list_active_subscription_plans(user: Any) -> list[SubscriptionPlan]:
+    """List active subscription plans for authenticated venue owners and admins."""
+    if not (
+        getattr(user, "is_staff", False)
+        or getattr(user, "role", None) in (UserRole.VENUE_OWNER, UserRole.ADMIN)
+    ):
+        raise PermissionDenied("Only venue owners or admins can list subscription plans.")
+    return list(SubscriptionPlan.objects.filter(is_active=True).order_by("duration_days", "name"))
+
+
+def list_admin_subscription_plans(admin_user: Any) -> list[SubscriptionPlan]:
+    """List all subscription plans (active and inactive) for administrators."""
+    _require_admin(admin_user)
+    return list(SubscriptionPlan.objects.order_by("duration_days", "name"))
+
+
+def create_subscription_plan(
+    admin_user: Any,
+    *,
+    name: str,
+    duration_days: int,
+    price_toman: int,
+    is_active: bool = True,
+) -> SubscriptionPlan:
+    """Create a new subscription plan (admin only)."""
+    _require_admin(admin_user)
+    cleaned_name = _validate_subscription_plan_fields(name, duration_days, price_toman)
+    with transaction.atomic():
+        try:
+            return SubscriptionPlan.objects.create(
+                name=cleaned_name,
+                duration_days=duration_days,
+                price_toman=price_toman,
+                is_active=is_active,
+            )
+        except IntegrityError as exc:
+            msg = str(exc).lower()
+            if "name" in msg or "unique" in msg:
+                raise SubscriptionPlanAlreadyExistsError(details={"name": cleaned_name}) from exc
+            raise
+
+
+def update_subscription_plan(
+    admin_user: Any,
+    plan_id: int,
+    *,
+    name: str,
+    duration_days: int,
+    price_toman: int,
+    is_active: bool,
+) -> SubscriptionPlan:
+    """Update an existing subscription plan (admin only)."""
+    _require_admin(admin_user)
+    cleaned_name = _validate_subscription_plan_fields(name, duration_days, price_toman)
+    with transaction.atomic():
+        plan = SubscriptionPlan.objects.select_for_update().filter(id=plan_id).first()
+        if plan is None:
+            raise Http404("Subscription plan not found.")
+        plan.name = cleaned_name
+        plan.duration_days = duration_days
+        plan.price_toman = price_toman
+        plan.is_active = is_active
+        try:
+            plan.save(update_fields=["name", "duration_days", "price_toman", "is_active", "updated_at"])
+        except IntegrityError as exc:
+            msg = str(exc).lower()
+            if "name" in msg or "unique" in msg:
+                raise SubscriptionPlanAlreadyExistsError(details={"name": cleaned_name}) from exc
+            raise
+    return plan
+
+
+def admin_activate_venue_subscription(
+    admin_user: Any,
+    venue_id: int,
+    *,
+    plan_id: int,
+    note: str = "",
+) -> dict[str, Any]:
+    """Manually activate or stack a venue subscription (admin only)."""
+    _require_admin(admin_user)
+    if not isinstance(note, str):
+        raise DjangoValidationError({"note": "Note must be a string."})
+    cleaned_note = note.strip()
+    if len(cleaned_note) > 500:
+        raise DjangoValidationError({"note": "Note must be at most 500 characters."})
+
+    sub = activate_subscription(
+        venue=venue_id,
+        plan=plan_id,
+        activated_by=admin_user,
+        note=cleaned_note,
+    )
+    return {
+        "id": sub.id,
+        "venue_id": sub.venue_id,
+        "plan_id": sub.plan_id,
+        "plan_name": sub.plan.name,
+        "starts_at": sub.starts_at,
+        "expires_at": sub.expires_at,
+        "jalali_expires_at": format_jalali(sub.expires_at),
+        "note": sub.note,
+        "created_at": sub.created_at,
+    }

@@ -831,6 +831,202 @@
         ]
       }
     },
+    "/api/v1/venues/subscription-plans/": {
+      "get": {
+        "operationId": "apps_venues_api_list_active_subscription_plans_endpoint",
+        "summary": "List active subscription plans",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/SubscriptionPlanOut"
+                  },
+                  "title": "Response",
+                  "type": "array"
+                }
+              }
+            }
+          }
+        },
+        "description": "List active subscription plans for venue owners and admins.",
+        "tags": [
+          "venues"
+        ],
+        "security": [
+          {
+            "ActiveSessionAuth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/venues/admin/subscription-plans/": {
+      "get": {
+        "operationId": "apps_venues_api_list_admin_subscription_plans_endpoint",
+        "summary": "Admin list all subscription plans",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/SubscriptionPlanOut"
+                  },
+                  "title": "Response",
+                  "type": "array"
+                }
+              }
+            }
+          }
+        },
+        "description": "List all subscription plans (including inactive) for administrators.",
+        "tags": [
+          "venues"
+        ],
+        "security": [
+          {
+            "ActiveSessionAuth": []
+          }
+        ]
+      },
+      "post": {
+        "operationId": "apps_venues_api_create_subscription_plan_endpoint",
+        "summary": "Admin create subscription plan",
+        "parameters": [],
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SubscriptionPlanOut"
+                }
+              }
+            }
+          }
+        },
+        "description": "Create a subscription plan (admin only).",
+        "tags": [
+          "venues"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SubscriptionPlanCreateIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "security": [
+          {
+            "ActiveSessionAuth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/venues/admin/subscription-plans/{plan_id}/": {
+      "put": {
+        "operationId": "apps_venues_api_update_subscription_plan_endpoint",
+        "summary": "Admin update subscription plan",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "plan_id",
+            "schema": {
+              "title": "Plan Id",
+              "type": "integer"
+            },
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SubscriptionPlanOut"
+                }
+              }
+            }
+          }
+        },
+        "description": "Update an existing subscription plan (admin only).",
+        "tags": [
+          "venues"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SubscriptionPlanUpdateIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "security": [
+          {
+            "ActiveSessionAuth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/venues/admin/venues/{venue_id}/subscription/activate/": {
+      "post": {
+        "operationId": "apps_venues_api_admin_activate_venue_subscription_endpoint",
+        "summary": "Admin activate venue subscription",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "venue_id",
+            "schema": {
+              "title": "Venue Id",
+              "type": "integer"
+            },
+            "required": true
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VenueSubscriptionActivationOut"
+                }
+              }
+            }
+          }
+        },
+        "description": "Manually activate or stack a subscription for a venue (admin only).",
+        "tags": [
+          "venues"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VenueSubscriptionActivateIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "security": [
+          {
+            "ActiveSessionAuth": []
+          }
+        ]
+      }
+    },
     "/api/v1/venues/": {
       "get": {
         "operationId": "apps_venues_api_list_public",
@@ -2305,6 +2501,212 @@
         ]
       }
     },
+    "/api/v1/billing/subscriptions/initiate/": {
+      "post": {
+        "operationId": "apps_billing_api_initiate_subscription_payment_endpoint",
+        "summary": "Initiate venue subscription purchase or 0-Toman activation",
+        "parameters": [],
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SubscriptionPaymentInitiateOut"
+                }
+              }
+            }
+          }
+        },
+        "description": "Expose initiate_subscription_payment over HTTP.",
+        "tags": [
+          "billing"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SubscriptionPaymentInitiateIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "security": [
+          {
+            "ActiveSessionAuth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/billing/subscriptions/callback/": {
+      "get": {
+        "operationId": "apps_billing_api_subscription_payment_callback",
+        "summary": "Process subscription payment gateway callback",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SubscriptionPaymentCallbackOut"
+                }
+              }
+            }
+          }
+        },
+        "description": "Process incoming subscription payment gateway callback.",
+        "tags": [
+          "billing"
+        ]
+      },
+      "post": {
+        "operationId": "apps_billing_api_subscription_payment_callback",
+        "summary": "Process subscription payment gateway callback",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SubscriptionPaymentCallbackOut"
+                }
+              }
+            }
+          }
+        },
+        "description": "Process incoming subscription payment gateway callback.",
+        "tags": [
+          "billing"
+        ]
+      }
+    },
+    "/api/v1/billing/subscriptions/venues/{venue_id}/history/": {
+      "get": {
+        "operationId": "apps_billing_api_venue_subscription_history_endpoint",
+        "summary": "List subscription activation history for an owner's venue",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "venue_id",
+            "schema": {
+              "title": "Venue Id",
+              "type": "integer"
+            },
+            "required": true
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "default": 50,
+              "title": "Limit",
+              "type": "integer"
+            },
+            "required": false
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "schema": {
+              "default": 0,
+              "title": "Offset",
+              "type": "integer"
+            },
+            "required": false
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/VenueSubscriptionHistoryOut"
+                  },
+                  "title": "Response",
+                  "type": "array"
+                }
+              }
+            }
+          }
+        },
+        "description": "List online and admin-granted subscription windows for a venue.",
+        "tags": [
+          "billing"
+        ],
+        "security": [
+          {
+            "ActiveSessionAuth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/billing/subscriptions/venues/{venue_id}/payments/": {
+      "get": {
+        "operationId": "apps_billing_api_venue_subscription_payments_endpoint",
+        "summary": "List subscription payment attempts for an owner's venue",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "venue_id",
+            "schema": {
+              "title": "Venue Id",
+              "type": "integer"
+            },
+            "required": true
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "default": 50,
+              "title": "Limit",
+              "type": "integer"
+            },
+            "required": false
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "schema": {
+              "default": 0,
+              "title": "Offset",
+              "type": "integer"
+            },
+            "required": false
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/SubscriptionPaymentOut"
+                  },
+                  "title": "Response",
+                  "type": "array"
+                }
+              }
+            }
+          }
+        },
+        "description": "List subscription payment attempts (pending, failed, succeeded) for a venue.",
+        "tags": [
+          "billing"
+        ],
+        "security": [
+          {
+            "ActiveSessionAuth": []
+          }
+        ]
+      }
+    },
     "/api/v1/wallets/me/": {
       "get": {
         "operationId": "apps_wallets_api_get_my_wallet_endpoint",
@@ -3568,6 +3970,193 @@
           "reason"
         ],
         "title": "VenueRejectIn",
+        "type": "object"
+      },
+      "SubscriptionPlanOut": {
+        "additionalProperties": false,
+        "description": "Subscription plan representation for owner and admin APIs.",
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "duration_days": {
+            "title": "Duration Days",
+            "type": "integer"
+          },
+          "price_toman": {
+            "title": "Price Toman",
+            "type": "integer"
+          },
+          "is_active": {
+            "title": "Is Active",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "duration_days",
+          "price_toman",
+          "is_active"
+        ],
+        "title": "SubscriptionPlanOut",
+        "type": "object"
+      },
+      "SubscriptionPlanCreateIn": {
+        "additionalProperties": false,
+        "description": "Admin payload for creating a subscription plan.",
+        "properties": {
+          "name": {
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "duration_days": {
+            "exclusiveMinimum": 0,
+            "maximum": 3650,
+            "title": "Duration Days",
+            "type": "integer"
+          },
+          "price_toman": {
+            "maximum": 9223372036854775807,
+            "minimum": 0,
+            "title": "Price Toman",
+            "type": "integer"
+          },
+          "is_active": {
+            "default": true,
+            "title": "Is Active",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "name",
+          "duration_days",
+          "price_toman"
+        ],
+        "title": "SubscriptionPlanCreateIn",
+        "type": "object"
+      },
+      "SubscriptionPlanUpdateIn": {
+        "additionalProperties": false,
+        "description": "Admin payload for updating an existing subscription plan.",
+        "properties": {
+          "name": {
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "duration_days": {
+            "exclusiveMinimum": 0,
+            "maximum": 3650,
+            "title": "Duration Days",
+            "type": "integer"
+          },
+          "price_toman": {
+            "maximum": 9223372036854775807,
+            "minimum": 0,
+            "title": "Price Toman",
+            "type": "integer"
+          },
+          "is_active": {
+            "title": "Is Active",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "name",
+          "duration_days",
+          "price_toman",
+          "is_active"
+        ],
+        "title": "SubscriptionPlanUpdateIn",
+        "type": "object"
+      },
+      "VenueSubscriptionActivationOut": {
+        "additionalProperties": false,
+        "description": "Result payload after manual admin subscription activation.",
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "venue_id": {
+            "title": "Venue Id",
+            "type": "integer"
+          },
+          "plan_id": {
+            "title": "Plan Id",
+            "type": "integer"
+          },
+          "plan_name": {
+            "title": "Plan Name",
+            "type": "string"
+          },
+          "starts_at": {
+            "format": "date-time",
+            "title": "Starts At",
+            "type": "string"
+          },
+          "expires_at": {
+            "format": "date-time",
+            "title": "Expires At",
+            "type": "string"
+          },
+          "jalali_expires_at": {
+            "title": "Jalali Expires At",
+            "type": "string"
+          },
+          "note": {
+            "title": "Note",
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "venue_id",
+          "plan_id",
+          "plan_name",
+          "starts_at",
+          "expires_at",
+          "jalali_expires_at",
+          "note",
+          "created_at"
+        ],
+        "title": "VenueSubscriptionActivationOut",
+        "type": "object"
+      },
+      "VenueSubscriptionActivateIn": {
+        "additionalProperties": false,
+        "description": "Admin payload for manually activating or extending a venue subscription.",
+        "properties": {
+          "plan_id": {
+            "exclusiveMinimum": 0,
+            "title": "Plan Id",
+            "type": "integer"
+          },
+          "note": {
+            "default": "",
+            "maxLength": 500,
+            "title": "Note",
+            "type": "string"
+          }
+        },
+        "required": [
+          "plan_id"
+        ],
+        "title": "VenueSubscriptionActivateIn",
         "type": "object"
       },
       "VenuePublicItemOut": {
@@ -5427,9 +6016,77 @@
         "title": "FinancialReportPaymentsSectionOut",
         "type": "object"
       },
+      "FinancialReportSubscriptionRowOut": {
+        "additionalProperties": false,
+        "description": "Single subscription payment row in the admin financial report.",
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "venue_id": {
+            "title": "Venue Id",
+            "type": "integer"
+          },
+          "plan_id": {
+            "title": "Plan Id",
+            "type": "integer"
+          },
+          "plan_name": {
+            "title": "Plan Name",
+            "type": "string"
+          },
+          "owner_id": {
+            "title": "Owner Id",
+            "type": "integer"
+          },
+          "provider_name": {
+            "title": "Provider Name",
+            "type": "string"
+          },
+          "amount_toman": {
+            "title": "Amount Toman",
+            "type": "integer"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "venue_subscription_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Venue Subscription Id"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "venue_id",
+          "plan_id",
+          "plan_name",
+          "owner_id",
+          "provider_name",
+          "amount_toman",
+          "status",
+          "venue_subscription_id",
+          "created_at"
+        ],
+        "title": "FinancialReportSubscriptionRowOut",
+        "type": "object"
+      },
       "FinancialReportSubscriptionsSectionOut": {
         "additionalProperties": false,
-        "description": "Aggregated subscriptions section of the admin financial report (post-MVP placeholder).",
+        "description": "Aggregated subscriptions section of the admin financial report.",
         "properties": {
           "total_toman": {
             "title": "Total Toman",
@@ -5440,7 +6097,9 @@
             "type": "integer"
           },
           "rows": {
-            "items": {},
+            "items": {
+              "$ref": "#/components/schemas/FinancialReportSubscriptionRowOut"
+            },
             "title": "Rows",
             "type": "array"
           }
@@ -5542,6 +6201,350 @@
           "rows"
         ],
         "title": "FinancialReportWalletSectionOut",
+        "type": "object"
+      },
+      "SubscriptionPaymentInitiateOut": {
+        "additionalProperties": false,
+        "description": "Response returned upon initiating a venue subscription payment.",
+        "properties": {
+          "transaction_id": {
+            "title": "Transaction Id",
+            "type": "integer"
+          },
+          "venue_id": {
+            "title": "Venue Id",
+            "type": "integer"
+          },
+          "plan_id": {
+            "title": "Plan Id",
+            "type": "integer"
+          },
+          "amount_toman": {
+            "title": "Amount Toman",
+            "type": "integer"
+          },
+          "currency": {
+            "title": "Currency",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "provider_name": {
+            "title": "Provider Name",
+            "type": "string"
+          },
+          "provider_reference": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Provider Reference"
+          },
+          "redirect_url": {
+            "title": "Redirect Url",
+            "type": "string"
+          },
+          "activated_immediately": {
+            "title": "Activated Immediately",
+            "type": "boolean"
+          },
+          "subscription_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Subscription Id"
+          }
+        },
+        "required": [
+          "transaction_id",
+          "venue_id",
+          "plan_id",
+          "amount_toman",
+          "currency",
+          "status",
+          "provider_name",
+          "provider_reference",
+          "redirect_url",
+          "activated_immediately"
+        ],
+        "title": "SubscriptionPaymentInitiateOut",
+        "type": "object"
+      },
+      "SubscriptionPaymentInitiateIn": {
+        "additionalProperties": false,
+        "description": "Payload to initiate an online purchase or 0-Toman claim for a venue subscription.",
+        "properties": {
+          "venue_id": {
+            "exclusiveMinimum": 0,
+            "title": "Venue Id",
+            "type": "integer"
+          },
+          "plan_id": {
+            "exclusiveMinimum": 0,
+            "title": "Plan Id",
+            "type": "integer"
+          },
+          "idempotency_key": {
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Idempotency Key",
+            "type": "string"
+          },
+          "callback_url": {
+            "minLength": 1,
+            "title": "Callback Url",
+            "type": "string"
+          }
+        },
+        "required": [
+          "venue_id",
+          "plan_id",
+          "idempotency_key",
+          "callback_url"
+        ],
+        "title": "SubscriptionPaymentInitiateIn",
+        "type": "object"
+      },
+      "SubscriptionPaymentCallbackOut": {
+        "additionalProperties": false,
+        "description": "Standardized response schema for subscription payment gateway callback outcome.",
+        "properties": {
+          "venue_id": {
+            "title": "Venue Id",
+            "type": "integer"
+          },
+          "subscription_payment_id": {
+            "title": "Subscription Payment Id",
+            "type": "integer"
+          },
+          "payment_status": {
+            "title": "Payment Status",
+            "type": "string"
+          },
+          "subscription_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Subscription Id"
+          },
+          "tracking_code": {
+            "default": "",
+            "title": "Tracking Code",
+            "type": "string"
+          },
+          "message": {
+            "default": "",
+            "title": "Message",
+            "type": "string"
+          }
+        },
+        "required": [
+          "venue_id",
+          "subscription_payment_id",
+          "payment_status"
+        ],
+        "title": "SubscriptionPaymentCallbackOut",
+        "type": "object"
+      },
+      "VenueSubscriptionHistoryOut": {
+        "additionalProperties": false,
+        "description": "Activated subscription window row for owner/admin venue history.",
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "venue_id": {
+            "title": "Venue Id",
+            "type": "integer"
+          },
+          "plan_id": {
+            "title": "Plan Id",
+            "type": "integer"
+          },
+          "plan_name": {
+            "title": "Plan Name",
+            "type": "string"
+          },
+          "duration_days": {
+            "title": "Duration Days",
+            "type": "integer"
+          },
+          "price_toman": {
+            "title": "Price Toman",
+            "type": "integer"
+          },
+          "starts_at": {
+            "format": "date-time",
+            "title": "Starts At",
+            "type": "string"
+          },
+          "expires_at": {
+            "format": "date-time",
+            "title": "Expires At",
+            "type": "string"
+          },
+          "jalali_starts_at": {
+            "title": "Jalali Starts At",
+            "type": "string"
+          },
+          "jalali_expires_at": {
+            "title": "Jalali Expires At",
+            "type": "string"
+          },
+          "is_active_window": {
+            "title": "Is Active Window",
+            "type": "boolean"
+          },
+          "source": {
+            "title": "Source",
+            "type": "string"
+          },
+          "amount_paid_toman": {
+            "title": "Amount Paid Toman",
+            "type": "integer"
+          },
+          "payment_status": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Payment Status"
+          },
+          "tracking_code": {
+            "default": "",
+            "title": "Tracking Code",
+            "type": "string"
+          },
+          "note": {
+            "default": "",
+            "title": "Note",
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "venue_id",
+          "plan_id",
+          "plan_name",
+          "duration_days",
+          "price_toman",
+          "starts_at",
+          "expires_at",
+          "jalali_starts_at",
+          "jalali_expires_at",
+          "is_active_window",
+          "source",
+          "amount_paid_toman",
+          "created_at"
+        ],
+        "title": "VenueSubscriptionHistoryOut",
+        "type": "object"
+      },
+      "SubscriptionPaymentOut": {
+        "additionalProperties": false,
+        "description": "Subscription payment attempt row for owner/admin venue payment history.",
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "venue_id": {
+            "title": "Venue Id",
+            "type": "integer"
+          },
+          "plan_id": {
+            "title": "Plan Id",
+            "type": "integer"
+          },
+          "plan_name": {
+            "title": "Plan Name",
+            "type": "string"
+          },
+          "amount_toman": {
+            "title": "Amount Toman",
+            "type": "integer"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "provider_name": {
+            "title": "Provider Name",
+            "type": "string"
+          },
+          "tracking_code": {
+            "title": "Tracking Code",
+            "type": "string"
+          },
+          "venue_subscription_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Venue Subscription Id"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "verified_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Verified At"
+          }
+        },
+        "required": [
+          "id",
+          "venue_id",
+          "plan_id",
+          "plan_name",
+          "amount_toman",
+          "status",
+          "provider_name",
+          "tracking_code",
+          "venue_subscription_id",
+          "created_at",
+          "verified_at"
+        ],
+        "title": "SubscriptionPaymentOut",
         "type": "object"
       },
       "WalletLedgerEntryOut": {

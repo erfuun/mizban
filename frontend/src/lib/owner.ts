@@ -1,4 +1,9 @@
-import { ApiError, type OperatingHoursOut, type VenueSubscriptionOut } from "@/lib/api";
+import {
+  ApiError,
+  type OperatingHoursOut,
+  type VenueSubscriptionHistoryOut,
+  type VenueSubscriptionOut,
+} from "@/lib/api";
 
 export const OWNER_EMPTY_VENUES_TEXT = "هنوز ونیویی ثبت نکرده‌اید";
 export const OWNER_FORBIDDEN_TEXT = "دسترسی ندارید";
@@ -257,4 +262,102 @@ export function getReviewStatusBadge(reviewStatus: string): {
     default:
       return { label: "نامشخص", toneClass: "bg-stone-200 text-foreground" };
   }
+}
+
+function extractSubscriptionErrorCode(err: unknown): string | null {
+  if (err instanceof ApiError) {
+    return err.errorCode;
+  }
+  if (err && typeof err === "object") {
+    const record = err as Record<string, unknown>;
+    if (typeof record.errorCode === "string") return record.errorCode;
+    if (typeof record.error_code === "string") return record.error_code;
+  }
+  return null;
+}
+
+export function mapSubscriptionErrorToPersian(err: unknown): string {
+  const code = extractSubscriptionErrorCode(err);
+
+  switch (code) {
+    case "VENUE_NOT_APPROVED_FOR_SUBSCRIPTION":
+      return "این مجموعه هنوز توسط مدیر پلتفرم تایید نشده است و امکان خرید یا فعال‌سازی اشتراک وجود ندارد.";
+    case "FREE_PLAN_ALREADY_CLAIMED":
+      return "طرح رایگان این مجموعه قبلاً استفاده شده است و امکان فعال‌سازی مجدد آن وجود ندارد.";
+    case "INACTIVE_SUBSCRIPTION_PLAN":
+      return "طرح اشتراک انتخاب‌شده در حال حاضر غیرفعال است.";
+    case "PAYMENT_GATEWAY_TIMEOUT":
+      return "پاسخ از درگاه پرداخت با تاخیر مواجه شد؛ لطفاً دوباره تلاش کنید.";
+    case "PAYMENT_GATEWAY_ERROR":
+      return "اتصال به درگاه پرداخت با خطا مواجه شد؛ لطفاً دوباره تلاش کنید.";
+    case "FORBIDDEN":
+      return "شما دسترسی لازم برای مدیریت اشتراک این مجموعه را ندارید.";
+    case "NOT_FOUND":
+      return "طرح اشتراک یا مجموعه مورد نظر یافت نشد.";
+    case "VALIDATION_ERROR":
+      return "اطلاعات ارسالی برای خرید اشتراک معتبر نیست.";
+    default:
+      if (err instanceof ApiError) {
+        if (err.status === 403) {
+          return "شما دسترسی لازم برای مدیریت اشتراک این مجموعه را ندارید.";
+        }
+        if (err.status === 404) {
+          return "طرح اشتراک یا مجموعه مورد نظر یافت نشد.";
+        }
+      }
+      return "خطایی در پردازش اشتراک رخ داد؛ لطفاً دوباره تلاش کنید.";
+  }
+}
+
+export function getSubscriptionPaymentStatusLabel(status: string): string {
+  switch (status) {
+    case "INITIATED":
+      return "آغاز شده";
+    case "PENDING":
+      return "در انتظار پرداخت";
+    case "SUCCESS":
+      return "موفق";
+    case "FAILED":
+      return "ناموفق";
+    case "TIMEOUT":
+      return "منقضی‌شده";
+    default:
+      return "نامشخص";
+  }
+}
+
+export function getSubscriptionSourceLabel(source: string): string {
+  switch (source) {
+    case "ONLINE_PAYMENT":
+      return "پرداخت آنلاین";
+    case "ADMIN_GRANT":
+      return "فعال‌سازی توسط مدیر";
+    default:
+      return "نامشخص";
+  }
+}
+
+export function getSubscriptionHistoryNoteLabel(note: string | null | undefined): string {
+  const trimmed = (note ?? "").trim();
+  if (!trimmed) return "—";
+  if (/^Direct plan #\d+$/i.test(trimmed)) {
+    return "فعال‌سازی مستقیم رایگان";
+  }
+  if (/^Online payment #\d+$/i.test(trimmed)) {
+    return "پرداخت آنلاین";
+  }
+  return trimmed;
+}
+
+export function getSubscriptionWindowStatus(
+  item: Pick<VenueSubscriptionHistoryOut, "is_active_window" | "starts_at">
+): { label: string; isUpcoming: boolean; isActive: boolean } {
+  if (item.is_active_window) {
+    return { label: "فعال", isUpcoming: false, isActive: true };
+  }
+  const startsAtMs = Date.parse(item.starts_at);
+  if (!Number.isNaN(startsAtMs) && startsAtMs > Date.now()) {
+    return { label: "در صف فعال‌سازی", isUpcoming: true, isActive: false };
+  }
+  return { label: "خاتمه‌یافته", isUpcoming: false, isActive: false };
 }
