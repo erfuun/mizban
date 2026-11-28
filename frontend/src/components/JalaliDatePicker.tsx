@@ -96,16 +96,16 @@ export function JalaliDatePicker({
         type="button"
         aria-label={ariaLabel}
         className={cn(
-          "flex h-10 min-w-[170px] items-center justify-between gap-2 rounded-base border-2 border-border bg-secondary-background px-3 py-2 text-sm font-base text-foreground shadow-shadow transition focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-black focus-visible:ring-offset-2",
+          "flex h-10 min-w-[172px] items-center justify-between gap-2 rounded-base border-2 border-border bg-secondary-background px-3 py-2 text-sm font-base text-foreground shadow-shadow transition-[border-color,background-color] duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-black focus-visible:ring-offset-2",
           !value && "text-foreground/60",
           className
         )}
       >
-        <span>{displayLabel}</span>
-        <CalendarDays className="size-4 shrink-0 text-foreground" />
+        <span className="tabular-nums">{displayLabel}</span>
+        <CalendarDays className="size-4 shrink-0 text-foreground" strokeWidth={1.5} />
       </PopoverTrigger>
 
-      <PopoverContent align="start" className="w-76 bg-secondary-background p-3 shadow-shadow">
+      <PopoverContent align="start" className="w-72 bg-secondary-background p-3 shadow-shadow">
         <div className="space-y-3">
           <div className="flex items-center justify-between gap-2 border-b-2 border-border pb-2">
             <Button
@@ -115,10 +115,10 @@ export function JalaliDatePicker({
               aria-label="ماه قبل"
               onClick={goToPrevMonth}
             >
-              <ChevronRight className="size-4" />
+              <ChevronRight className="size-4" strokeWidth={1.5} />
             </Button>
 
-            <div className="text-sm font-heading">
+            <div className="text-sm font-heading tabular-nums">
               {JALALI_MONTH_NAMES[viewMonth - 1]} {formatPersianDigits(viewYear)}
             </div>
 
@@ -129,11 +129,11 @@ export function JalaliDatePicker({
               aria-label="ماه بعد"
               onClick={goToNextMonth}
             >
-              <ChevronLeft className="size-4" />
+              <ChevronLeft className="size-4" strokeWidth={1.5} />
             </Button>
           </div>
 
-          <div className="grid grid-cols-7 gap-1 text-center text-xs font-heading text-foreground/75">
+          <div className="grid grid-cols-7 gap-1 text-center text-[13px] font-heading text-foreground/75">
             {JALALI_WEEKDAY_SHORT.map((dayName) => (
               <div key={dayName} className="py-1">
                 {dayName}
@@ -164,7 +164,7 @@ export function JalaliDatePicker({
                   aria-pressed={isSelected}
                   onClick={() => handleSelectDay(day)}
                   className={cn(
-                    "flex h-8 w-full items-center justify-center rounded-base border-2 text-xs font-heading transition",
+                    "flex h-8 w-full items-center justify-center rounded-base border-2 text-[13px] font-heading tabular-nums transition-[background-color,border-color,color] duration-150 ease-[cubic-bezier(0.22,1,0.36,1)]",
                     isSelected
                       ? "border-border bg-main text-main-foreground shadow-[2px_2px_0px_0px_var(--border)]"
                       : isToday
@@ -201,7 +201,7 @@ export function JalaliDatePicker({
                 }}
                 className="gap-1 bg-red-100 text-red-950"
               >
-                <X className="size-3.5" />
+                <X className="size-3.5" strokeWidth={1.5} />
                 پاک کردن
               </Button>
             ) : null}

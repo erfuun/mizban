@@ -10,9 +10,14 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { useAuth } from "@/lib/auth";
 import { cn } from "@/lib/utils";
 
+function normalizePathname(raw: string): string {
+  if (!raw || raw === "/") return "/";
+  return raw.replace(/\/+$/, "") || "/";
+}
+
 function getNavLinkClass(active: boolean) {
   return cn(
-    "rounded-base border-2 px-3 py-1.5 text-sm font-heading transition whitespace-nowrap",
+    "rounded-base border-2 px-3 py-1.5 text-sm font-heading transition-[transform,box-shadow,background-color,border-color] duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] whitespace-nowrap",
     active
       ? "border-border bg-main text-main-foreground shadow-shadow"
       : "border-transparent text-foreground hover:border-border hover:bg-background"
@@ -26,21 +31,50 @@ export function Header() {
 
   useEffect(() => {
     if (typeof window === "undefined") return;
-    const sync = () => setPathname(window.location.pathname);
-    sync();
-    const onDocClick = () => window.setTimeout(sync, 0);
-    window.addEventListener("popstate", sync);
-    document.addEventListener("click", onDocClick);
-    return () => {
-      window.removeEventListener("popstate", sync);
-      document.removeEventListener("click", onDocClick);
+
+    const sync = () => {
+      const next = normalizePathname(window.location.pathname);
+      setPathname((prev) => (prev === next ? prev : next));
     };
-  }, [user]);
+
+    const scheduleSync = () => {
+      if (typeof queueMicrotask === "function") {
+        queueMicrotask(sync);
+      } else {
+        window.setTimeout(sync, 0);
+      }
+    };
+
+    sync();
+
+    const origPushState = window.history.pushState.bind(window.history);
+    const origReplaceState = window.history.replaceState.bind(window.history);
+
+    window.history.pushState = function (...args) {
+      const result = origPushState(...args);
+      scheduleSync();
+      return result;
+    };
+
+    window.history.replaceState = function (...args) {
+      const result = origReplaceState(...args);
+      scheduleSync();
+      return result;
+    };
+
+    window.addEventListener("popstate", sync);
+    return () => {
+      window.history.pushState = origPushState;
+      window.history.replaceState = origReplaceState;
+      window.removeEventListener("popstate", sync);
+    };
+  }, []);
 
   const isActive = (href: string, prefix = false) => {
     if (!pathname) return false;
-    if (href === "/") return pathname === "/";
-    return prefix ? pathname === href || pathname.startsWith(`${href}/`) : pathname === href;
+    const cleanHref = normalizePathname(href);
+    if (cleanHref === "/") return pathname === "/";
+    return prefix ? pathname === cleanHref || pathname.startsWith(`${cleanHref}/`) : pathname === cleanHref;
   };
 
   const navLinks = (
@@ -83,60 +117,28 @@ export function Header() {
       ) : null}
 
       {!loading && user?.role === "ADMIN" ? (
-        <>
-          <Link
-            href="/admin"
-            className={getNavLinkClass(pathname === "/admin")}
-            onClick={() => {
-              setPathname("/admin");
-              setMobileOpen(false);
-            }}
-          >
-            داشبورد مدیریت
-          </Link>
-          <Link
-            href="/admin/venues"
-            className={getNavLinkClass(isActive("/admin/venues", true))}
-            onClick={() => {
-              setPathname("/admin/venues");
-              setMobileOpen(false);
-            }}
-          >
-            مدیریت کافه‌ها
-          </Link>
-          <Link
-            href="/admin/reviews"
-            className={getNavLinkClass(isActive("/admin/reviews", true))}
-            onClick={() => {
-              setPathname("/admin/reviews");
-              setMobileOpen(false);
-            }}
-          >
-            مدیریت نظرها
-          </Link>
-          <Link
-            href="/admin/financial-report"
-            className={getNavLinkClass(isActive("/admin/financial-report", true))}
-            onClick={() => {
-              setPathname("/admin/financial-report");
-              setMobileOpen(false);
-            }}
-          >
-            گزارش مالی
-          </Link>
-        </>
+        <Link
+          href="/admin"
+          className={getNavLinkClass(isActive("/admin", true))}
+          onClick={() => {
+            setPathname("/admin");
+            setMobileOpen(false);
+          }}
+        >
+          پنل مدیریت
+        </Link>
       ) : null}
     </>
   );
 
   return (
     <header className="sticky top-0 z-40 border-b-2 border-border bg-secondary-background">
-      <div className="mx-auto flex max-w-5xl items-center justify-between gap-3 px-4 py-3">
+      <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-3 sm:px-6">
         <div className="flex items-center gap-3">
           <Link
             href="/"
             onClick={() => setPathname("/")}
-            className="inline-flex items-center gap-2 rounded-base border-2 border-border bg-main px-3.5 py-1.5 text-lg font-heading text-main-foreground shadow-shadow transition hover:translate-x-boxShadowX hover:translate-y-boxShadowY hover:shadow-none"
+            className="inline-flex items-center gap-2 rounded-base border-2 border-border bg-main px-3.5 py-1.5 text-lg font-heading text-main-foreground shadow-shadow transition-[transform,box-shadow] duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] hover:translate-x-boxShadowX hover:translate-y-boxShadowY hover:shadow-none"
           >
             میزبان
           </Link>
@@ -148,16 +150,17 @@ export function Header() {
           {!loading && user?.role === "VENUE_OWNER" ? <NotificationsBell /> : null}
 
           {loading ? (
-            <span className="px-2 text-sm font-heading text-foreground/60">...</span>
+            <span className="px-2 text-[13px] font-heading text-foreground/65">
+              در حال بررسی
+            </span>
           ) : user ? (
             <div className="flex items-center gap-2">
               <Badge
                 variant="default"
-                className="hidden sm:inline-flex gap-1.5 py-1 text-xs font-heading"
-                dir="ltr"
+                className="hidden sm:inline-flex gap-1.5 py-1 text-[13px] font-heading tabular-nums"
               >
-                <User className="size-3.5" />
-                {user.phone}
+                <User className="size-4" strokeWidth={1.5} />
+                <bdi dir="ltr">{user.phone}</bdi>
               </Badge>
               <Button
                 type="button"
@@ -166,7 +169,7 @@ export function Header() {
                 onClick={() => void logout()}
                 className="gap-1.5"
               >
-                <LogOut className="size-3.5" />
+                <LogOut className="size-4" strokeWidth={1.5} />
                 خروج
               </Button>
             </div>
@@ -185,7 +188,11 @@ export function Header() {
             aria-expanded={mobileOpen}
             onClick={() => setMobileOpen((prev) => !prev)}
           >
-            {mobileOpen ? <X className="size-4" /> : <Menu className="size-4" />}
+            {mobileOpen ? (
+              <X className="size-4" strokeWidth={1.5} />
+            ) : (
+              <Menu className="size-4" strokeWidth={1.5} />
+            )}
           </Button>
         </div>
       </div>

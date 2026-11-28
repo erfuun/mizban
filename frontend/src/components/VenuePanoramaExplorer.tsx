@@ -3,7 +3,7 @@
 import dynamic from "next/dynamic";
 import { useSearchParams } from "next/navigation";
 import React, { useEffect, useMemo, useState } from "react";
-import { Users } from "lucide-react";
+import { Star, Users } from "lucide-react";
 
 import { BookingFlow } from "@/components/BookingFlow";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -33,8 +33,8 @@ import { formatToman, getPinsWithoutCoordinates, smokingStatusLabel } from "@/li
 const PanoramaViewer = dynamic(() => import("@/components/PanoramaViewer"), {
   ssr: false,
   loading: () => (
-    <div className="flex h-[380px] w-full items-center justify-center rounded-base border-2 border-border bg-secondary-background text-sm font-heading shadow-shadow sm:h-[480px]">
-      در حال آماده‌سازی نمایشگر ۳۶۰ درجه...
+    <div className="flex h-96 w-full items-center justify-center rounded-base border-2 border-border bg-secondary-background text-sm font-heading shadow-shadow sm:h-[480px]">
+      در حال آماده‌سازی نمایشگر ۳۶۰ درجه
     </div>
   ),
 });
@@ -357,7 +357,7 @@ export function VenuePanoramaExplorer({
           disabled={retryingSpaces}
           onClick={() => void handleRetrySpaces()}
         >
-          {retryingSpaces ? "در حال تلاش مجدد..." : "تلاش مجدد"}
+          {retryingSpaces ? "در حال تلاش مجدد" : "تلاش مجدد"}
         </Button>
       </Alert>
     );
@@ -366,7 +366,7 @@ export function VenuePanoramaExplorer({
   if (spacesList.length === 0) {
     return (
       <Card className="bg-secondary-background p-8 text-center">
-        <p className="text-sm font-heading text-foreground/75">هنوز فضایی برای این مجموعه ثبت نشده است.</p>
+        <p className="text-sm font-heading text-foreground/75">هنوز فضایی برای این مجموعه ثبت نشده است</p>
       </Card>
     );
   }
@@ -402,20 +402,20 @@ export function VenuePanoramaExplorer({
             })}
           </div>
           {isBookingLocked ? (
-            <p className="text-xs font-heading text-amber-900">
+            <p className="text-[13px] font-heading text-amber-900">
               در زمان قفل رزرو یا پرداخت امکان تغییر فضا وجود ندارد.
             </p>
           ) : null}
         </div>
       ) : (
-        <Badge variant="neutral" className="py-1 text-xs font-heading">
+        <Badge variant="neutral" className="py-1 text-[13px] font-heading">
           فضا: {spacesList[0]?.name}
         </Badge>
       )}
 
       {loadingSpace ? (
-        <div className="flex h-[380px] w-full items-center justify-center rounded-base border-2 border-border bg-secondary-background text-sm font-heading shadow-shadow sm:h-[480px]">
-          در حال دریافت تصویر ۳۶۰ درجه...
+        <div className="flex h-96 w-full items-center justify-center rounded-base border-2 border-border bg-secondary-background text-sm font-heading shadow-shadow sm:h-[480px]">
+          در حال دریافت تصویر ۳۶۰ درجه
         </div>
       ) : spaceError ? (
         <Alert className="bg-red-100 p-6 text-center text-red-950">
@@ -424,7 +424,7 @@ export function VenuePanoramaExplorer({
       ) : !panorama ? (
         <Card className="bg-secondary-background p-8 text-center">
           <p className="text-sm font-heading text-foreground/75">
-            برای این فضا هنوز تصویر ۳۶۰ درجه ثبت نشده است.
+            برای این فضا هنوز تصویر ۳۶۰ درجه ثبت نشده است
           </p>
         </Card>
       ) : (
@@ -463,16 +463,16 @@ export function VenuePanoramaExplorer({
             }}
           />
 
-          <p className="text-xs font-base text-foreground/80">
+          <p className="text-[13px] font-base text-foreground/80">
             برای مشاهده جزئیات و هزینه رزرو، روی نشانگر میز داخل تصویر ۳۶۰ درجه یا دکمه میز در فهرست زیر بزنید.
           </p>
 
           {panorama.pins.length > 0 ? (
             <div className="space-y-2 rounded-base border-2 border-border bg-secondary-background p-3">
-              <div className="text-xs font-heading text-foreground/80">
+              <div className="text-[13px] font-heading tabular-nums text-foreground/80">
                 میزهای این فضا ({panorama.pins.length})
               </div>
-              <div className="flex flex-wrap gap-2">
+              <div className="flex flex-wrap gap-2 tabular-nums">
                 {panorama.pins.map((pin, index) => {
                   const isSelected = activeDetailsPin?.id === pin.id;
                   return (
@@ -514,7 +514,7 @@ export function VenuePanoramaExplorer({
           ) : null}
 
           {unmappedPins.length > 0 ? (
-            <Alert className="bg-amber-100 text-xs text-amber-950">
+            <Alert className="bg-amber-100 text-[13px] text-amber-950">
               <AlertDescription>
                 میزهای {unmappedPins.map((p) => p.table_number).join("، ")} روی تصویر ۳۶۰ درجه نمایش
                 داده نمی‌شوند چون مختصات ندارند.
@@ -523,7 +523,7 @@ export function VenuePanoramaExplorer({
           ) : null}
 
           {pinSwitchNotice ? (
-            <Alert className="bg-amber-100 text-xs text-amber-950">
+            <Alert className="bg-amber-100 text-[13px] text-amber-950">
               <AlertDescription>{pinSwitchNotice}</AlertDescription>
             </Alert>
           ) : null}
@@ -538,22 +538,22 @@ export function VenuePanoramaExplorer({
                 <div className="space-y-2">
                   <div className="flex flex-wrap items-center gap-2">
                     <CardTitle className="text-lg">{activeDetailsPin.table_number}</CardTitle>
-                    <Badge variant="default" className="gap-1">
-                      <Users className="size-3" />
+                    <Badge variant="default" className="gap-1.5 tabular-nums">
+                      <Users className="size-3.5" strokeWidth={1.5} />
                       ظرفیت: {activeDetailsPin.capacity} نفر
                     </Badge>
                     <Badge variant="neutral">
                       {smokingStatusLabel(activeDetailsPin.is_smoking)}
                     </Badge>
                   </div>
-                  <p className="text-sm font-heading">
+                  <p className="text-sm font-heading tabular-nums">
                     هزینه رزرو آنلاین: {formatToman(activeDetailsPin.reservation_fee_toman)}
                   </p>
                   <p className="text-sm text-foreground/80">
                     وضعیت دخانیات: {smokingStatusLabel(activeDetailsPin.is_smoking)}
                   </p>
                   {activeDetailsPin.description ? (
-                    <p className="text-xs text-foreground/75">{activeDetailsPin.description}</p>
+                    <p className="text-[13px] text-foreground/75">{activeDetailsPin.description}</p>
                   ) : null}
                 </div>
 
@@ -566,7 +566,7 @@ export function VenuePanoramaExplorer({
                         setBookingPin(activeDetailsPin);
                         setBookingSelectionNonce((prev) => prev + 1);
                       }}
-                      className="min-h-[44px]"
+                      className="min-h-11"
                     >
                       انتخاب این میز
                     </Button>
@@ -580,7 +580,7 @@ export function VenuePanoramaExplorer({
                         setBookingStep(null);
                         setPinSwitchNotice(null);
                       }}
-                      className="text-xs font-heading underline hover:opacity-75"
+                      className="text-[13px] font-heading underline hover:opacity-75"
                     >
                       بستن
                     </button>
@@ -594,16 +594,17 @@ export function VenuePanoramaExplorer({
                   {tableReviewsState.pinId === activeDetailsPin.id &&
                   tableReviewsState.data?.average_rating !== null &&
                   tableReviewsState.data?.average_rating !== undefined ? (
-                    <Badge variant="default" className="bg-amber-300 font-heading">
-                      ★ {tableReviewsState.data.average_rating.toFixed(1)} (
+                    <Badge variant="default" className="bg-amber-300 font-heading tabular-nums">
+                      <Star className="size-3.5 fill-current" strokeWidth={1.5} />
+                      {tableReviewsState.data.average_rating.toFixed(1)} (
                       {tableReviewsState.data.review_count} نظر)
                     </Badge>
                   ) : null}
                 </div>
                 {tableReviewsState.loading && tableReviewsState.pinId === activeDetailsPin.id ? (
-                  <p className="text-xs text-foreground/70">در حال بارگذاری نظرات...</p>
+                  <p className="text-[13px] text-foreground/70">در حال بارگذاری نظرات</p>
                 ) : tableReviewsState.error && tableReviewsState.pinId === activeDetailsPin.id ? (
-                  <Alert className="flex flex-wrap items-center justify-between gap-2 bg-red-100 p-3 text-xs text-red-950">
+                  <Alert className="flex flex-wrap items-center justify-between gap-2 bg-red-100 p-3 text-[13px] text-red-950">
                     <AlertDescription>{tableReviewsState.error}</AlertDescription>
                     <Button
                       type="button"
@@ -615,19 +616,22 @@ export function VenuePanoramaExplorer({
                     </Button>
                   </Alert>
                 ) : !tableReviewsState.data || tableReviewsState.data.review_count === 0 ? (
-                  <p className="text-xs text-foreground/70">هنوز نظری برای این میز ثبت نشده است.</p>
+                  <p className="text-[13px] text-foreground/70">هنوز نظری برای این میز ثبت نشده است</p>
                 ) : (
                   <div className="space-y-2">
                     {tableReviewsState.data.reviews.map((review) => (
                       <div
                         key={review.id}
-                        className="space-y-1 rounded-base border-2 border-border bg-background p-3 text-xs"
+                        className="space-y-1 rounded-base border-2 border-border bg-background p-3 text-[13px]"
                       >
                         <div className="flex items-center justify-between gap-2">
-                          <span className="font-heading">{review.reviewer_name}</span>
-                          <div className="flex items-center gap-2">
-                            <Badge variant="default" className="bg-amber-300 text-[11px] font-heading">
-                              ★ {review.rating} از ۵
+                          <span className="font-heading">
+                            <bdi>{review.reviewer_name}</bdi>
+                          </span>
+                          <div className="flex items-center gap-2 tabular-nums">
+                            <Badge variant="default" className="bg-amber-300 text-[13px] font-heading">
+                              <Star className="size-3.5 fill-current" strokeWidth={1.5} />
+                              {review.rating} از ۵
                             </Badge>
                             <span className="text-foreground/70">
                               {formatJalaliDate(review.created_at)}
@@ -637,7 +641,7 @@ export function VenuePanoramaExplorer({
                         <p className="text-foreground/90">{review.text}</p>
                       </div>
                     ))}
-                    <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-xs text-foreground/80">
+                    <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-[13px] tabular-nums text-foreground/80">
                       <span>
                         نمایش {tableReviewsState.data.reviews.length} از{" "}
                         {tableReviewsState.data.review_count} نظر
@@ -651,7 +655,7 @@ export function VenuePanoramaExplorer({
                           disabled={tableReviewsState.loadingMore}
                           onClick={() => void handleLoadMoreTableReviews()}
                         >
-                          {tableReviewsState.loadingMore ? "در حال بارگذاری..." : "نمایش بیشتر"}
+                          {tableReviewsState.loadingMore ? "در حال بارگذاری" : "نمایش بیشتر"}
                         </Button>
                       ) : null}
                     </div>

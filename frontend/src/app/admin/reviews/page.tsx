@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import React, { useEffect, useMemo, useState } from "react";
+import { Star } from "lucide-react";
 
 import { AdminNav } from "@/components/AdminNav";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -320,12 +321,15 @@ export default function AdminReviewsPage() {
               <CardHeader className="flex flex-wrap items-start justify-between gap-3 sm:flex-row">
                 <div className="space-y-1.5">
                   <div className="flex flex-wrap items-center gap-2">
-                    <CardTitle className="text-base">{review.reviewer_name}</CardTitle>
-                    <Badge variant="default" className="bg-amber-300 font-heading">
-                      ★ {review.rating} از ۵
+                    <CardTitle className="text-base">
+                      <bdi>{review.reviewer_name}</bdi>
+                    </CardTitle>
+                    <Badge variant="default" className="bg-amber-300 font-heading tabular-nums">
+                      <Star className="size-3.5 fill-current" strokeWidth={1.5} />
+                      {review.rating} از ۵
                     </Badge>
-                    <span className="text-xs text-foreground/75">
-                      {venueNameById[review.venue_id] ?? `مجموعه #${review.venue_id}`} — میز{" "}
+                    <span className="text-[13px] text-foreground/75">
+                      {venueNameById[review.venue_id] ?? `مجموعه #${review.venue_id}`}، میز{" "}
                       {review.table_number}
                     </span>
                     <Badge
@@ -335,7 +339,7 @@ export default function AdminReviewsPage() {
                       {review.is_visible ? "قابل نمایش" : "پنهان"}
                     </Badge>
                   </div>
-                  <p className="text-xs text-foreground/70">
+                  <p className="text-[13px] tabular-nums text-foreground/70">
                     ثبت‌شده در {formatJalaliDate(review.created_at)} • رزرو #{review.booking_id}
                   </p>
                 </div>

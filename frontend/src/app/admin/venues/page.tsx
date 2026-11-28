@@ -248,7 +248,7 @@ export default function AdminVenuesPage() {
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <h1 className="flex items-center gap-2 text-2xl font-heading">
-            <Store className="size-6" />
+            <Store className="size-5" strokeWidth={1.5} />
             مدیریت و تایید مجموعه‌ها
           </h1>
           <p className="text-sm text-foreground/80">
@@ -285,17 +285,20 @@ export default function AdminVenuesPage() {
 
           <div className="grid gap-3 sm:grid-cols-3 sm:items-end">
             <div className="space-y-1.5 sm:col-span-2">
-              <Label htmlFor="admin-venue-search" className="text-xs">
+              <Label htmlFor="admin-venue-search" className="text-[13px]">
                 جستجو بر اساس نام، نامک یا شناسه
               </Label>
               <div className="relative">
-                <Search className="pointer-events-none absolute top-1/2 right-3 size-4 -translate-y-1/2 text-foreground/60" />
+                <Search
+                  className="pointer-events-none absolute top-1/2 start-3 size-4 -translate-y-1/2 text-foreground/60"
+                  strokeWidth={1.5}
+                />
                 <Input
                   id="admin-venue-search"
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="مثلاً کافه یا sample-cafe..."
-                  className="pr-9"
+                  placeholder="مثلاً کافه یا sample-cafe"
+                  className="ps-9"
                 />
               </div>
             </div>
@@ -398,10 +401,12 @@ export default function AdminVenuesPage() {
                     return (
                       <React.Fragment key={venue.id}>
                         <TableRow className="bg-secondary-background">
-                          <TableCell className="font-mono text-xs">{venue.id}</TableCell>
-                          <TableCell className="font-heading">{venue.name}</TableCell>
-                          <TableCell className="font-mono text-xs" dir="ltr">
-                            {venue.slug}
+                          <TableCell className="font-mono text-[13px] tabular-nums">{venue.id}</TableCell>
+                          <TableCell className="font-heading">
+                            <bdi>{venue.name}</bdi>
+                          </TableCell>
+                          <TableCell className="font-mono text-[13px]">
+                            <bdi dir="ltr">{venue.slug}</bdi>
                           </TableCell>
                           <TableCell>
                             <Badge variant="default" className={badge.toneClass}>

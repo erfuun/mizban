@@ -137,20 +137,20 @@ describe("T-040 frontend: Admin financial report page & Header", () => {
     cleanup();
   });
 
-  it("Header shows گزارش مالی link only when user.role is ADMIN and hides it for VENUE_OWNER, CUSTOMER, and logged-out users", () => {
+  it("Header shows پنل مدیریت link only when user.role is ADMIN and hides it for VENUE_OWNER, CUSTOMER, and logged-out users", () => {
     const { rerender } = render(React.createElement(Header));
-    const reportLink = screen.getByRole("link", { name: "گزارش مالی" });
-    expect(reportLink).toHaveAttribute("href", "/admin/financial-report");
+    const adminLink = screen.getByRole("link", { name: "پنل مدیریت" });
+    expect(adminLink).toHaveAttribute("href", "/admin");
 
     for (const role of ["VENUE_OWNER", "CUSTOMER"]) {
       mockAuthState = { user: { id: 2, phone: "09121111111", role }, loading: false, logout: vi.fn() };
       rerender(React.createElement(Header));
-      expect(screen.queryByRole("link", { name: "گزارش مالی" })).not.toBeInTheDocument();
+      expect(screen.queryByRole("link", { name: "پنل مدیریت" })).not.toBeInTheDocument();
     }
 
     mockAuthState = { user: null, loading: false, logout: vi.fn() };
     rerender(React.createElement(Header));
-    expect(screen.queryByRole("link", { name: "گزارش مالی" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "پنل مدیریت" })).not.toBeInTheDocument();
   });
 
   it("renders server totals (total_toman, count, counts_by_status), payment rows, wallet section, and empty subscriptions state", async () => {

@@ -82,8 +82,8 @@ export default function OwnerVenuesPage() {
   if (authLoading || (!user && !authLoading)) {
     return (
       <div className="space-y-4">
-        <div className="h-10 w-48 animate-pulse rounded-base border-2 border-border bg-secondary-background shadow-shadow" />
-        <div className="h-32 animate-pulse rounded-base border-2 border-border bg-secondary-background shadow-shadow" />
+        <div className="h-10 w-48 rounded-base border-2 border-border bg-secondary-background shadow-shadow" />
+        <div className="h-32 rounded-base border-2 border-border bg-secondary-background shadow-shadow" />
       </div>
     );
   }
@@ -97,7 +97,7 @@ export default function OwnerVenuesPage() {
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <h1 className="flex items-center gap-2 text-2xl font-heading">
-            <Store className="size-6" />
+            <Store className="size-5" strokeWidth={1.5} />
             پنل مالک مجموعه
           </h1>
           <p className="text-sm text-foreground/80">
@@ -116,8 +116,8 @@ export default function OwnerVenuesPage() {
 
       {loading ? (
         <div className="grid gap-4 sm:grid-cols-2">
-          <div className="h-44 animate-pulse rounded-base border-2 border-border bg-secondary-background shadow-shadow" />
-          <div className="h-44 animate-pulse rounded-base border-2 border-border bg-secondary-background shadow-shadow" />
+          <div className="h-44 rounded-base border-2 border-border bg-secondary-background shadow-shadow" />
+          <div className="h-44 rounded-base border-2 border-border bg-secondary-background shadow-shadow" />
         </div>
       ) : error ? (
         <Alert className="bg-red-100 text-red-950">
@@ -150,7 +150,9 @@ export default function OwnerVenuesPage() {
               <Card key={venue.id} className="justify-between bg-secondary-background">
                 <CardHeader className="gap-2">
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <CardTitle className="text-lg">{venue.name}</CardTitle>
+                    <CardTitle className="text-lg">
+                      <bdi>{venue.name}</bdi>
+                    </CardTitle>
                     <Badge
                       variant="default"
                       className={venue.is_approved ? "bg-main font-heading" : "bg-stone-200"}
@@ -158,13 +160,13 @@ export default function OwnerVenuesPage() {
                       {venue.is_approved ? "تایید شده" : "در انتظار تایید"}
                     </Badge>
                   </div>
-                  <p className="text-xs font-mono text-foreground/70" dir="ltr">
-                    /{venue.slug}
+                  <p className="text-[13px] font-mono text-foreground/70">
+                    <bdi dir="ltr">/{venue.slug}</bdi>
                   </p>
                 </CardHeader>
 
                 <CardContent>
-                  <div className="space-y-1.5 rounded-base border-2 border-border bg-background p-3 text-xs">
+                  <div className="space-y-1.5 rounded-base border-2 border-border bg-background p-3 text-[13px] tabular-nums">
                     <div className="flex items-center justify-between gap-2">
                       <span className="text-foreground/75">وضعیت اشتراک:</span>
                       <Badge variant="default" className={toneClasses}>
@@ -196,7 +198,7 @@ export default function OwnerVenuesPage() {
                     className={`${buttonVariants({ variant: "default", size: "lg" })} w-full`}
                   >
                     مدیریت مجموعه
-                    <ArrowLeft className="size-4" />
+                    <ArrowLeft className="size-4" strokeWidth={1.5} />
                   </Link>
                 </CardFooter>
               </Card>

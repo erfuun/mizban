@@ -117,7 +117,11 @@ function LoginForm() {
     <Card className="mx-auto max-w-md bg-secondary-background">
       <CardHeader className="border-b-2 border-border bg-main/30">
         <div className="mb-1 inline-flex size-10 items-center justify-center rounded-base border-2 border-border bg-main shadow-shadow">
-          {step === "phone" ? <Smartphone className="size-5" /> : <KeyRound className="size-5" />}
+          {step === "phone" ? (
+            <Smartphone className="size-5" strokeWidth={1.5} />
+          ) : (
+            <KeyRound className="size-5" strokeWidth={1.5} />
+          )}
         </div>
         <CardTitle className="text-xl">ورود با شماره موبایل</CardTitle>
         <CardDescription>
@@ -144,22 +148,26 @@ function LoginForm() {
                 placeholder="09123456789"
                 value={phone}
                 onChange={(e) => setPhone(e.target.value)}
-                className="text-left"
+                className="text-end tabular-nums"
                 required
               />
             </div>
             <Button type="submit" disabled={submitting} className="w-full">
-              {submitting ? "در حال ارسال..." : "دریافت کد تایید"}
+              {submitting ? "در حال ارسال" : "دریافت کد تایید"}
             </Button>
           </form>
         ) : (
           <form onSubmit={handleVerifyOtp} className="space-y-4">
-            <div className="rounded-base border-2 border-border bg-background px-3 py-2 text-xs font-base">
-              کد به شماره <span dir="ltr" className="font-heading">{phone}</span> ارسال شد.{" "}
+            <div className="rounded-base border-2 border-border bg-background px-3 py-2 text-[13px] font-base">
+              کد به شماره{" "}
+              <bdi dir="ltr" className="font-heading tabular-nums">
+                {phone}
+              </bdi>{" "}
+              ارسال شد.{" "}
               {secondsLeft > 0 ? (
-                <span>اعتبار کد: {secondsLeft} ثانیه</span>
+                <span className="tabular-nums">اعتبار کد: {secondsLeft} ثانیه</span>
               ) : (
-                <span className="font-heading text-red-700">زمان کد به پایان رسید.</span>
+                <span className="font-heading text-red-700">زمان کد به پایان رسید</span>
               )}
             </div>
             <div className="space-y-2">
@@ -174,12 +182,12 @@ function LoginForm() {
                 placeholder="12345"
                 value={code}
                 onChange={(e) => setCode(e.target.value)}
-                className="text-center text-base tracking-widest"
+                className="text-center text-base tracking-widest tabular-nums"
                 required
               />
             </div>
             <Button type="submit" disabled={submitting} className="w-full">
-              {submitting ? "در حال بررسی..." : "ورود"}
+              {submitting ? "در حال بررسی" : "ورود"}
             </Button>
             <Button
               type="button"
@@ -206,7 +214,7 @@ export default function LoginPage() {
     <Suspense
       fallback={
         <Card className="mx-auto max-w-md bg-secondary-background p-6 text-sm">
-          در حال بارگذاری...
+          در حال بارگذاری
         </Card>
       }
     >

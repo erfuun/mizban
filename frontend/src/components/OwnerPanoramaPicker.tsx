@@ -106,7 +106,7 @@ export default function OwnerPanoramaPicker({
           const btn = document.createElement("button");
           btn.type = "button";
           btn.dir = "rtl";
-          btn.className = `flex items-center gap-1.5 whitespace-nowrap rounded-base border-2 border-border px-2.5 py-1 text-xs font-heading shadow-[3px_3px_0px_0px_#000] transition duration-150 ease-out hover:-translate-y-0.5 active:translate-y-0 active:shadow-none ${
+          btn.className = `flex items-center gap-1.5 whitespace-nowrap rounded-base border-2 border-border px-2.5 py-1 text-[13px] font-heading tabular-nums shadow-[3px_3px_0px_0px_#000] transition-[transform,box-shadow,background-color] duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] hover:-translate-y-0.5 active:translate-y-0 active:shadow-none ${
             pin.is_active
               ? "bg-secondary-background text-foreground hover:bg-main/20"
               : "bg-stone-200 text-foreground/70"
@@ -138,14 +138,9 @@ export default function OwnerPanoramaPicker({
             const wrapper = document.createElement("div");
             wrapper.className = "relative flex h-[18px] w-[18px] items-center justify-center";
 
-            const pulse = document.createElement("span");
-            pulse.className =
-              "absolute inset-0 animate-ping rounded-full bg-main opacity-75";
-            wrapper.appendChild(pulse);
-
             const dot = document.createElement("span");
             dot.className =
-              "relative block h-4 w-4 rounded-full border-2 border-black bg-main shadow-[0_0_0_2px_rgba(255,255,255,0.9)]";
+              "relative block h-4 w-4 rounded-full border-2 border-black bg-main ring-4 ring-main/35 shadow-[0_0_0_2px_rgba(255,255,255,0.9)]";
             wrapper.appendChild(dot);
 
             const stem = document.createElement("span");
@@ -322,7 +317,7 @@ export default function OwnerPanoramaPicker({
           dir="rtl"
           className="pointer-events-none absolute inset-0 flex items-center justify-center bg-black/50 text-sm font-heading text-white"
         >
-          در حال بارگذاری پیش‌نمایش ۳۶۰ درجه...
+          در حال بارگذاری پیش‌نمایش ۳۶۰ درجه
         </div>
       ) : null}
       {loadError ? (

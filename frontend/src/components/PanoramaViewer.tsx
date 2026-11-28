@@ -134,11 +134,11 @@ export default function PanoramaViewer({
               btn.dataset.pinId = String(hs.pinId);
               btn.setAttribute("aria-label", `میز ${hs.label}`);
               btn.className =
-                "flex min-h-[38px] items-center justify-center gap-1.5 whitespace-nowrap rounded-base border-2 border-border bg-secondary-background px-3 py-1 text-xs font-heading text-foreground shadow-[3px_3px_0px_0px_#000] transition duration-150 ease-out hover:-translate-y-0.5 hover:bg-main hover:text-main-foreground active:translate-y-0 active:shadow-none focus:outline-none";
+                "flex min-h-10 items-center justify-center gap-1.5 whitespace-nowrap rounded-base border-2 border-border bg-secondary-background px-3 py-1 text-[13px] font-heading tabular-nums text-foreground shadow-[3px_3px_0px_0px_#000] transition-[transform,box-shadow,background-color,color] duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] hover:-translate-y-0.5 hover:bg-main hover:text-main-foreground active:translate-y-0 active:shadow-none focus:outline-none";
 
               const indexChip = document.createElement("span");
               indexChip.className =
-                "inline-flex h-5 min-w-5 items-center justify-center rounded-full border border-black bg-background px-1 text-[11px] font-heading text-foreground";
+                "inline-flex h-5 min-w-5 items-center justify-center rounded-full border border-black bg-background px-1 text-xs font-heading tabular-nums text-foreground";
               indexChip.textContent = String(index + 1);
 
               const labelSpan = document.createElement("span");
@@ -208,7 +208,7 @@ export default function PanoramaViewer({
   return (
     <div
       dir="ltr"
-      className="relative h-[380px] w-full overflow-hidden rounded-base border-2 border-border bg-black shadow-shadow sm:h-[480px]"
+      className="relative h-96 w-full overflow-hidden rounded-base border-2 border-border bg-black shadow-shadow sm:h-[480px]"
       onPointerDown={(e) => {
         pointerDownPosRef.current = { x: e.clientX, y: e.clientY };
       }}
@@ -230,7 +230,7 @@ export default function PanoramaViewer({
 
       {loading ? (
         <div className="pointer-events-none absolute inset-0 flex items-center justify-center bg-black/75 text-sm font-heading text-white">
-          در حال بارگذاری نمای ۳۶۰ درجه...
+          در حال بارگذاری نمای ۳۶۰ درجه
         </div>
       ) : null}
 

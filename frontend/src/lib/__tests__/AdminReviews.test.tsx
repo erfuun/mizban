@@ -98,20 +98,20 @@ describe("T-038 frontend: Admin review moderation UI & Header", () => {
     cleanup();
   });
 
-  it("Header shows مدیریت نظرها link only when user.role is ADMIN and hides it for customer, owner, and logged-out users", () => {
+  it("Header shows پنل مدیریت link only when user.role is ADMIN and hides it for customer, owner, and logged-out users", () => {
     const { rerender } = render(React.createElement(Header));
-    const adminLink = screen.getByRole("link", { name: "مدیریت نظرها" });
-    expect(adminLink).toHaveAttribute("href", "/admin/reviews");
+    const adminLink = screen.getByRole("link", { name: "پنل مدیریت" });
+    expect(adminLink).toHaveAttribute("href", "/admin");
 
     for (const role of ["CUSTOMER", "VENUE_OWNER"]) {
       mockAuthState = { user: { id: 2, phone: "09121111111", role }, loading: false, logout: vi.fn() };
       rerender(React.createElement(Header));
-      expect(screen.queryByRole("link", { name: "مدیریت نظرها" })).not.toBeInTheDocument();
+      expect(screen.queryByRole("link", { name: "پنل مدیریت" })).not.toBeInTheDocument();
     }
 
     mockAuthState = { user: null, loading: false, logout: vi.fn() };
     rerender(React.createElement(Header));
-    expect(screen.queryByRole("link", { name: "مدیریت نظرها" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "پنل مدیریت" })).not.toBeInTheDocument();
   });
 
   it("filters admin reviews by venue and visibility", async () => {

@@ -61,7 +61,7 @@ export default function NewOwnerVenuePage() {
   if (authLoading || (!user && !authLoading)) {
     return (
       <Card className="mx-auto max-w-2xl bg-secondary-background p-6 text-sm font-heading">
-        در حال بررسی دسترسی...
+        در حال بررسی دسترسی
       </Card>
     );
   }
@@ -113,7 +113,7 @@ export default function NewOwnerVenuePage() {
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <h1 className="flex items-center gap-2 text-2xl font-heading">
-            <Store className="size-6" />
+            <Store className="size-5" strokeWidth={1.5} />
             ثبت مجموعه جدید
           </h1>
           <p className="text-sm text-foreground/80">
@@ -181,6 +181,7 @@ export default function NewOwnerVenuePage() {
                   value={slug}
                   onChange={(e) => setSlug(e.target.value)}
                   placeholder="cafe-bagh"
+                  className="text-end"
                 />
               </div>
             </div>
@@ -191,7 +192,7 @@ export default function NewOwnerVenuePage() {
                 id="venue-address"
                 value={address}
                 onChange={(e) => setAddress(e.target.value)}
-                placeholder="خیابان ولیعصر، کوچه..."
+                placeholder="خیابان ولیعصر"
                 required
               />
             </div>
@@ -203,19 +204,19 @@ export default function NewOwnerVenuePage() {
                 rows={3}
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
-                placeholder="توضیح کوتاه درباره فضا، امکانات و سبک کافه یا رستوران..."
+                placeholder="توضیح کوتاه درباره فضا، امکانات و سبک کافه یا رستوران"
               />
             </div>
 
             {error ? (
-              <Alert className="bg-red-100 text-xs text-red-950">
+              <Alert className="bg-red-100 text-[13px] text-red-950">
                 <AlertDescription>{error}</AlertDescription>
               </Alert>
             ) : null}
 
             <div className="flex items-center gap-3">
               <Button type="submit" disabled={submitting}>
-                {submitting ? "در حال ثبت..." : "ثبت مجموعه"}
+                {submitting ? "در حال ثبت" : "ثبت مجموعه"}
               </Button>
               <Link href="/owner" className={buttonVariants({ variant: "neutral" })}>
                 انصراف

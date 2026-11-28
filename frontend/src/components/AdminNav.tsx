@@ -17,7 +17,7 @@ export function AdminNav({ current, pendingVenuesCount }: AdminNavProps) {
     key: AdminNavProps["current"];
     href: string;
     label: string;
-    icon: React.ComponentType<{ className?: string }>;
+    icon: React.ComponentType<{ className?: string; strokeWidth?: number }>;
     badge?: number;
   }> = [
     { key: "overview", href: "/admin", label: "نمای کلی", icon: LayoutDashboard },
@@ -51,7 +51,7 @@ export function AdminNav({ current, pendingVenuesCount }: AdminNavProps) {
                 : "border-transparent text-foreground hover:border-border hover:bg-background"
             )}
           >
-            <Icon className="size-4" />
+            <Icon className="size-4" strokeWidth={1.5} />
             <span>{item.label}</span>
             {typeof item.badge === "number" && item.badge > 0 ? (
               <Badge variant="default" className="bg-amber-300 px-1.5 py-0 text-[11px] text-black">

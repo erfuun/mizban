@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import React, { useEffect, useReducer, useRef, useState } from "react";
-import { Wallet } from "lucide-react";
+import { Star, Wallet } from "lucide-react";
 
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
@@ -300,8 +300,8 @@ export default function MyBookingsPage() {
   if (authLoading || (!user && !authLoading)) {
     return (
       <div className="space-y-4">
-        <div className="h-10 w-44 animate-pulse rounded-base border-2 border-border bg-secondary-background shadow-shadow" />
-        <div className="h-32 animate-pulse rounded-base border-2 border-border bg-secondary-background shadow-shadow" />
+        <div className="h-10 w-44 rounded-base border-2 border-border bg-secondary-background shadow-shadow" />
+        <div className="h-32 rounded-base border-2 border-border bg-secondary-background shadow-shadow" />
       </div>
     );
   }
@@ -369,15 +369,15 @@ export default function MyBookingsPage() {
           <CardHeader className="flex flex-wrap items-center justify-between gap-3 sm:flex-row">
             <div className="space-y-1">
               <CardTitle className="flex items-center gap-2 text-lg">
-                <Wallet className="size-5" />
+                <Wallet className="size-5" strokeWidth={1.5} />
                 کیف پول درون‌برنامه‌ای
               </CardTitle>
               <CardDescription>{WALLET_NON_WITHDRAWABLE_NOTE}</CardDescription>
             </div>
-            <div className="rounded-base border-2 border-border bg-main px-4 py-2 text-left shadow-shadow">
-              <div className="text-xs font-base">موجودی فعلی</div>
-              <div className="text-lg font-heading">
-                {loading ? "..." : formatToman(wallet?.balance_toman ?? 0)}
+            <div className="rounded-base border-2 border-border bg-main px-4 py-2 text-end shadow-shadow">
+              <div className="text-[13px] font-base">موجودی فعلی</div>
+              <div className="text-lg font-heading tabular-nums">
+                {loading ? "در حال بررسی" : formatToman(wallet?.balance_toman ?? 0)}
               </div>
             </div>
           </CardHeader>
@@ -385,8 +385,8 @@ export default function MyBookingsPage() {
           <CardContent>
             {wallet && wallet.entries.length > 0 ? (
               <div className="space-y-2 border-t-2 border-border pt-3">
-                <h3 className="text-xs font-heading text-foreground/80">تراکنش‌های اخیر</h3>
-                <ul className="divide-y-2 divide-border text-xs">
+                <h3 className="text-[13px] font-heading text-foreground/80">تراکنش‌های اخیر</h3>
+                <ul className="divide-y-2 divide-border text-[13px]">
                   {wallet.entries.map((entry) => (
                     <li
                       key={entry.id}
@@ -396,7 +396,7 @@ export default function MyBookingsPage() {
                         <Badge variant="default">{getWalletDirectionLabel(entry.direction)}</Badge>
                         <span>{entry.reason}</span>
                       </div>
-                      <div className="flex items-center gap-3">
+                      <div className="flex items-center gap-3 tabular-nums">
                         <span className="text-foreground/70">{entry.jalali_date}</span>
                         <span className="font-heading">{formatToman(entry.amount_toman)}</span>
                       </div>
@@ -405,7 +405,9 @@ export default function MyBookingsPage() {
                 </ul>
               </div>
             ) : !loading ? (
-              <p className="text-xs text-foreground/70">هنوز تراکنشی در کیف پول شما ثبت نشده است.</p>
+              <p className="text-[13px] text-foreground/70">
+                هنوز تراکنشی در کیف پول شما ثبت نشده است
+              </p>
             ) : null}
           </CardContent>
         </Card>
@@ -449,16 +451,16 @@ export default function MyBookingsPage() {
                         type="button"
                         disabled={cancelState.step === "cancelling"}
                         onClick={() => void handleConfirmCancel()}
-                        className="min-h-[44px] bg-red-500 text-white"
+                        className="min-h-11 bg-red-500 text-white"
                       >
-                        {cancelState.step === "cancelling" ? "در حال لغو..." : "تایید نهایی لغو رزرو"}
+                        {cancelState.step === "cancelling" ? "در حال لغو" : "تایید نهایی لغو رزرو"}
                       </Button>
                       <Button
                         type="button"
                         variant="neutral"
                         disabled={cancelState.step === "cancelling"}
                         onClick={() => dispatchCancel({ type: "RESET" })}
-                        className="min-h-[44px]"
+                        className="min-h-11"
                       >
                         انصراف
                       </Button>
@@ -473,12 +475,12 @@ export default function MyBookingsPage() {
 
       {loadError ? null : loading ? (
         <div className="space-y-3">
-          <div className="h-28 animate-pulse rounded-base border-2 border-border bg-secondary-background shadow-shadow" />
-          <div className="h-28 animate-pulse rounded-base border-2 border-border bg-secondary-background shadow-shadow" />
+          <div className="h-28 rounded-base border-2 border-border bg-secondary-background shadow-shadow" />
+          <div className="h-28 rounded-base border-2 border-border bg-secondary-background shadow-shadow" />
         </div>
       ) : bookings.length === 0 ? (
         <Card className="bg-secondary-background p-8 text-center">
-          <p className="text-sm font-heading text-foreground/75">هنوز رزروی ثبت نکرده‌اید.</p>
+          <p className="text-sm font-heading text-foreground/75">هنوز رزروی ثبت نکرده‌اید</p>
         </Card>
       ) : (
         <div className="space-y-4">
@@ -487,12 +489,12 @@ export default function MyBookingsPage() {
               <CardHeader className="flex flex-wrap items-start justify-between gap-3 sm:flex-row">
                 <div className="space-y-1">
                   <div className="flex flex-wrap items-center gap-2">
-                    <CardTitle className="text-base">
-                      #{b.booking_id} — {b.venue_name}
+                    <CardTitle className="text-base tabular-nums">
+                      #{b.booking_id}، <bdi>{b.venue_name}</bdi>
                     </CardTitle>
                     <Badge variant="default">{getCustomerBookingStatusLabel(b.status)}</Badge>
                   </div>
-                  <CardDescription>
+                  <CardDescription className="tabular-nums">
                     میز: {b.table_number} • زمان: {b.start_jalali} تا {b.end_jalali}
                   </CardDescription>
                 </div>
@@ -503,7 +505,7 @@ export default function MyBookingsPage() {
                     variant="neutral"
                     size="sm"
                     onClick={() => void handleOpenReceipt(b.booking_id)}
-                    className="min-h-[40px]"
+                    className="min-h-10"
                   >
                     مشاهده رسید
                   </Button>
@@ -513,7 +515,7 @@ export default function MyBookingsPage() {
                       variant="neutral"
                       size="sm"
                       onClick={() => dispatchCancel({ type: "OPEN_CONFIRM", booking: b })}
-                      className="min-h-[40px] bg-red-200 text-red-950"
+                      className="min-h-10 bg-red-200 text-red-950"
                     >
                       لغو رزرو
                     </Button>
@@ -523,7 +525,7 @@ export default function MyBookingsPage() {
                       type="button"
                       size="sm"
                       onClick={() => openReviewForm(b.booking_id)}
-                      className="min-h-[40px]"
+                      className="min-h-10"
                     >
                       ثبت نظر
                     </Button>
@@ -532,7 +534,7 @@ export default function MyBookingsPage() {
               </CardHeader>
 
               <CardContent className="space-y-3">
-                <div className="grid gap-2 rounded-base border-2 border-border bg-background p-3 text-xs sm:grid-cols-2">
+                <div className="grid gap-2 rounded-base border-2 border-border bg-background p-3 text-[13px] tabular-nums sm:grid-cols-2">
                   <div className="flex justify-between">
                     <span className="text-foreground/75">مبلغ آنلاین (هزینه میز):</span>
                     <strong>{formatToman(b.amount_online_toman)}</strong>
@@ -544,12 +546,13 @@ export default function MyBookingsPage() {
                 </div>
 
                 {reviewsByBookingId[b.booking_id] ? (
-                  <div className="space-y-1 rounded-base border-2 border-border bg-main/25 p-3 text-xs">
+                  <div className="space-y-1 rounded-base border-2 border-border bg-main/25 p-3 text-[13px]">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <span className="font-heading">نظر ثبت‌شده شما</span>
-                      <div className="flex items-center gap-2">
+                      <div className="flex items-center gap-2 tabular-nums">
                         <Badge variant="default" className="bg-amber-300 font-heading">
-                          ★ {reviewsByBookingId[b.booking_id]!.rating} از ۵
+                          <Star className="size-3.5 fill-current" strokeWidth={1.5} />
+                          {reviewsByBookingId[b.booking_id]!.rating} از ۵
                         </Badge>
                         <span className="text-foreground/75">
                           {formatJalaliDate(reviewsByBookingId[b.booking_id]!.created_at)}
@@ -563,7 +566,7 @@ export default function MyBookingsPage() {
                 {reviewFormBookingId === b.booking_id && !reviewsByBookingId[b.booking_id] ? (
                   <form
                     onSubmit={(e) => void handleSubmitReview(e, b.booking_id)}
-                    className="space-y-3 rounded-base border-2 border-border bg-background p-4 text-xs"
+                    className="space-y-3 rounded-base border-2 border-border bg-background p-4 text-[13px]"
                   >
                     <div className="space-y-1.5">
                       <div className="font-heading">امتیاز شما (۱ تا ۵ ستاره):</div>
@@ -582,9 +585,10 @@ export default function MyBookingsPage() {
                             variant={reviewRating === star ? "default" : "neutral"}
                             size="xs"
                             onClick={() => setReviewRating(star)}
-                            className={reviewRating === star ? "bg-amber-300" : ""}
+                            className={`tabular-nums ${reviewRating === star ? "bg-amber-300" : ""}`}
                           >
-                            ★ {star}
+                            <Star className="size-3.5 fill-current" strokeWidth={1.5} />
+                            {star}
                           </Button>
                         ))}
                       </div>
@@ -595,7 +599,7 @@ export default function MyBookingsPage() {
                         <label htmlFor={`review-text-${b.booking_id}`} className="font-heading">
                           متن نظر
                         </label>
-                        <span className="text-[11px] text-foreground/70">
+                        <span className="text-[13px] tabular-nums text-foreground/70">
                           {reviewText.trim().length} / ۱۰۰۰
                         </span>
                       </div>
@@ -605,19 +609,19 @@ export default function MyBookingsPage() {
                         rows={3}
                         value={reviewText}
                         onChange={(e) => setReviewText(e.target.value)}
-                        placeholder="تجربه خود از این میز و کافه را بنویسید..."
+                        placeholder="تجربه خود از این میز و کافه را بنویسید"
                       />
                     </div>
 
                     {reviewError ? (
-                      <Alert className="bg-red-100 p-2.5 text-xs text-red-950">
+                      <Alert className="bg-red-100 p-2.5 text-[13px] text-red-950">
                         <AlertDescription>{reviewError}</AlertDescription>
                       </Alert>
                     ) : null}
 
                     <div className="flex items-center gap-2">
                       <Button type="submit" size="sm" disabled={submittingReview}>
-                        {submittingReview ? "در حال ثبت..." : "ارسال نظر"}
+                        {submittingReview ? "در حال ثبت" : "ارسال نظر"}
                       </Button>
                       <Button
                         type="button"
@@ -635,9 +639,9 @@ export default function MyBookingsPage() {
                 ) : null}
 
                 {selectedBookingId === b.booking_id ? (
-                  <div className="space-y-3 rounded-base border-2 border-border bg-background p-4 text-xs">
+                  <div className="space-y-3 rounded-base border-2 border-border bg-background p-4 text-[13px] tabular-nums">
                     {loadingReceipt ? (
-                      <p className="text-foreground/75">در حال دریافت رسید...</p>
+                      <p className="text-foreground/75">در حال دریافت رسید</p>
                     ) : receiptError || !receipt ? (
                       <p className="font-heading text-amber-900">
                         {receiptError ?? "رسید برای این رزرو در دسترس نیست."}
@@ -652,7 +656,7 @@ export default function MyBookingsPage() {
                         </div>
                         <div className="text-foreground/80">
                           درگاه: {receipt.paid_online.provider_name ?? "نامشخص"} • کارت:{" "}
-                          <span dir="ltr">{receipt.paid_online.card_pan_masked ?? "—"}</span>
+                          <bdi dir="ltr">{receipt.paid_online.card_pan_masked ?? "—"}</bdi>
                         </div>
 
                         <div className="flex justify-between border-b-2 border-border pb-2 pt-1">
@@ -689,7 +693,7 @@ export default function MyBookingsPage() {
           ))}
 
           <Card className="bg-secondary-background">
-            <CardContent className="flex flex-wrap items-center justify-between gap-3 text-xs">
+            <CardContent className="flex flex-wrap items-center justify-between gap-3 text-[13px] tabular-nums">
               <div className="flex flex-wrap items-center gap-4 font-heading">
                 <span>نمایش {bookings.length} رزرو</span>
                 <span>نمایش {Object.keys(reviewsByBookingId).length} نظر</span>
@@ -703,7 +707,7 @@ export default function MyBookingsPage() {
                     disabled={loadingMoreBookings}
                     onClick={() => void handleLoadMoreBookings()}
                   >
-                    {loadingMoreBookings ? "در حال بارگذاری..." : "نمایش بیشتر رزروها"}
+                    {loadingMoreBookings ? "در حال بارگذاری" : "نمایش بیشتر رزروها"}
                   </Button>
                 ) : null}
                 {hasMoreReviews ? (
@@ -714,7 +718,7 @@ export default function MyBookingsPage() {
                     disabled={loadingMoreReviews}
                     onClick={() => void handleLoadMoreReviews()}
                   >
-                    {loadingMoreReviews ? "در حال بارگذاری..." : "نمایش بیشتر نظرها"}
+                    {loadingMoreReviews ? "در حال بارگذاری" : "نمایش بیشتر نظرها"}
                   </Button>
                 ) : null}
               </div>

@@ -5,7 +5,7 @@ import { Header } from "@/components/Header";
 
 export const metadata: Metadata = {
   title: "میزبان | رزرو آنلاین میز کافه و رستوران",
-  description: "پلتفرم رزرو آنلاین میز کافه و رستوران با تور سه‌بعدی",
+  description: "پلتفرم رزرو آنلاین میز کافه و رستوران با تور ۳۶۰ درجه",
 };
 
 export default function RootLayout({
@@ -18,9 +18,9 @@ export default function RootLayout({
       <body className="flex min-h-screen flex-col bg-background text-foreground antialiased">
         <AuthProvider>
           <Header />
-          <main className="mx-auto w-full max-w-5xl flex-1 px-4 py-8">{children}</main>
-          <footer className="border-t-2 border-border bg-secondary-background py-6 text-center text-xs font-base text-foreground/80">
-            میزبان — رزرو آنلاین میز کافه و رستوران
+          <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-8 sm:px-6">{children}</main>
+          <footer className="border-t-2 border-border bg-secondary-background py-6 text-center text-[13px] font-base text-foreground/80">
+            میزبان، سامانه رزرو آنلاین میز کافه و رستوران
           </footer>
         </AuthProvider>
       </body>

@@ -114,16 +114,14 @@ describe("Admin hub & /admin/venues page", () => {
     });
 
     render(React.createElement(Header));
-    expect(screen.getByRole("link", { name: "داشبورد مدیریت" })).toHaveAttribute("href", "/admin");
-    expect(screen.getByRole("link", { name: "مدیریت کافه‌ها" })).toHaveAttribute(
-      "href",
-      "/admin/venues"
-    );
+    expect(screen.getByRole("link", { name: "پنل مدیریت" })).toHaveAttribute("href", "/admin");
+    expect(screen.queryByRole("link", { name: "مدیریت کافه‌ها" })).not.toBeInTheDocument();
 
     cleanup();
     render(React.createElement(AdminDashboardPage));
     expect(await screen.findByText("صف بررسی فوری کافه‌ها")).toBeInTheDocument();
     expect(screen.getByText("1 مجموعه")).toBeInTheDocument();
+    expect(screen.getByRole("navigation", { name: "ناوبری پنل مدیریت" })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "ورود به صف بررسی کافه‌ها" })).toHaveAttribute(
       "href",
       "/admin/venues"
