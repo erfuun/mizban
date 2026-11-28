@@ -17,7 +17,10 @@ from apps.billing.services.gateway import (
     get_gateway,
     reset_sandbox_gateway,
 )
-from apps.billing.services.subscription_payment import handle_subscription_payment_callback
+from apps.billing.services.subscription_payment import (
+    handle_subscription_payment_callback,
+    verify_subscription_payment_transaction,
+)
 from apps.venues.models import VenueSubscription
 from apps.venues.services import (
     activate_subscription,
@@ -443,3 +446,89 @@ def test_concurrent_subscription_callbacks_activate_once():
     assert res2.payment_status == PaymentStatus.SUCCESS
     assert res1.subscription_id == res2.subscription_id
     assert VenueSubscription.objects.filter(venue=venue).count() == 1
+
+
+def test_stale_failed_or_timeout_verify_cannot_overwrite_success(monkeypatch):
+    from django.utils import timezone as dj_tz
+
+    from apps.billing.services.gateway import PaymentVerifyResult
+    from core.exceptions import PaymentGatewayTimeoutError
+
+    owner = UserFactory(role=UserRole.VENUE_OWNER)
+    venue = VenueFactory(owner=owner, is_approved=True)
+    plan = SubscriptionPlanFactory(price_toman=500_000, is_active=True)
+    gateway = get_gateway("sandbox")
+
+    for mode in ("failure", "timeout"):
+        authority = f"SBX-RACE-{uuid.uuid4().hex[:12].upper()}"
+        tx = SubscriptionPayment.objects.create(
+            venue=venue,
+            plan=plan,
+            owner=owner,
+            amount_toman=plan.price_toman,
+            status=PaymentStatus.PENDING,
+            provider_name="sandbox",
+            provider_reference=authority,
+            idempotency_key=f"race-{uuid.uuid4().hex}",
+        )
+
+        def _racy_verify(request, _tx_id=tx.id, _mode=mode):
+            # Simulate another worker committing SUCCESS while this verify is in flight
+            SubscriptionPayment.objects.filter(pk=_tx_id).update(
+                status=PaymentStatus.SUCCESS,
+                tracking_code="TRK-WINNER",
+                verified_at=dj_tz.now(),
+            )
+            if _mode == "timeout":
+                raise PaymentGatewayTimeoutError("Simulated verify timeout after winner committed.")
+            return PaymentVerifyResult(
+                success=False,
+                status="FAILED",
+                raw_status="-2",
+                error_message="Non-idempotent gateway failure after winner committed.",
+            )
+
+        monkeypatch.setattr(gateway, "verify", _racy_verify)
+        result_tx = verify_subscription_payment_transaction(provider_reference=authority)
+
+        tx.refresh_from_db()
+        assert result_tx.status == PaymentStatus.SUCCESS
+        assert tx.status == PaymentStatus.SUCCESS
+        assert tx.tracking_code == "TRK-WINNER"
+        assert tx.error_message == ""
+
+
+def test_callback_refuses_to_activate_when_locked_row_not_success(monkeypatch):
+    owner = UserFactory(role=UserRole.VENUE_OWNER)
+    venue = VenueFactory(owner=owner, is_approved=True)
+    plan = SubscriptionPlanFactory(price_toman=500_000, is_active=True)
+    authority = f"SBX-LOCK-{uuid.uuid4().hex[:12].upper()}"
+    tx = SubscriptionPayment.objects.create(
+        venue=venue,
+        plan=plan,
+        owner=owner,
+        amount_toman=plan.price_toman,
+        status=PaymentStatus.PENDING,
+        provider_name="sandbox",
+        provider_reference=authority,
+        idempotency_key=f"lock-{uuid.uuid4().hex}",
+    )
+
+    def _stale_verify_returning_success(**kwargs):
+        # Mutate DB row to FAILED, but return stale in-memory SUCCESS snapshot
+        SubscriptionPayment.objects.filter(pk=tx.pk).update(
+            status=PaymentStatus.FAILED,
+            error_message="Concurrent failure in DB.",
+        )
+        tx.status = PaymentStatus.SUCCESS
+        return tx
+
+    monkeypatch.setattr(
+        "apps.billing.services.subscription_payment.verify_subscription_payment_transaction",
+        _stale_verify_returning_success,
+    )
+
+    res = handle_subscription_payment_callback(callback_params={"authority": authority})
+    assert res.payment_status == PaymentStatus.FAILED
+    assert res.subscription_id is None
+    assert VenueSubscription.objects.filter(venue=venue).count() == 0

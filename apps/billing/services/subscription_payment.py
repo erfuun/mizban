@@ -217,6 +217,26 @@ def initiate_subscription_payment(
     return sub_pay, result.redirect_url, False
 
 
+def _locked_verify_transition(
+    tx_id: int,
+    new_status: str,
+    **kwargs: Any,
+) -> tuple[SubscriptionPayment, bool]:
+    """Apply post-verify transition under select_for_update(); never overwrite SUCCESS."""
+    with transaction.atomic():
+        tx_locked = (
+            SubscriptionPayment.objects.select_for_update()
+            .select_related("venue", "plan", "owner")
+            .get(pk=tx_id)
+        )
+        if tx_locked.status == PaymentStatus.SUCCESS:
+            return tx_locked, True
+        if tx_locked.status == PaymentStatus.FAILED or tx_locked.status == new_status:
+            return tx_locked, False
+        tx_locked.transition_to(new_status, **kwargs)
+        return tx_locked, False
+
+
 def verify_subscription_payment_transaction(
     *,
     provider_reference: str,
@@ -252,31 +272,62 @@ def verify_subscription_payment_transaction(
         result = gateway.verify(verify_request)
     except PaymentGatewayTimeoutError as exc:
         logger.warning("Gateway verify timeout for subscription payment %s: %s", tx.id, exc)
-        tx.transition_to(PaymentStatus.TIMEOUT, error_message=str(exc))
+        tx_locked, already_success = _locked_verify_transition(
+            tx.id,
+            PaymentStatus.TIMEOUT,
+            error_message=str(exc),
+        )
+        if already_success:
+            return tx_locked
         raise
     except Exception as exc:
         logger.exception("Gateway verify error for subscription payment %s: %s", tx.id, exc)
-        tx.transition_to(PaymentStatus.FAILED, error_message=str(exc))
+        tx_locked, already_success = _locked_verify_transition(
+            tx.id,
+            PaymentStatus.FAILED,
+            error_message=str(exc),
+        )
+        if already_success:
+            return tx_locked
         raise PaymentVerificationFailedError(f"Payment verification failed: {exc}") from exc
 
     if not result.success:
         logger.warning("Gateway verify rejected subscription payment %s: %s", tx.id, result.error_message)
-        tx.transition_to(PaymentStatus.FAILED, error_message=result.error_message)
+        tx_locked, already_success = _locked_verify_transition(
+            tx.id,
+            PaymentStatus.FAILED,
+            error_message=result.error_message,
+        )
+        if already_success:
+            return tx_locked
         raise PaymentVerificationFailedError(f"Payment verification rejected: {result.error_message}")
 
     if result.amount_toman != tx.amount_toman:
         msg = f"Amount mismatch: gateway verified {result.amount_toman} Toman, expected {tx.amount_toman} Toman"
         logger.error("Subscription payment amount mismatch for tx %s: %s", tx.id, msg)
-        tx.transition_to(PaymentStatus.FAILED, error_message=msg)
+        tx_locked, already_success = _locked_verify_transition(
+            tx.id,
+            PaymentStatus.FAILED,
+            error_message=msg,
+        )
+        if already_success:
+            return tx_locked
         raise PaymentAmountMismatchError(msg)
 
-    tx.transition_to(
+    tx_locked, _ = _locked_verify_transition(
+        tx.id,
         PaymentStatus.SUCCESS,
         tracking_code=result.tracking_code,
         card_pan_masked=result.card_pan_masked,
         verified_at=timezone.now(),
     )
-    return tx
+    if tx_locked.status == PaymentStatus.FAILED:
+        raise PaymentAlreadyProcessedError("Subscription payment has already failed and cannot be verified.")
+    if tx_locked.status != PaymentStatus.SUCCESS:
+        raise InvalidStatusTransitionError(
+            f"Cannot verify subscription payment in status {tx_locked.status}."
+        )
+    return tx_locked
 
 
 def handle_subscription_payment_callback(
@@ -383,6 +434,16 @@ def handle_subscription_payment_callback(
                 subscription_id=tx_locked.venue_subscription_id,
                 tracking_code=tx_locked.tracking_code,
                 message="Payment already verified and subscription activated.",
+            )
+
+        if tx_locked.status != PaymentStatus.SUCCESS:
+            return SubscriptionCallbackResult(
+                venue_id=locked_venue.id,
+                subscription_payment_id=tx_locked.id,
+                payment_status=tx_locked.status,
+                subscription_id=None,
+                tracking_code="",
+                message=tx_locked.error_message or "Payment verification was not successful.",
             )
 
         sub = activate_subscription(
