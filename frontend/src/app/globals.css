@@ -83,16 +83,16 @@ body {
 }
 
 :root {
-  --background: hsl(142, 84%, 93%);
+  --background: #E8FAF8;
   --secondary-background: oklch(100% 0 0);
-  --main: hsl(152, 96%, 45%);
+  --main: #00B8C4;
   --ring: oklch(0% 0 0);
   --foreground: oklch(0% 0 0);
   --main-foreground: oklch(0% 0 0);
   --border: oklch(0% 0 0);
   --overlay: oklch(0% 0 0 / 0.8);
   --shadow: 4px 4px 0px 0px var(--border);
-  --chart-1: #05E17A;
+  --chart-1: #00B8C4;
   --chart-2: #FF7A05;
   --chart-3: #0099FF;
   --chart-4: #FFBF00;

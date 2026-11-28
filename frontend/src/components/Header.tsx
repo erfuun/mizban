@@ -1,5 +1,6 @@
 "use client";
 
+import Image from "next/image";
 import Link from "next/link";
 import React, { useEffect, useState } from "react";
 import { LogOut, Menu, User, X } from "lucide-react";
@@ -136,9 +137,18 @@ export function Header() {
           <Link
             href="/"
             onClick={() => setPathname("/")}
-            className="inline-flex items-center gap-2 rounded-base border-2 border-border bg-main px-3.5 py-1.5 text-lg font-heading text-main-foreground shadow-shadow transition hover:translate-x-boxShadowX hover:translate-y-boxShadowY hover:shadow-none"
+            className="inline-flex items-center gap-2 rounded-base border-2 border-border bg-main px-3 py-1 text-lg font-heading text-main-foreground shadow-shadow transition hover:translate-x-boxShadowX hover:translate-y-boxShadowY hover:shadow-none"
           >
-            میزبان
+            <Image
+              src="/images/mizban-icon.svg"
+              alt=""
+              width={26}
+              height={26}
+              unoptimized
+              className="size-[26px] shrink-0"
+              priority
+            />
+            <span>میزبان</span>
           </Link>
 
           <nav className="hidden md:flex flex-wrap items-center gap-1.5">{navLinks}</nav>
