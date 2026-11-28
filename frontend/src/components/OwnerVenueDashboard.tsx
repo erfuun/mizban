@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 
 import { CityCombobox } from "@/components/CityCombobox";
 import { OwnerForbidden } from "@/components/OwnerForbidden";
@@ -37,12 +37,16 @@ import {
   deleteVenueAddon,
   getOwnerVenue,
   getOwnerVenueSubscription,
+  initiateSubscriptionPayment,
   listOwnerVenueBookings,
   listOwnerVenueSpaces,
   listPinBlockedSlots,
   listSpaceTablePins,
+  listSubscriptionPlans,
   listVenueAddons,
   listVenueSlots,
+  listVenueSubscriptionHistory,
+  listVenueSubscriptionPayments,
   submitVenueForReview,
   updateOwnerVenue,
   updateTablePin,
@@ -52,8 +56,11 @@ import {
   type OwnerBookingOut,
   type SlotOut,
   type SpaceOut,
+  type SubscriptionPaymentOut,
+  type SubscriptionPlanOut,
   type TablePinOut,
   type VenueOwnerOut,
+  type VenueSubscriptionHistoryOut,
   type VenueSubscriptionOut,
 } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
@@ -64,8 +71,11 @@ import {
   getPanoramaStatusLabel,
   getReviewStatusBadge,
   getSubscriptionBadge,
+  getSubscriptionPaymentStatusLabel,
+  getSubscriptionSourceLabel,
   getVenueTypeLabel,
   isForbiddenError,
+  mapSubscriptionErrorToPersian,
   validateBlockedSlotInput,
 } from "@/lib/owner";
 export { getReviewStatusBadge };
@@ -98,6 +108,13 @@ function validateAddonInput(
 }
 
 const OWNER_BOOKINGS_PAGE_SIZE = 50;
+
+function generateSubscriptionIdempotencyKey(venueId: number, planId: number): string {
+  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
+    return crypto.randomUUID();
+  }
+  return `mizban-sub-${venueId}-${planId}-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+}
 
 type AddonOperation = "create" | "update" | "delete" | "deactivate";
 
@@ -181,6 +198,18 @@ export function OwnerVenueDashboard({ venueId }: OwnerVenueDashboardProps) {
   const [venue, setVenue] = useState<VenueOwnerOut | null>(null);
   const [subscription, setSubscription] = useState<VenueSubscriptionOut | null>(null);
   const [subscriptionError, setSubscriptionError] = useState<string | null>(null);
+  const [subscriptionPlans, setSubscriptionPlans] = useState<SubscriptionPlanOut[]>([]);
+  const [plansError, setPlansError] = useState<string | null>(null);
+  const [subscriptionHistory, setSubscriptionHistory] = useState<VenueSubscriptionHistoryOut[]>([]);
+  const [historyError, setHistoryError] = useState<string | null>(null);
+  const [subscriptionPayments, setSubscriptionPayments] = useState<SubscriptionPaymentOut[]>([]);
+  const [paymentsError, setPaymentsError] = useState<string | null>(null);
+  const [subscriptionTab, setSubscriptionTab] = useState<"history" | "payments">("history");
+  const [purchasingPlanId, setPurchasingPlanId] = useState<number | null>(null);
+  const [purchaseError, setPurchaseError] = useState<string | null>(null);
+  const [purchaseSuccess, setPurchaseSuccess] = useState<string | null>(null);
+  const purchaseIdempotencyRef = useRef<{ planId: number; key: string } | null>(null);
+  const purchaseInFlightRef = useRef(false);
   const [spaces, setSpaces] = useState<SpaceOut[]>([]);
   const [spacesError, setSpacesError] = useState<string | null>(null);
   const [pins, setPins] = useState<TablePinOut[]>([]);
@@ -326,6 +355,56 @@ export function OwnerVenueDashboard({ venueId }: OwnerVenueDashboardProps) {
     }
   }
 
+  async function retrySubscriptionPlans() {
+    setPlansError(null);
+    try {
+      const planList = await listSubscriptionPlans();
+      setSubscriptionPlans(planList);
+    } catch {
+      setPlansError("دریافت فهرست طرح‌های اشتراک با خطا مواجه شد.");
+    }
+  }
+
+  async function retrySubscriptionHistory() {
+    setHistoryError(null);
+    try {
+      const historyList = await listVenueSubscriptionHistory(venueId);
+      setSubscriptionHistory(historyList);
+    } catch {
+      setHistoryError("دریافت سوابق اشتراک با خطا مواجه شد.");
+    }
+  }
+
+  async function retrySubscriptionPayments() {
+    setPaymentsError(null);
+    try {
+      const paymentList = await listVenueSubscriptionPayments(venueId);
+      setSubscriptionPayments(paymentList);
+    } catch {
+      setPaymentsError("دریافت تراکنش‌های پرداخت اشتراک با خطا مواجه شد.");
+    }
+  }
+
+  async function refreshSubscriptionSection() {
+    const [subRes, historyRes, paymentsRes] = await Promise.allSettled([
+      getOwnerVenueSubscription(venueId),
+      listVenueSubscriptionHistory(venueId),
+      listVenueSubscriptionPayments(venueId),
+    ]);
+    if (subRes.status === "fulfilled") {
+      setSubscription(subRes.value);
+      setSubscriptionError(null);
+    }
+    if (historyRes.status === "fulfilled") {
+      setSubscriptionHistory(historyRes.value);
+      setHistoryError(null);
+    }
+    if (paymentsRes.status === "fulfilled") {
+      setSubscriptionPayments(paymentsRes.value);
+      setPaymentsError(null);
+    }
+  }
+
   async function retrySpaces() {
     setSpacesError(null);
     try {
@@ -417,12 +496,16 @@ export function OwnerVenueDashboard({ venueId }: OwnerVenueDashboardProps) {
       setNotFoundError(false);
       setLoadedVenueId(venueId);
 
-      const [subRes, spacesRes, bookingsRes, addonsRes] = await Promise.allSettled([
-        getOwnerVenueSubscription(venueId),
-        listOwnerVenueSpaces(venueId),
-        listOwnerVenueBookings(venueId, { limit: OWNER_BOOKINGS_PAGE_SIZE, offset: 0 }),
-        listVenueAddons(venueId),
-      ]);
+      const [subRes, spacesRes, bookingsRes, addonsRes, plansRes, historyRes, paymentsRes] =
+        await Promise.allSettled([
+          getOwnerVenueSubscription(venueId),
+          listOwnerVenueSpaces(venueId),
+          listOwnerVenueBookings(venueId, { limit: OWNER_BOOKINGS_PAGE_SIZE, offset: 0 }),
+          listVenueAddons(venueId),
+          listSubscriptionPlans(),
+          listVenueSubscriptionHistory(venueId),
+          listVenueSubscriptionPayments(venueId),
+        ]);
 
       if (!active) return;
 
@@ -432,6 +515,30 @@ export function OwnerVenueDashboard({ venueId }: OwnerVenueDashboardProps) {
       } else {
         setSubscription(null);
         setSubscriptionError("دریافت اطلاعات اشتراک با خطا مواجه شد.");
+      }
+
+      if (plansRes.status === "fulfilled") {
+        setSubscriptionPlans(plansRes.value);
+        setPlansError(null);
+      } else {
+        setSubscriptionPlans([]);
+        setPlansError("دریافت فهرست طرح‌های اشتراک با خطا مواجه شد.");
+      }
+
+      if (historyRes.status === "fulfilled") {
+        setSubscriptionHistory(historyRes.value);
+        setHistoryError(null);
+      } else {
+        setSubscriptionHistory([]);
+        setHistoryError("دریافت سوابق اشتراک با خطا مواجه شد.");
+      }
+
+      if (paymentsRes.status === "fulfilled") {
+        setSubscriptionPayments(paymentsRes.value);
+        setPaymentsError(null);
+      } else {
+        setSubscriptionPayments([]);
+        setPaymentsError("دریافت تراکنش‌های پرداخت اشتراک با خطا مواجه شد.");
       }
 
       if (spacesRes.status === "fulfilled") {
@@ -852,6 +959,46 @@ export function OwnerVenueDashboard({ venueId }: OwnerVenueDashboardProps) {
     }
   }
 
+  async function handlePurchasePlan(plan: SubscriptionPlanOut) {
+    if (!venue || !venue.is_approved || purchaseInFlightRef.current) return;
+    purchaseInFlightRef.current = true;
+    setPurchasingPlanId(plan.id);
+    setPurchaseError(null);
+    setPurchaseSuccess(null);
+
+    try {
+      if (purchaseIdempotencyRef.current?.planId !== plan.id) {
+        purchaseIdempotencyRef.current = {
+          planId: plan.id,
+          key: generateSubscriptionIdempotencyKey(venueId, plan.id),
+        };
+      }
+      const callbackUrl = `${window.location.origin}/owner/subscriptions/callback?venue_id=${venueId}`;
+      const res = await initiateSubscriptionPayment({
+        venue_id: venueId,
+        plan_id: plan.id,
+        idempotency_key: purchaseIdempotencyRef.current.key,
+        callback_url: callbackUrl,
+      });
+
+      if (res.activated_immediately) {
+        purchaseIdempotencyRef.current = null;
+        setPurchaseSuccess(`اشتراک «${plan.name}» با موفقیت فعال شد.`);
+        await refreshSubscriptionSection();
+        return;
+      }
+
+      window.location.assign(res.redirect_url);
+    } catch (err) {
+      setPurchaseError(mapSubscriptionErrorToPersian(err));
+    } finally {
+      setPurchasingPlanId(null);
+      purchaseInFlightRef.current = false;
+    }
+  }
+
+  const claimedPlanIds = new Set(subscriptionHistory.map((item) => item.plan_id));
+
   const reviewBadge = getReviewStatusBadge(venue.review_status);
   const hasReadyPanorama = spaces.some((s) => s.panorama_status === "READY");
   const hasActivePin = pins.some((p) => p.is_active);
@@ -1108,12 +1255,15 @@ export function OwnerVenueDashboard({ venueId }: OwnerVenueDashboardProps) {
         </CardContent>
       </Card>
 
-      {/* (d) Read-only Subscription Card */}
-      <Card className="bg-secondary-background">
+      {/* (d) Subscription Management, Purchase & History */}
+      <Card id="section-subscription" className="bg-secondary-background">
         <CardHeader>
-          <CardTitle className="text-lg">وضعیت اشتراک (فقط نمایش)</CardTitle>
+          <CardTitle className="text-lg">مدیریت و خرید اشتراک</CardTitle>
+          <CardDescription>
+            وضعیت اشتراک فعلی مجموعه، خرید یا تمدید طرح‌های اشتراک و تاریخچه فعال‌سازی‌ها
+          </CardDescription>
         </CardHeader>
-        <CardContent>
+        <CardContent className="space-y-6">
           {subscription && subBadge ? (
             <div className="grid gap-3 text-sm sm:grid-cols-4">
               <div className="rounded-base border-2 border-border bg-background p-3">
@@ -1148,6 +1298,249 @@ export function OwnerVenueDashboard({ venueId }: OwnerVenueDashboardProps) {
           ) : (
             <p className="text-sm text-foreground/70">اطلاعات اشتراک در دسترس نیست.</p>
           )}
+
+          {!venue.is_approved ? (
+            <Alert className="bg-amber-100 text-xs text-amber-950">
+              <AlertDescription>
+                این مجموعه هنوز توسط مدیر پلتفرم تایید نشده است؛ پس از تایید مجموعه می‌توانید اشتراک
+                تهیه یا فعال کنید.
+              </AlertDescription>
+            </Alert>
+          ) : null}
+
+          {purchaseError ? (
+            <Alert className="bg-red-100 p-3 text-xs text-red-950">
+              <AlertDescription>{purchaseError}</AlertDescription>
+            </Alert>
+          ) : null}
+
+          {purchaseSuccess ? (
+            <Alert role="status" className="bg-main/30 p-3 text-xs">
+              <AlertDescription>{purchaseSuccess}</AlertDescription>
+            </Alert>
+          ) : null}
+
+          {/* Available Subscription Plans */}
+          <div className="space-y-3">
+            <h3 className="text-sm font-heading">طرح‌های اشتراک قابل خرید</h3>
+            {plansError ? (
+              <Alert className="flex flex-wrap items-center justify-between gap-2 bg-red-100 p-3 text-xs text-red-950">
+                <AlertDescription>{plansError}</AlertDescription>
+                <Button
+                  type="button"
+                  variant="neutral"
+                  size="xs"
+                  onClick={() => void retrySubscriptionPlans()}
+                >
+                  تلاش مجدد طرح‌ها
+                </Button>
+              </Alert>
+            ) : subscriptionPlans.length === 0 ? (
+              <p className="text-sm text-foreground/70">
+                در حال حاضر طرح اشتراکی برای خرید فعال نیست.
+              </p>
+            ) : (
+              <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                {subscriptionPlans.map((plan) => {
+                  const isZeroPlan = plan.price_toman === 0;
+                  const isZeroClaimed = isZeroPlan && claimedPlanIds.has(plan.id);
+                  const isPurchasingThis = purchasingPlanId === plan.id;
+                  const isDisabled =
+                    !venue.is_approved || isZeroClaimed || purchasingPlanId !== null;
+                  const actionLabel = isPurchasingThis
+                    ? "در حال پردازش..."
+                    : isZeroClaimed
+                      ? "قبلاً استفاده شده"
+                      : isZeroPlan
+                        ? "فعال‌سازی رایگان"
+                        : subscription?.is_active
+                          ? "تمدید اشتراک"
+                          : "خرید اشتراک";
+
+                  return (
+                    <div
+                      key={plan.id}
+                      className="flex flex-col justify-between gap-3 rounded-base border-2 border-border bg-background p-4 shadow-shadow"
+                    >
+                      <div className="space-y-1.5">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="font-heading text-sm">{plan.name}</span>
+                          <Badge variant="neutral" className="text-xs tabular-nums">
+                            {plan.duration_days} روز
+                          </Badge>
+                        </div>
+                        <div className="text-base font-heading tabular-nums">
+                          {isZeroPlan ? "رایگان" : formatToman(plan.price_toman)}
+                        </div>
+                      </div>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant={isZeroClaimed ? "neutral" : "default"}
+                        disabled={isDisabled}
+                        onClick={() => void handlePurchasePlan(plan)}
+                      >
+                        {actionLabel}
+                      </Button>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+
+          {/* Subscription History & Payments Tabs */}
+          <div className="space-y-3 border-t-2 border-border pt-4">
+            <div className="flex flex-wrap items-center gap-2">
+              <Button
+                type="button"
+                size="xs"
+                variant={subscriptionTab === "history" ? "default" : "neutral"}
+                onClick={() => setSubscriptionTab("history")}
+              >
+                سوابق اشتراک ({subscriptionHistory.length})
+              </Button>
+              <Button
+                type="button"
+                size="xs"
+                variant={subscriptionTab === "payments" ? "default" : "neutral"}
+                onClick={() => setSubscriptionTab("payments")}
+              >
+                تراکنش‌های پرداخت ({subscriptionPayments.length})
+              </Button>
+            </div>
+
+            {subscriptionTab === "history" ? (
+              historyError ? (
+                <Alert className="flex flex-wrap items-center justify-between gap-2 bg-red-100 p-3 text-xs text-red-950">
+                  <AlertDescription>{historyError}</AlertDescription>
+                  <Button
+                    type="button"
+                    variant="neutral"
+                    size="xs"
+                    onClick={() => void retrySubscriptionHistory()}
+                  >
+                    تلاش مجدد سوابق
+                  </Button>
+                </Alert>
+              ) : subscriptionHistory.length === 0 ? (
+                <p className="text-sm text-foreground/70">
+                  هنوز سابقه اشتراکی برای این مجموعه ثبت نشده است.
+                </p>
+              ) : (
+                <Table>
+                  <TableHeader>
+                    <TableRow className="bg-main/25">
+                      <TableHead>طرح</TableHead>
+                      <TableHead>روش</TableHead>
+                      <TableHead>مبلغ پرداختی</TableHead>
+                      <TableHead>تاریخ شروع</TableHead>
+                      <TableHead>تاریخ انقضا</TableHead>
+                      <TableHead>وضعیت</TableHead>
+                      <TableHead>توضیحات / کد پیگیری</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {subscriptionHistory.map((item) => (
+                      <TableRow key={item.id} className="bg-secondary-background">
+                        <TableCell className="font-heading">{item.plan_name}</TableCell>
+                        <TableCell className="text-xs">
+                          {getSubscriptionSourceLabel(item.source)}
+                        </TableCell>
+                        <TableCell className="tabular-nums">
+                          {item.amount_paid_toman === 0
+                            ? "رایگان"
+                            : formatToman(item.amount_paid_toman)}
+                        </TableCell>
+                        <TableCell className="text-xs">{item.jalali_starts_at}</TableCell>
+                        <TableCell className="text-xs">{item.jalali_expires_at}</TableCell>
+                        <TableCell>
+                          <Badge
+                            variant={item.is_active_window ? "default" : "neutral"}
+                            className={item.is_active_window ? "bg-main font-heading" : ""}
+                          >
+                            {item.is_active_window ? "فعال" : "خاتمه‌یافته"}
+                          </Badge>
+                        </TableCell>
+                        <TableCell className="text-xs">
+                          {item.tracking_code ? (
+                            <bdi dir="ltr" className="font-mono">
+                              {item.tracking_code}
+                            </bdi>
+                          ) : item.note ? (
+                            item.note
+                          ) : (
+                            "—"
+                          )}
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              )
+            ) : paymentsError ? (
+              <Alert className="flex flex-wrap items-center justify-between gap-2 bg-red-100 p-3 text-xs text-red-950">
+                <AlertDescription>{paymentsError}</AlertDescription>
+                <Button
+                  type="button"
+                  variant="neutral"
+                  size="xs"
+                  onClick={() => void retrySubscriptionPayments()}
+                >
+                  تلاش مجدد تراکنش‌ها
+                </Button>
+              </Alert>
+            ) : subscriptionPayments.length === 0 ? (
+              <p className="text-sm text-foreground/70">
+                هنوز تراکنش پرداخت اشتراکی ثبت نشده است.
+              </p>
+            ) : (
+              <Table>
+                <TableHeader>
+                  <TableRow className="bg-main/25">
+                    <TableHead>طرح</TableHead>
+                    <TableHead>مبلغ</TableHead>
+                    <TableHead>وضعیت</TableHead>
+                    <TableHead>روش / درگاه</TableHead>
+                    <TableHead>کد پیگیری</TableHead>
+                    <TableHead>تاریخ</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {subscriptionPayments.map((payment) => (
+                    <TableRow key={payment.id} className="bg-secondary-background">
+                      <TableCell className="font-heading">{payment.plan_name}</TableCell>
+                      <TableCell className="tabular-nums">
+                        {payment.amount_toman === 0
+                          ? "رایگان"
+                          : formatToman(payment.amount_toman)}
+                      </TableCell>
+                      <TableCell className="text-xs font-heading">
+                        {getSubscriptionPaymentStatusLabel(payment.status)}
+                      </TableCell>
+                      <TableCell className="text-xs">
+                        {payment.provider_name === "direct"
+                          ? "فعال‌سازی مستقیم"
+                          : payment.provider_name}
+                      </TableCell>
+                      <TableCell className="text-xs">
+                        {payment.tracking_code ? (
+                          <bdi dir="ltr" className="font-mono">
+                            {payment.tracking_code}
+                          </bdi>
+                        ) : (
+                          "—"
+                        )}
+                      </TableCell>
+                      <TableCell className="text-xs text-foreground/75">
+                        {formatJalaliDate(payment.created_at, { includeTime: true })}
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            )}
+          </div>
         </CardContent>
       </Card>
 

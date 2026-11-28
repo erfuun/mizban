@@ -1115,10 +1115,23 @@ export interface FinancialReportWalletSectionOut {
   rows: FinancialReportWalletRowOut[];
 }
 
+export interface FinancialReportSubscriptionRowOut {
+  id: number;
+  venue_id: number;
+  plan_id: number;
+  plan_name: string;
+  owner_id: number;
+  provider_name: string;
+  amount_toman: number;
+  status: string;
+  venue_subscription_id: number | null;
+  created_at: string;
+}
+
 export interface FinancialReportSubscriptionsSectionOut {
   total_toman: number;
   count: number;
-  rows: unknown[];
+  rows: FinancialReportSubscriptionRowOut[];
 }
 
 export interface FinancialReportOut {
@@ -1145,6 +1158,189 @@ export async function getFinancialReport(
   const qs = search.toString();
   return apiFetch<FinancialReportOut>(
     `/billing/admin/financial-report/${qs ? `?${qs}` : ""}`,
+    {
+      method: "GET",
+      cache: "no-store",
+    }
+  );
+}
+
+export interface SubscriptionPlanOut {
+  id: number;
+  name: string;
+  duration_days: number;
+  price_toman: number;
+  is_active: boolean;
+}
+
+export interface SubscriptionPlanCreateIn {
+  name: string;
+  duration_days: number;
+  price_toman: number;
+  is_active?: boolean;
+}
+
+export interface SubscriptionPlanUpdateIn {
+  name: string;
+  duration_days: number;
+  price_toman: number;
+  is_active: boolean;
+}
+
+export interface VenueSubscriptionActivateIn {
+  plan_id: number;
+  note?: string;
+}
+
+export interface VenueSubscriptionActivationOut {
+  id: number;
+  venue_id: number;
+  plan_id: number;
+  plan_name: string;
+  starts_at: string;
+  expires_at: string;
+  jalali_expires_at: string;
+  note: string;
+  created_at: string;
+}
+
+export interface SubscriptionPaymentInitiateIn {
+  venue_id: number;
+  plan_id: number;
+  idempotency_key: string;
+  callback_url: string;
+}
+
+export interface SubscriptionPaymentInitiateOut {
+  transaction_id: number;
+  venue_id: number;
+  plan_id: number;
+  amount_toman: number;
+  currency: string;
+  status: string;
+  provider_name: string;
+  provider_reference: string | null;
+  redirect_url: string;
+  activated_immediately: boolean;
+  subscription_id: number | null;
+}
+
+export interface VenueSubscriptionHistoryOut {
+  id: number;
+  venue_id: number;
+  plan_id: number;
+  plan_name: string;
+  duration_days: number;
+  price_toman: number;
+  starts_at: string;
+  expires_at: string;
+  jalali_starts_at: string;
+  jalali_expires_at: string;
+  is_active_window: boolean;
+  source: string;
+  amount_paid_toman: number;
+  payment_status: string | null;
+  tracking_code: string;
+  note: string;
+  created_at: string;
+}
+
+export interface SubscriptionPaymentOut {
+  id: number;
+  venue_id: number;
+  plan_id: number;
+  plan_name: string;
+  amount_toman: number;
+  status: string;
+  provider_name: string;
+  tracking_code: string;
+  venue_subscription_id: number | null;
+  created_at: string;
+  verified_at: string | null;
+}
+
+export async function listSubscriptionPlans(): Promise<SubscriptionPlanOut[]> {
+  return apiFetch<SubscriptionPlanOut[]>("/venues/subscription-plans/", {
+    method: "GET",
+    cache: "no-store",
+  });
+}
+
+export async function listAdminSubscriptionPlans(): Promise<SubscriptionPlanOut[]> {
+  return apiFetch<SubscriptionPlanOut[]>("/venues/admin/subscription-plans/", {
+    method: "GET",
+    cache: "no-store",
+  });
+}
+
+export async function createAdminSubscriptionPlan(
+  payload: SubscriptionPlanCreateIn
+): Promise<SubscriptionPlanOut> {
+  return apiFetch<SubscriptionPlanOut>("/venues/admin/subscription-plans/", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function updateAdminSubscriptionPlan(
+  planId: number,
+  payload: SubscriptionPlanUpdateIn
+): Promise<SubscriptionPlanOut> {
+  return apiFetch<SubscriptionPlanOut>(`/venues/admin/subscription-plans/${planId}/`, {
+    method: "PUT",
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function activateAdminVenueSubscription(
+  venueId: number,
+  payload: VenueSubscriptionActivateIn
+): Promise<VenueSubscriptionActivationOut> {
+  return apiFetch<VenueSubscriptionActivationOut>(
+    `/venues/admin/venues/${venueId}/subscription/activate/`,
+    {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }
+  );
+}
+
+export async function initiateSubscriptionPayment(
+  payload: SubscriptionPaymentInitiateIn
+): Promise<SubscriptionPaymentInitiateOut> {
+  return apiFetch<SubscriptionPaymentInitiateOut>("/billing/subscriptions/initiate/", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function listVenueSubscriptionHistory(
+  venueId: number,
+  params: { limit?: number; offset?: number } = {}
+): Promise<VenueSubscriptionHistoryOut[]> {
+  const search = new URLSearchParams();
+  if (params.limit !== undefined) search.set("limit", String(params.limit));
+  if (params.offset !== undefined) search.set("offset", String(params.offset));
+  const qs = search.toString();
+  return apiFetch<VenueSubscriptionHistoryOut[]>(
+    `/billing/subscriptions/venues/${venueId}/history/${qs ? `?${qs}` : ""}`,
+    {
+      method: "GET",
+      cache: "no-store",
+    }
+  );
+}
+
+export async function listVenueSubscriptionPayments(
+  venueId: number,
+  params: { limit?: number; offset?: number } = {}
+): Promise<SubscriptionPaymentOut[]> {
+  const search = new URLSearchParams();
+  if (params.limit !== undefined) search.set("limit", String(params.limit));
+  if (params.offset !== undefined) search.set("offset", String(params.offset));
+  const qs = search.toString();
+  return apiFetch<SubscriptionPaymentOut[]>(
+    `/billing/subscriptions/venues/${venueId}/payments/${qs ? `?${qs}` : ""}`,
     {
       method: "GET",
       cache: "no-store",

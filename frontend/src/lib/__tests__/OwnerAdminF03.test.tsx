@@ -28,8 +28,11 @@ import {
   listPinBlockedSlots,
   listPublicVenues,
   listSpaceTablePins,
+  listSubscriptionPlans,
   listVenueAddons,
   listVenueSlots,
+  listVenueSubscriptionHistory,
+  listVenueSubscriptionPayments,
   updateTablePin,
   type DesignAddonOut,
   type FinancialReportOut,
@@ -97,8 +100,11 @@ vi.mock("@/lib/api", async (importOriginal) => {
     listPinBlockedSlots: vi.fn(),
     listPublicVenues: vi.fn(),
     listSpaceTablePins: vi.fn(),
+    listSubscriptionPlans: vi.fn().mockResolvedValue([]),
     listVenueAddons: vi.fn(),
     listVenueSlots: vi.fn(),
+    listVenueSubscriptionHistory: vi.fn().mockResolvedValue([]),
+    listVenueSubscriptionPayments: vi.fn().mockResolvedValue([]),
     updateTablePin: vi.fn(),
     updateVenueAddon: vi.fn(),
   };
@@ -119,8 +125,11 @@ const mockedListOwnerVenueSpaces = vi.mocked(listOwnerVenueSpaces);
 const mockedListPinBlockedSlots = vi.mocked(listPinBlockedSlots);
 const mockedListPublicVenues = vi.mocked(listPublicVenues);
 const mockedListSpaceTablePins = vi.mocked(listSpaceTablePins);
+const mockedListSubscriptionPlans = vi.mocked(listSubscriptionPlans);
 const mockedListVenueAddons = vi.mocked(listVenueAddons);
 const mockedListVenueSlots = vi.mocked(listVenueSlots);
+const mockedListVenueSubscriptionHistory = vi.mocked(listVenueSubscriptionHistory);
+const mockedListVenueSubscriptionPayments = vi.mocked(listVenueSubscriptionPayments);
 const mockedUpdateTablePin = vi.mocked(updateTablePin);
 
 function makePaymentRow(id: number, status: string): FinancialReportPaymentRowOut {
@@ -196,6 +205,9 @@ describe("F-03 reproduction tests (m5, m36, M9)", () => {
     mockedListVenueSlots.mockResolvedValue([]);
     mockedListPinBlockedSlots.mockResolvedValue([]);
     mockedListSpaceTablePins.mockResolvedValue([]);
+    mockedListSubscriptionPlans.mockResolvedValue([]);
+    mockedListVenueSubscriptionHistory.mockResolvedValue([]);
+    mockedListVenueSubscriptionPayments.mockResolvedValue([]);
   });
 
   afterEach(() => {
@@ -316,6 +328,9 @@ describe("F-03 owner & admin fixes", () => {
     mockedListVenueSlots.mockResolvedValue([]);
     mockedListPinBlockedSlots.mockResolvedValue([]);
     mockedListSpaceTablePins.mockResolvedValue([]);
+    mockedListSubscriptionPlans.mockResolvedValue([]);
+    mockedListVenueSubscriptionHistory.mockResolvedValue([]);
+    mockedListVenueSubscriptionPayments.mockResolvedValue([]);
   });
 
   afterEach(() => {
