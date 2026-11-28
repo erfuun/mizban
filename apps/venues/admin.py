@@ -1,7 +1,18 @@
-"""Venue catalogue admin (Task T-009 enhanced with approval actions & cache invalidation)."""
+"""Venue catalogue admin (Unfold + django-unfold-farsi with approval actions & cache invalidation)."""
+from __future__ import annotations
+
 from django import forms
 from django.contrib import admin
 from django.db import transaction
+from django.http import HttpRequest
+from django.utils.translation import gettext_lazy as _
+from unfold.contrib.filters.admin import (
+    BooleanRadioFilter,
+    ChoicesDropdownFilter,
+    RelatedDropdownFilter,
+)
+from unfold.decorators import display
+from unfold_farsi.admin import JalaliDateListFilter, ModelAdmin, TabularInline
 
 from .models import (
     DesignAddon,
@@ -10,29 +21,102 @@ from .models import (
     Venue,
     VenueReviewStatus,
     VenueSubscription,
+    VenueType,
 )
 from .services import activate_subscription, invalidate_venue_cache
 
 
+class OperatingHoursInline(TabularInline):
+    model = OperatingHours
+    extra = 0
+    tab = True
+
+
+class DesignAddonInline(TabularInline):
+    model = DesignAddon
+    extra = 0
+    tab = True
+    fields = ("title", "fee", "image", "is_active")
+
+
+class VenueSubscriptionInline(TabularInline):
+    model = VenueSubscription
+    extra = 0
+    max_num = 0
+    can_delete = False
+    tab = True
+    readonly_fields = ("plan", "starts_at", "expires_at", "created_by", "note", "created_at")
+
+
 @admin.register(Venue)
-class VenueAdmin(admin.ModelAdmin):
+class VenueAdmin(ModelAdmin):
     list_display = (
         "name",
         "city",
-        "venue_type",
+        "display_venue_type",
         "owner",
+        "display_review_status",
         "is_approved",
         "has_active_subscription_display",
         "created_at",
     )
-    list_filter = ("city", "venue_type", "is_approved")
+    list_filter = (
+        ("venue_type", ChoicesDropdownFilter),
+        ("review_status", ChoicesDropdownFilter),
+        ("is_approved", BooleanRadioFilter),
+        "city",
+        ("created_at", JalaliDateListFilter),
+    )
+    list_filter_submit = True
+    compressed_fields = True
+    search_fields = ("name", "slug", "city", "owner__phone")
+    prepopulated_fields = {"slug": ("name",)}
+    readonly_fields = ("submitted_for_review_at", "created_at", "updated_at")
+    autocomplete_fields = ("owner",)
+    actions = ["approve_selected_venues", "reject_selected_venues"]
+    inlines = [OperatingHoursInline, DesignAddonInline, VenueSubscriptionInline]
+    fieldsets = (
+        (
+            _("اطلاعات پایه"),
+            {"fields": ("owner", "name", "slug", "venue_type", "city", "address", "description")},
+        ),
+        (
+            _("بررسی و انتشار"),
+            {
+                "classes": ("tab",),
+                "fields": ("is_approved", "review_status", "rejection_reason", "submitted_for_review_at"),
+            },
+        ),
+        (
+            _("زمان‌بندی ثبت"),
+            {"classes": ("tab",), "fields": ("created_at", "updated_at")},
+        ),
+    )
 
-    @admin.display(boolean=True, description="Subscription active")
+    @display(
+        description=_("نوع مجموعه"),
+        ordering="venue_type",
+        label={VenueType.CAFE: "info", VenueType.RESTAURANT: "warning"},
+    )
+    def display_venue_type(self, obj: Venue) -> tuple[str, str]:
+        return obj.venue_type, obj.get_venue_type_display()
+
+    @display(
+        description=_("وضعیت بررسی"),
+        ordering="review_status",
+        label={
+            VenueReviewStatus.DRAFT: "info",
+            VenueReviewStatus.PENDING_REVIEW: "warning",
+            VenueReviewStatus.APPROVED: "success",
+            VenueReviewStatus.REJECTED: "danger",
+        },
+    )
+    def display_review_status(self, obj: Venue) -> tuple[str, str]:
+        return obj.review_status, obj.get_review_status_display()
+
+    @display(boolean=True, description=_("اشتراک فعال"))
     def has_active_subscription_display(self, obj: Venue) -> bool:
         return obj.has_active_subscription()
-    search_fields = ("name", "slug")
-    prepopulated_fields = {"slug": ("name",)}
-    actions = ["approve_selected_venues", "reject_selected_venues"]
 
     def save_model(self, request, obj, form, change):
         super().save_model(request, obj, form, change)
@@ -89,9 +173,11 @@ class VenueAdmin(admin.ModelAdmin):
 
 
 @admin.register(OperatingHours)
-class OperatingHoursAdmin(admin.ModelAdmin):
+class OperatingHoursAdmin(ModelAdmin):
     list_display = ("venue", "weekday", "open_time", "close_time")
-    list_filter = ("weekday",)
+    list_filter = (("weekday", ChoicesDropdownFilter), ("venue", RelatedDropdownFilter))
+    list_filter_submit = True
+    autocomplete_fields = ("venue",)
 
     def save_model(self, request, obj, form, change):
         super().save_model(request, obj, form, change)
@@ -105,10 +191,16 @@ class OperatingHoursAdmin(admin.ModelAdmin):
 
 
 @admin.register(DesignAddon)
-class DesignAddonAdmin(admin.ModelAdmin):
-    list_display = ("title", "venue", "fee", "is_active")
-    list_filter = ("is_active",)
-    search_fields = ("title",)
+class DesignAddonAdmin(ModelAdmin):
+    list_display = ("title", "venue", "display_fee", "is_active")
+    list_filter = (("is_active", BooleanRadioFilter), ("venue", RelatedDropdownFilter))
+    list_filter_submit = True
+    search_fields = ("title", "venue__name")
+    autocomplete_fields = ("venue",)
+
+    @display(description=_("مبلغ حضوری"), ordering="fee")
+    def display_fee(self, obj: DesignAddon) -> str:
+        return f"{obj.fee:,} تومان"
 
     def save_model(self, request, obj, form, change):
         super().save_model(request, obj, form, change)
@@ -122,10 +214,15 @@ class DesignAddonAdmin(admin.ModelAdmin):
 
 
 @admin.register(SubscriptionPlan)
-class SubscriptionPlanAdmin(admin.ModelAdmin):
-    list_display = ("name", "duration_days", "price_toman", "is_active", "created_at")
-    list_filter = ("is_active",)
+class SubscriptionPlanAdmin(ModelAdmin):
+    list_display = ("name", "duration_days", "display_price", "is_active", "created_at")
+    list_filter = (("is_active", BooleanRadioFilter), ("created_at", JalaliDateListFilter))
+    list_filter_submit = True
     search_fields = ("name",)
+
+    @display(description=_("قیمت پلن"), ordering="price_toman")
+    def display_price(self, obj: SubscriptionPlan) -> str:
+        return f"{obj.price_toman:,} تومان"
 
 
 class VenueSubscriptionAddForm(forms.ModelForm):
@@ -135,18 +232,23 @@ class VenueSubscriptionAddForm(forms.ModelForm):
 
 
 @admin.register(VenueSubscription)
-class VenueSubscriptionAdmin(admin.ModelAdmin):
+class VenueSubscriptionAdmin(ModelAdmin):
     """Add-only admin delegating all window computation to activate_subscription."""
 
     form = VenueSubscriptionAddForm
     list_display = ("venue", "plan", "starts_at", "expires_at", "created_by", "created_at")
-    list_filter = ("venue", "plan")
+    list_filter = (
+        ("venue", RelatedDropdownFilter),
+        ("plan", RelatedDropdownFilter),
+        ("expires_at", JalaliDateListFilter),
+    )
+    list_filter_submit = True
     readonly_fields = ("starts_at", "expires_at", "created_by", "created_at")
 
-    def has_change_permission(self, request, obj=None) -> bool:
+    def has_change_permission(self, request: HttpRequest, obj=None) -> bool:
         return False
 
-    def has_delete_permission(self, request, obj=None) -> bool:
+    def has_delete_permission(self, request: HttpRequest, obj=None) -> bool:
         return False
 
     def save_model(self, request, obj, form, change):

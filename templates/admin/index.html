@@ -1,0 +1,37 @@
+{% extends 'admin/base.html' %}
+
+{% load i18n unfold %}
+
+{% block title %}{% if subtitle %}{{ subtitle }} | {% endif %}{{ title }} | {{ site_title|default:_('Django site admin') }}{% endblock %}
+
+{% block branding %}
+    {% include "unfold/helpers/site_branding.html" %}
+{% endblock %}
+
+{% block content %}
+    <div class="flex flex-col gap-6">
+        {% if mizban_kpis %}
+            <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+                {% for kpi in mizban_kpis %}
+                    {% component "unfold/components/card.html" with title=kpi.title icon=kpi.icon footer=kpi.footer href=kpi.href %}
+                        <div class="text-2xl font-bold text-important">{{ kpi.value }}</div>
+                    {% endcomponent %}
+                {% endfor %}
+            </div>
+        {% endif %}
+
+        {% if mizban_pending_venues_table.rows %}
+            {% component "unfold/components/card.html" with title=_("کافه‌های در انتظار بررسی") title_icon="pending_actions" %}
+                {% component "unfold/components/table.html" with table=mizban_pending_venues_table card_included=1 striped=1 %}{% endcomponent %}
+            {% endcomponent %}
+        {% endif %}
+
+        {% if mizban_recent_bookings_table.rows %}
+            {% component "unfold/components/card.html" with title=_("آخرین رزروها") title_icon="event_available" %}
+                {% component "unfold/components/table.html" with table=mizban_recent_bookings_table card_included=1 striped=1 %}{% endcomponent %}
+            {% endcomponent %}
+        {% endif %}
+
+        {% include "unfold/helpers/dashboard_default.html" %}
+    </div>
+{% endblock %}
