@@ -6,6 +6,7 @@ import "pannellum/build/pannellum.css";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import type { PublicTablePinOut } from "@/lib/api";
 import { mapPinsToHotspots } from "@/lib/panorama";
+import { cn } from "@/lib/utils";
 import type { PannellumViewerInstance } from "@/types/pannellum";
 
 export interface PanoramaViewerProps {
@@ -13,6 +14,8 @@ export interface PanoramaViewerProps {
   pins: PublicTablePinOut[];
   selectedPinId: number | null;
   onSelectPin: (pin: PublicTablePinOut | null) => void;
+  className?: string;
+  fallback?: React.ReactNode;
 }
 
 function isWebGLAvailable(): boolean {
@@ -32,6 +35,8 @@ export default function PanoramaViewer({
   pins,
   selectedPinId,
   onSelectPin,
+  className,
+  fallback,
 }: PanoramaViewerProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const viewerRef = useRef<PannellumViewerInstance | null>(null);
@@ -196,6 +201,9 @@ export default function PanoramaViewer({
   }, [imageUrl, hotspots, webglSupported]);
 
   if (!webglSupported) {
+    if (fallback) {
+      return <>{fallback}</>;
+    }
     return (
       <Alert className="flex h-80 items-center justify-center bg-amber-100 p-6 text-center">
         <AlertDescription>
@@ -208,7 +216,10 @@ export default function PanoramaViewer({
   return (
     <div
       dir="ltr"
-      className="relative h-96 w-full overflow-hidden rounded-base border-2 border-border bg-black shadow-shadow sm:h-[480px]"
+      className={cn(
+        "relative h-96 w-full overflow-hidden rounded-base border-2 border-border bg-black shadow-shadow sm:h-[480px]",
+        className
+      )}
       onPointerDown={(e) => {
         pointerDownPosRef.current = { x: e.clientX, y: e.clientY };
       }}

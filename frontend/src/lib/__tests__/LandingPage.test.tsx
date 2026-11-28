@@ -69,6 +69,10 @@ describe("Landing page & separated cafe list page", () => {
     expect(screen.getByText(/میز ۵ — تراس روباز و سرسبز/)).toBeInTheDocument();
     expect(screen.getByText(/رزرو: ۳۵,۰۰۰ تومان/)).toBeInTheDocument();
     expect(screen.getByText(/ظرفیت 4 نفر/)).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "سالن عصرانه" }));
+    expect(screen.getByText(/میز ۸ — گوشه دنج مطالعه و کار/)).toBeInTheDocument();
+    expect(screen.getByText(/رزرو: ۲۰,۰۰۰ تومان/)).toBeInTheDocument();
   });
 
   it("toggles between customer and owner workflows in HowItWorksTabs", async () => {

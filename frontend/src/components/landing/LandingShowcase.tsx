@@ -1,5 +1,6 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import React, { useState } from "react";
 import {
@@ -26,33 +27,74 @@ import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import type { PublicTablePinOut } from "@/lib/api";
 import { cn } from "@/lib/utils";
+
+const PanoramaViewer = dynamic(() => import("@/components/PanoramaViewer"), {
+  ssr: false,
+});
+
+interface DemoScene {
+  id: string;
+  label: string;
+  imageUrl: string;
+}
 
 interface DemoPin {
   id: string;
+  numericId: number;
+  sceneId: string;
   tableNumber: string;
   title: string;
   zone: string;
   capacity: number;
   isSmoking: boolean;
   feeToman: string;
+  feeAmount: number;
   slots: string[];
+  pitch: number;
+  yaw: number;
   top: string;
   left: string;
   accentClass: string;
 }
 
+const DEFAULT_SCENE: DemoScene = {
+  id: "cafe",
+  label: "سالن کافه",
+  imageUrl: "/images/previews/cafe-360.webp",
+};
+
+const DEMO_SCENES: DemoScene[] = [
+  DEFAULT_SCENE,
+  {
+    id: "terrace",
+    label: "تراس روباز",
+    imageUrl: "/images/previews/terrace-360.webp",
+  },
+  {
+    id: "restaurant",
+    label: "سالن عصرانه",
+    imageUrl: "/images/previews/restaurant-360.webp",
+  },
+];
+
 const DEFAULT_PIN: DemoPin = {
   id: "pin-window",
+  numericId: 102,
+  sceneId: "cafe",
   tableNumber: "میز ۲",
   title: "کنار پنجره آفتاب‌گیر",
   zone: "سالن اصلی",
   capacity: 2,
   isSmoking: false,
   feeToman: "۲۵,۰۰۰ تومان",
+  feeAmount: 25_000,
   slots: ["۱۷:۰۰", "۱۹:۰۰", "۲۱:۰۰"],
-  top: "38%",
-  left: "24%",
+  pitch: -22,
+  yaw: -90,
+  top: "62%",
+  left: "25%",
   accentClass: "bg-main text-main-foreground",
 };
 
@@ -60,42 +102,99 @@ const DEMO_PINS: DemoPin[] = [
   DEFAULT_PIN,
   {
     id: "pin-terrace",
+    numericId: 105,
+    sceneId: "terrace",
     tableNumber: "میز ۵",
     title: "تراس روباز و سرسبز",
     zone: "تراس",
     capacity: 4,
     isSmoking: true,
     feeToman: "۳۵,۰۰۰ تومان",
+    feeAmount: 35_000,
     slots: ["۱۸:۰۰", "۲۰:۰۰", "۲۲:۰۰"],
-    top: "30%",
-    left: "68%",
+    pitch: -23,
+    yaw: 0,
+    top: "63%",
+    left: "50%",
     accentClass: "bg-chart-4 text-foreground",
   },
   {
     id: "pin-cozy",
+    numericId: 108,
+    sceneId: "restaurant",
     tableNumber: "میز ۸",
     title: "گوشه دنج مطالعه و کار",
     zone: "بخش آرام",
     capacity: 2,
     isSmoking: false,
     feeToman: "۲۰,۰۰۰ تومان",
+    feeAmount: 20_000,
     slots: ["۱۶:۰۰", "۱۸:۰۰", "۲۰:۰۰"],
-    top: "64%",
-    left: "50%",
+    pitch: -23,
+    yaw: -112,
+    top: "63%",
+    left: "19%",
     accentClass: "bg-chart-2 text-foreground",
   },
 ];
+
+function toPublicPin(pin: DemoPin): PublicTablePinOut {
+  return {
+    id: pin.numericId,
+    table_number: pin.tableNumber,
+    capacity: pin.capacity,
+    pitch: pin.pitch,
+    yaw: pin.yaw,
+    description: pin.title,
+    reservation_fee_toman: pin.feeAmount,
+    is_smoking: pin.isSmoking,
+  };
+}
 
 export function HeroInteractivePreview() {
   const [activePinId, setActivePinId] = useState<string>(DEFAULT_PIN.id);
   const [selectedSlot, setSelectedSlot] = useState<string>(DEFAULT_PIN.slots[1] ?? "۱۹:۰۰");
 
   const activePin = DEMO_PINS.find((pin) => pin.id === activePinId) ?? DEFAULT_PIN;
+  const activeScene =
+    DEMO_SCENES.find((scene) => scene.id === activePin.sceneId) ?? DEFAULT_SCENE;
+  const scenePins = DEMO_PINS.filter((pin) => pin.sceneId === activeScene.id).map(toPublicPin);
 
   function handleSelectPin(pin: DemoPin) {
     setActivePinId(pin.id);
     setSelectedSlot(pin.slots[0] ?? "۱۸:۰۰");
   }
+
+  function handleSelectScene(sceneId: string) {
+    const firstPinForScene = DEMO_PINS.find((pin) => pin.sceneId === sceneId);
+    if (firstPinForScene) {
+      handleSelectPin(firstPinForScene);
+    }
+  }
+
+  const staticFallback = (
+    <div className="relative h-64 overflow-hidden bg-black sm:h-72">
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img
+        src={activeScene.imageUrl}
+        alt={`پیش‌نمایش ۳۶۰ درجه ${activeScene.label}`}
+        className="h-full w-full object-cover"
+      />
+      <div
+        aria-hidden="true"
+        style={{ top: activePin.top, left: activePin.left }}
+        className={cn(
+          "pointer-events-none absolute -translate-x-1/2 -translate-y-1/2 rounded-base border-2 border-border px-2.5 py-1 text-xs font-heading shadow-shadow",
+          activePin.accentClass
+        )}
+      >
+        <span className="inline-flex items-center gap-1">
+          <MapPin className="size-3.5 shrink-0" strokeWidth={2.2} />
+          {activePin.tableNumber}
+        </span>
+      </div>
+    </div>
+  );
 
   return (
     <div className="overflow-hidden rounded-base border-2 border-border bg-secondary-background shadow-shadow">
@@ -115,118 +214,75 @@ export function HeroInteractivePreview() {
         </Badge>
       </div>
 
-      {/* Interactive panorama canvas */}
-      <div className="relative h-64 overflow-hidden border-b-2 border-border bg-background nb-grid-bg sm:h-72">
-        {/* Decorative architectural cafe backdrop SVG */}
-        <svg
-          viewBox="0 0 600 280"
-          fill="none"
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-0 h-full w-full object-cover"
-        >
-          {/* Horizon / panorama curve */}
-          <path
-            d="M0 185 Q150 155 300 185 T600 185 L600 280 L0 280 Z"
-            fill="#FFFFFF"
-            stroke="#000000"
-            strokeWidth="3"
-          />
-          {/* Window frame on left */}
-          <rect
-            x="42"
-            y="34"
-            width="148"
-            height="120"
-            rx="6"
-            fill="#FFF3C4"
-            stroke="#000000"
-            strokeWidth="3"
-          />
-          <line x1="116" y1="34" x2="116" y2="154" stroke="#000000" strokeWidth="3" />
-          <line x1="42" y1="94" x2="190" y2="94" stroke="#000000" strokeWidth="3" />
-
-          {/* Hanging pendant lamps */}
-          <line x1="295" y1="0" x2="295" y2="48" stroke="#000000" strokeWidth="3" />
-          <path
-            d="M275 48H315L325 70H265L275 48Z"
-            fill="#00B8C4"
-            stroke="#000000"
-            strokeWidth="3"
-          />
-
-          {/* Terrace glass door & greenery on right */}
-          <rect
-            x="375"
-            y="28"
-            width="180"
-            height="136"
-            rx="6"
-            fill="#D8F8F6"
-            stroke="#000000"
-            strokeWidth="3"
-          />
-          <circle cx="498" cy="126" r="24" fill="#7A83FF" stroke="#000000" strokeWidth="3" />
-          <circle cx="524" cy="110" r="20" fill="#00B8C4" stroke="#000000" strokeWidth="3" />
-
-          {/* Stylized tables */}
-          <ellipse
-            cx="145"
-            cy="198"
-            rx="44"
-            ry="15"
-            fill="#FFBF00"
-            stroke="#000000"
-            strokeWidth="3"
-          />
-          <ellipse
-            cx="410"
-            cy="184"
-            rx="52"
-            ry="16"
-            fill="#00B8C4"
-            stroke="#000000"
-            strokeWidth="3"
-          />
-          <ellipse
-            cx="300"
-            cy="232"
-            rx="46"
-            ry="15"
-            fill="#FF7A05"
-            stroke="#000000"
-            strokeWidth="3"
-          />
-        </svg>
-
-        {/* Interactive compass hint pill */}
-        <div className="pointer-events-none absolute top-3 start-3 rounded-base border-2 border-border bg-secondary-background/95 px-2.5 py-1 text-xs font-heading shadow-shadow">
-          روی یکی از پین‌های میز کلیک کنید
+      {/* Scene selector bar */}
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b-2 border-border bg-background px-3.5 py-2">
+        <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="انتخاب فضا">
+          {DEMO_SCENES.map((scene) => {
+            const isCurrentScene = scene.id === activeScene.id;
+            return (
+              <button
+                key={scene.id}
+                type="button"
+                onClick={() => handleSelectScene(scene.id)}
+                aria-pressed={isCurrentScene}
+                className={cn(
+                  "cursor-pointer rounded-base border-2 border-border px-2.5 py-0.5 text-xs font-heading transition-colors",
+                  isCurrentScene
+                    ? "bg-main text-main-foreground"
+                    : "bg-secondary-background text-foreground hover:bg-main/20"
+                )}
+              >
+                {scene.label}
+              </button>
+            );
+          })}
         </div>
+        <span className="text-[11px] font-heading text-foreground/75">
+          بکشید و بچرخانید (۴K)
+        </span>
+      </div>
 
-        {/* Interactive Hotspot Pins */}
-        {DEMO_PINS.map((pin) => {
-          const isActive = pin.id === activePin.id;
-          return (
-            <button
-              key={pin.id}
-              type="button"
-              onClick={() => handleSelectPin(pin)}
-              aria-pressed={isActive}
-              style={{ top: pin.top, left: pin.left }}
-              className={cn(
-                "absolute -translate-x-1/2 -translate-y-1/2 cursor-pointer rounded-base border-2 border-border px-2.5 py-1 text-xs font-heading transition-[transform,box-shadow] duration-150 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-black",
-                isActive
-                  ? cn(pin.accentClass, "z-20 scale-110 shadow-shadow")
-                  : "z-10 bg-secondary-background text-foreground shadow-shadow hover:scale-105"
-              )}
-            >
-              <span className="inline-flex items-center gap-1">
-                <MapPin className="size-3.5 shrink-0" strokeWidth={2.2} />
-                {pin.tableNumber}
-              </span>
-            </button>
-          );
-        })}
+      {/* Interactive 360 panorama canvas */}
+      <div className="relative border-b-2 border-border">
+        <PanoramaViewer
+          imageUrl={activeScene.imageUrl}
+          pins={scenePins}
+          selectedPinId={activePin.numericId}
+          onSelectPin={(selected) => {
+            if (!selected) return;
+            const match = DEMO_PINS.find((p) => p.numericId === selected.id);
+            if (match) handleSelectPin(match);
+          }}
+          className="h-64 rounded-none border-0 shadow-none sm:h-72"
+          fallback={staticFallback}
+        />
+
+        {/* Quick-jump pin selector overlay */}
+        <div className="flex flex-wrap items-center gap-2 border-t-2 border-border bg-background/95 px-3.5 py-2">
+          <span className="text-[11px] font-heading text-foreground/75">پین‌های نمونه:</span>
+          {DEMO_PINS.map((pin) => {
+            const isActive = pin.id === activePin.id;
+            return (
+              <button
+                key={pin.id}
+                type="button"
+                onClick={() => handleSelectPin(pin)}
+                aria-pressed={isActive}
+                className={cn(
+                  "cursor-pointer rounded-base border-2 border-border px-2.5 py-0.5 text-xs font-heading transition-[transform,box-shadow] duration-150 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-black",
+                  isActive
+                    ? cn(pin.accentClass, "shadow-shadow")
+                    : "bg-secondary-background text-foreground hover:bg-main/20"
+                )}
+              >
+                <span className="inline-flex items-center gap-1">
+                  <MapPin className="size-3 shrink-0" strokeWidth={2.2} />
+                  {pin.tableNumber}
+                </span>
+              </button>
+            );
+          })}
+        </div>
       </div>
 
       {/* Live Selected Table Summary */}

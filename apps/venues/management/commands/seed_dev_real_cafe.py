@@ -29,6 +29,42 @@ SAMPLE_ADMIN_PHONE = "09120009998"
 SAMPLE_PLAN_NAME = "طرح نمونه توسعه"
 IMAGE_REL_PATH = Path("dev_assets") / "cafe-panorama-360-real.jpg"
 
+SPACE_SPECS = [
+    {
+        "name": "سالن اصلی — کاشی فیروزه‌ای",
+        "display_order": 1,
+        "image_rel_path": Path("dev_assets") / "cafe-panorama-360-real.jpg",
+        "pins": [
+            ("میز ۱ (پنجره جلو)", 3, -34.0, -140.0, 65_000, False, "میز چوبی دونفره کنار پنجره قوسی با نور طبیعی"),
+            ("میز ۲ (پنجره وسط)", 3, -22.0, -90.0, 75_000, False, "میز سه‌نفره کنار پنجره و فرش ایرانی"),
+            ("میز ۳ (وسط سالن)", 2, -34.0, -11.0, 90_000, False, "میز دنج دونفره روی گلیم دستباف روبه‌روی بار فیروزه‌ای"),
+            ("میز ۴ (پنجره راست)", 2, -27.0, 165.0, 110_000, True, "میز دونفره سمت راست کنار پنجره"),
+        ],
+    },
+    {
+        "name": "تراس روباز و سرسبز",
+        "display_order": 2,
+        "image_rel_path": Path("dev_assets") / "terrace-panorama-360.jpg",
+        "pins": [
+            ("میز ۵ (تراس چپ)", 2, -29.0, -79.0, 85_000, True, "میز دو نفره چوبی کنار گلدان‌های زیتون و سرخس"),
+            ("میز ۶ (لانژ تراس)", 4, -23.0, 0.0, 140_000, True, "ست نشیمن چهارنفره زیر آلاچیق چوبی با دید کوهستان"),
+            ("میز ۷ (بیسترو)", 2, -18.0, 47.0, 95_000, True, "میز بیسترو دونفره کنار درختچه انجیر و گل کاغذی"),
+            ("میز ۸ (مبل گوشه)", 6, -27.0, 101.0, 190_000, True, "مبل راحتی L شکل مناسب جمع‌های دوستانه در تراس"),
+        ],
+    },
+    {
+        "name": "سالن عصرانه و VIP",
+        "display_order": 3,
+        "image_rel_path": Path("dev_assets") / "restaurant-panorama-360.jpg",
+        "pins": [
+            ("میز ۹ (کنار پنجره)", 2, -23.0, -112.0, 110_000, False, "میز دونفره رمانتیک کنار پنجره رو به نورهای شب"),
+            ("میز ۱۰ (میز مرکزی)", 4, -20.0, -4.0, 160_000, False, "میز بلوط چهارنفره در مرکز سالن با نورپردازی گرم"),
+            ("میز ۱۱ (دنج دیوار)", 2, -11.0, -47.0, 105_000, False, "میز آرام دونفره در امتداد پنجره‌های عصرانه"),
+            ("میز ۱۲ (غرفه VIP)", 6, -20.0, 112.0, 260_000, False, "غرفه مخملی نیمه‌خصوصی زیر آباژور برنجی"),
+        ],
+    },
+]
+
 
 class Command(BaseCommand):
     help = "Seed (or --clear) DEV-ONLY 'real-cafe-dev' via the normal panorama upload/processing pipeline."
@@ -49,9 +85,10 @@ class Command(BaseCommand):
             self.stdout.write(self.style.SUCCESS(f"Cleared '{REAL_VENUE_SLUG}' (rows removed: {deleted})."))
             return
 
-        image_path = Path(settings.BASE_DIR) / IMAGE_REL_PATH
-        if not image_path.is_file():
-            raise CommandError(f"Missing panorama source image at {image_path}")
+        for spec in SPACE_SPECS:
+            image_path = Path(settings.BASE_DIR) / spec["image_rel_path"]
+            if not image_path.is_file():
+                raise CommandError(f"Missing panorama source image at {image_path}")
 
         User = get_user_model()
         with transaction.atomic():
@@ -73,7 +110,7 @@ class Command(BaseCommand):
                     "venue_type": VenueType.CAFE,
                     "address": "خیابان کریم‌خان — نمونه توسعه با تصویر ۳۶۰ واقعی",
                     "description": (
-                        "داده نمونه توسعه با تصویر پانورامای ۳۶۰ درجه واقعی‌نما "
+                        "داده نمونه توسعه با تصاویر پانورامای ۳۶۰ درجه ۴K "
                         "(تولید هوش مصنوعی، غیرعکاسی)."
                     ),
                     "is_approved": True,
@@ -90,51 +127,69 @@ class Command(BaseCommand):
             if not venue.has_active_subscription():
                 activate_subscription(venue, plan=plan, activated_by=admin, note="DEV-ONLY real-cafe-dev seed")
 
-            space, _ = Space.objects.get_or_create(
-                venue=venue,
-                name="سالن اصلی — کاشی فیروزه‌ای",
-                defaults={"display_order": 1, "is_active": True},
-            )
+            spaces_with_specs: list[tuple[Space, dict]] = []
+            for spec in SPACE_SPECS:
+                space, _ = Space.objects.get_or_create(
+                    venue=venue,
+                    name=spec["name"],
+                    defaults={"display_order": spec["display_order"], "is_active": True},
+                )
+                spaces_with_specs.append((space, spec))
 
         # Normal product upload + processing pipeline (outside transaction so on_commit / DB reads see UPLOADED)
-        if not space.active_panorama or space.active_panorama.status != PanoramaStatus.READY:
-            image_bytes = image_path.read_bytes()
-            uploaded = SimpleUploadedFile(
-                name="cafe-panorama-360-real.jpg",
-                content=image_bytes,
-                content_type="image/jpeg",
+        seeded_summary: list[str] = []
+        for space, spec in spaces_with_specs:
+            image_path = Path(settings.BASE_DIR) / spec["image_rel_path"]
+            needs_upload = (
+                not space.active_panorama
+                or space.active_panorama.status != PanoramaStatus.READY
+                or (space.active_panorama.width or 0) < 4096
             )
-            pano = upload_panorama_for_space(owner, space.id, uploaded)
-            process_panorama_image(str(pano.id))
-            pano.refresh_from_db()
-            space.refresh_from_db()
-        else:
-            pano = space.active_panorama
-
-        # 4 visible table pins spread across the room in cafe-panorama-360-real.jpg
-        pin_specs = [
-            ("میز ۱ (پنجره چپ)", 3, -27.0, -148.0, 65_000, False, "میز چوبی سه‌نفره کنار پنجره و فرش ایرانی"),
-            ("میز ۲ (پنجره وسط)", 3, -16.0, -97.0, 75_000, False, "میز کنار پنجره میانی با نور طبیعی"),
-            ("میز ۳ (کتابخانه)", 2, -13.0, -40.0, 90_000, False, "میز دنج دونفره کنار قفسه کتاب و گلدان‌ها"),
-            ("میز ۴ (پنجره راست)", 2, -20.0, 165.0, 110_000, True, "میز دونفره سمت راست کنار پنجره"),
-        ]
-        for table_number, capacity, pitch, yaw, fee, is_smoking, desc in pin_specs:
-            if not TablePin.objects.filter(venue=venue, table_number=table_number).exists():
-                create_table_pin_for_space(
-                    owner,
-                    space.id,
-                    TablePinCreateIn(
-                        table_number=table_number,
-                        capacity=capacity,
-                        pitch=pitch,
-                        yaw=yaw,
-                        panorama_image_id=pano.id,
-                        description=desc,
-                        reservation_fee_toman=fee,
-                        is_smoking=is_smoking,
-                        is_active=True,
-                    ),
+            if needs_upload:
+                image_bytes = image_path.read_bytes()
+                uploaded = SimpleUploadedFile(
+                    name=image_path.name,
+                    content=image_bytes,
+                    content_type="image/jpeg",
                 )
+                pano = upload_panorama_for_space(owner, space.id, uploaded)
+                process_panorama_image(str(pano.id))
+                pano.refresh_from_db()
+                space.refresh_from_db()
+            else:
+                pano = space.active_panorama
+
+            for table_number, capacity, pitch, yaw, fee, is_smoking, desc in spec["pins"]:
+                existing_pin = TablePin.objects.filter(venue=venue, table_number=table_number).first()
+                if existing_pin is None:
+                    create_table_pin_for_space(
+                        owner,
+                        space.id,
+                        TablePinCreateIn(
+                            table_number=table_number,
+                            capacity=capacity,
+                            pitch=pitch,
+                            yaw=yaw,
+                            panorama_image_id=pano.id,
+                            description=desc,
+                            reservation_fee_toman=fee,
+                            is_smoking=is_smoking,
+                            is_active=True,
+                        ),
+                    )
+                elif existing_pin.panorama_image_id != pano.id:
+                    existing_pin.space = space
+                    existing_pin.panorama_image = pano
+                    existing_pin.pitch = pitch
+                    existing_pin.yaw = yaw
+                    existing_pin.description = desc
+                    existing_pin.save(
+                        update_fields=["space", "panorama_image", "pitch", "yaw", "description", "updated_at"]
+                    )
+
+            seeded_summary.append(
+                f"space_id={space.id}({pano.width}x{pano.height}, pins={space.table_pins.count()})"
+            )
 
         with transaction.atomic():
             for weekday in OperatingHours.Weekday.values:
@@ -165,9 +220,7 @@ class Command(BaseCommand):
         self.stdout.write(
             self.style.SUCCESS(
                 f"Seeded DEV-ONLY venue '{venue.name}' (id={venue.id}, slug={venue.slug}), "
-                f"space_id={space.id}, pano_id={pano.id}, status={pano.status}, "
-                f"processed={pano.width}x{pano.height} ({pano.file_size_bytes} bytes, "
-                f"webp={pano.webp_file.name}), pins={space.table_pins.count()}, "
+                f"spaces=[{', '.join(seeded_summary)}], "
                 f"hours={venue.operating_hours.count()}, "
                 f"addons={venue.design_addons.filter(is_active=True).count()}"
             )
