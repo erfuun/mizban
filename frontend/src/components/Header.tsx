@@ -136,23 +136,25 @@ export function Header() {
   return (
     <header className="sticky top-0 z-40 border-b-2 border-border bg-secondary-background">
       <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-3 sm:px-6">
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-4">
           <Link
             href="/"
             onClick={() => setPathname("/")}
-            className="inline-flex items-center gap-2 rounded-base border-2 border-border bg-main px-3 py-1 text-lg font-heading text-main-foreground shadow-shadow transition-[transform,box-shadow] duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] hover:translate-x-boxShadowX hover:translate-y-boxShadowY hover:shadow-none"
+            className="inline-flex items-center gap-2.5 rounded-base px-1 py-0.5 text-xl font-heading text-foreground transition-opacity duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] hover:opacity-80"
           >
             <Image
               src="/images/mizban-icon.svg"
               alt=""
-              width={26}
-              height={26}
+              width={30}
+              height={30}
               unoptimized
-              className="size-[26px] shrink-0"
+              className="size-[30px] shrink-0"
               priority
             />
             <span>میزبان</span>
           </Link>
+
+          <span aria-hidden="true" className="hidden h-6 w-0.5 bg-border/20 md:block" />
 
           <nav className="hidden md:flex flex-wrap items-center gap-1.5">{navLinks}</nav>
         </div>
