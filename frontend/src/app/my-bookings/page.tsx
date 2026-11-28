@@ -71,6 +71,7 @@ export default function MyBookingsPage() {
   const [submittingReview, setSubmittingReview] = useState(false);
 
   const isCustomer = user?.role === "CUSTOMER";
+  const isRedirectingRole = user?.role === "ADMIN" || user?.role === "VENUE_OWNER";
   const loading = Boolean(user && isCustomer && loadedUserId !== user.id && !loadError);
 
   useEffect(() => {
@@ -79,7 +80,14 @@ export default function MyBookingsPage() {
       router.replace(`/login?next=${encodeURIComponent("/my-bookings")}`);
       return;
     }
-    if (!isCustomer) return;
+    if (!isCustomer) {
+      if (user.role === "ADMIN") {
+        router.replace("/admin");
+      } else if (user.role === "VENUE_OWNER") {
+        router.replace("/owner");
+      }
+      return;
+    }
 
     let active = true;
     const targetUserId = user.id;
@@ -297,7 +305,7 @@ export default function MyBookingsPage() {
     await refreshBookingsAndWallet();
   }
 
-  if (authLoading || (!user && !authLoading)) {
+  if (authLoading || (!user && !authLoading) || isRedirectingRole) {
     return (
       <div className="space-y-4">
         <div className="h-10 w-44 rounded-base border-2 border-border bg-secondary-background shadow-shadow" />

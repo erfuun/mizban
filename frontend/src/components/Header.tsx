@@ -91,7 +91,7 @@ export function Header() {
         کافه‌ها
       </Link>
 
-      {!loading && user ? (
+      {!loading && user?.role === "CUSTOMER" ? (
         <Link
           href="/my-bookings"
           className={getNavLinkClass(isActive("/my-bookings", true))}

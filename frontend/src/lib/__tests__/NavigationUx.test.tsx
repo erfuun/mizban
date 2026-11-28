@@ -8,6 +8,8 @@ import userEvent from "@testing-library/user-event";
 
 import AdminVenueReviewDetailPage from "@/app/admin/venues/[id]/page";
 import LoginPage from "@/app/login/page";
+import MyBookingsPage from "@/app/my-bookings/page";
+import { Header } from "@/components/Header";
 import { VenueDirectoryClient } from "@/components/VenueDirectoryClient";
 import {
   approveAdminVenue,
@@ -229,5 +231,67 @@ describe("Navigation & User/Admin Flow UX", () => {
 
     await user.click(screen.getByRole("button", { name: "تایید و انتشار مجموعه" }));
     await waitFor(() => expect(approveAdminVenue).toHaveBeenCalledWith(12));
+  });
+
+  it("Header shows رزروهای من only for CUSTOMER and hides it for ADMIN, VENUE_OWNER, and guests", () => {
+    mockAuthState = {
+      user: { id: 1, phone: "09120000000", role: "ADMIN" },
+      loading: false,
+      login: mockLogin,
+      logout: vi.fn(),
+    };
+    const { rerender } = render(React.createElement(Header));
+    expect(screen.queryByRole("link", { name: "رزروهای من" })).not.toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "پنل مدیریت" })).toHaveAttribute("href", "/admin");
+
+    mockAuthState = {
+      user: { id: 2, phone: "09120000001", role: "VENUE_OWNER" },
+      loading: false,
+      login: mockLogin,
+      logout: vi.fn(),
+    };
+    rerender(React.createElement(Header));
+    expect(screen.queryByRole("link", { name: "رزروهای من" })).not.toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "پنل کافه‌دار" })).toHaveAttribute("href", "/owner");
+
+    mockAuthState = {
+      user: { id: 3, phone: "09120000002", role: "CUSTOMER" },
+      loading: false,
+      login: mockLogin,
+      logout: vi.fn(),
+    };
+    rerender(React.createElement(Header));
+    expect(screen.getByRole("link", { name: "رزروهای من" })).toHaveAttribute("href", "/my-bookings");
+
+    mockAuthState = {
+      user: null as unknown as typeof mockAuthState.user,
+      loading: false,
+      login: mockLogin,
+      logout: vi.fn(),
+    };
+    rerender(React.createElement(Header));
+    expect(screen.queryByRole("link", { name: "رزروهای من" })).not.toBeInTheDocument();
+  });
+
+  it("redirects ADMIN to /admin and VENUE_OWNER to /owner on /my-bookings without showing customer-only error", async () => {
+    mockAuthState = {
+      user: { id: 1, phone: "09120000000", role: "ADMIN" },
+      loading: false,
+      login: mockLogin,
+      logout: vi.fn(),
+    };
+    const { rerender } = render(React.createElement(MyBookingsPage));
+    await waitFor(() => expect(mockRouter.replace).toHaveBeenCalledWith("/admin"));
+    expect(screen.queryByText("دسترسی مشتری")).not.toBeInTheDocument();
+
+    mockAuthState = {
+      user: { id: 2, phone: "09120000001", role: "VENUE_OWNER" },
+      loading: false,
+      login: mockLogin,
+      logout: vi.fn(),
+    };
+    rerender(React.createElement(MyBookingsPage));
+    await waitFor(() => expect(mockRouter.replace).toHaveBeenCalledWith("/owner"));
+    expect(screen.queryByText("دسترسی مشتری")).not.toBeInTheDocument();
   });
 });
