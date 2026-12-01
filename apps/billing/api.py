@@ -145,6 +145,15 @@ def validate_callback_url(raw_url: str, *, request: HttpRequest) -> str | None:
     return None
 
 
+def _should_redirect_browser_callback(request: HttpRequest) -> bool:
+    """Return True when a sandbox/dev browser GET callback should redirect to callback_url."""
+    sandbox_enabled = getattr(settings, "DEBUG", False) or getattr(
+        settings, "ALLOW_SANDBOX_PAY_PAGE", False
+    )
+    accept = request.META.get("HTTP_ACCEPT", "")
+    return bool(sandbox_enabled and request.method == "GET" and "text/html" in accept)
+
+
 def _resolve_safe_dev_redirect_url(
     request: HttpRequest,
     params: dict[str, Any],
@@ -312,12 +321,7 @@ def payment_callback(request: HttpRequest):
     params = _extract_callback_params(request)
     result = handle_payment_callback(callback_params=params)
 
-    accept = request.META.get("HTTP_ACCEPT", "")
-    if (
-        getattr(settings, "DEBUG", False)
-        and request.method == "GET"
-        and "text/html" in accept
-    ):
+    if _should_redirect_browser_callback(request):
         safe_callback_url = _resolve_safe_dev_redirect_url(request, params)
         if safe_callback_url:
             return HttpResponseRedirect(_append_callback_query(safe_callback_url, result))
@@ -465,12 +469,7 @@ def subscription_payment_callback(request: HttpRequest):
     params = _extract_callback_params(request)
     result = handle_subscription_payment_callback(callback_params=params)
 
-    accept = request.META.get("HTTP_ACCEPT", "")
-    if (
-        getattr(settings, "DEBUG", False)
-        and request.method == "GET"
-        and "text/html" in accept
-    ):
+    if _should_redirect_browser_callback(request):
         safe_callback_url = _resolve_safe_sub_dev_redirect_url(request, params)
         if safe_callback_url:
             return HttpResponseRedirect(_append_sub_callback_query(safe_callback_url, result))

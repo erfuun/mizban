@@ -366,3 +366,25 @@ class TestDevSandboxPayView:
         )
         assert cb_resp.status_code == 200
         assert cb_resp.json()["booking_status"] == BookingStatus.CONFIRMED
+
+    @override_settings(DEBUG=False, ALLOW_SANDBOX_PAY_PAGE=True)
+    def test_sandbox_callback_redirects_when_allow_sandbox_pay_page_enabled(self):
+        customer = UserFactory(role=UserRole.CUSTOMER)
+        booking = _pending_booking(customer=customer, amount_online_toman=95_000)
+        client = Client()
+        data = self._initiate(client, customer, booking)
+        authority = data["provider_reference"]
+
+        cb_resp = client.get(
+            "/api/v1/billing/callback/",
+            data={
+                "authority": authority,
+                "outcome": "success",
+                "callback_url": "http://127.0.0.1:3000/bookings/callback",
+            },
+            HTTP_ACCEPT="text/html",
+        )
+        assert cb_resp.status_code == 302
+        assert cb_resp["Location"].startswith("http://127.0.0.1:3000/bookings/callback?")
+        assert "booking_status=CONFIRMED" in cb_resp["Location"]
+        assert "payment_status=SUCCESS" in cb_resp["Location"]
