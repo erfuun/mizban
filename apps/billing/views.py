@@ -15,7 +15,7 @@ def sandbox_pay_view(request: HttpRequest, authority: str) -> HttpResponse:
     Strictly impossible in production: returns 404 whenever settings.DEBUG is False,
     for unknown/expired/non-pending authorities, or for any non-sandbox provider.
     """
-    if not getattr(settings, "DEBUG", False):
+    if not getattr(settings, "DEBUG", False) and not getattr(settings, "ALLOW_SANDBOX_PAY_PAGE", False):
         raise Http404("Sandbox payment page is disabled outside development.")
 
     callback_url = request.GET.get("callback_url", "")
