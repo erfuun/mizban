@@ -28,7 +28,7 @@ import {
   type VenuePublicItemOut,
 } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
-import { formatJalaliDate } from "@/lib/jalali";
+import { formatJalaliDate, formatPersianDigits, formatReviewerDisplayName } from "@/lib/jalali";
 
 const PAGE_SIZE = 20;
 
@@ -322,11 +322,11 @@ export default function AdminReviewsPage() {
                 <div className="space-y-1.5">
                   <div className="flex flex-wrap items-center gap-2">
                     <CardTitle className="text-base">
-                      <bdi>{review.reviewer_name}</bdi>
+                      <bdi>{formatReviewerDisplayName(review.reviewer_name)}</bdi>
                     </CardTitle>
                     <Badge variant="default" className="bg-amber-300 font-heading tabular-nums">
                       <Star className="size-3.5 fill-current" strokeWidth={1.5} />
-                      {review.rating} از ۵
+                      {formatPersianDigits(review.rating)} از ۵
                     </Badge>
                     <span className="text-[13px] text-foreground/75">
                       {venueNameById[review.venue_id] ?? `مجموعه #${review.venue_id}`}، میز{" "}
@@ -340,7 +340,8 @@ export default function AdminReviewsPage() {
                     </Badge>
                   </div>
                   <p className="text-[13px] tabular-nums text-foreground/70">
-                    ثبت‌شده در {formatJalaliDate(review.created_at)} • رزرو #{review.booking_id}
+                    ثبت‌شده در {formatJalaliDate(review.created_at)} • رزرو #
+                    {formatPersianDigits(review.booking_id)}
                   </p>
                 </div>
 

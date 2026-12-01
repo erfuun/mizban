@@ -17,6 +17,7 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import { getOwnerVenueSubscription, type VenueSubscriptionOut } from "@/lib/api";
+import { formatPersianDigits } from "@/lib/jalali";
 import { mapSubscriptionErrorToPersian } from "@/lib/owner";
 
 function OwnerSubscriptionCallbackContent() {
@@ -108,8 +109,8 @@ function OwnerSubscriptionCallbackContent() {
 
   if (hasExplicitFailure) {
     return (
-      <Card className="mx-auto max-w-xl bg-secondary-background">
-        <CardHeader className="border-b-2 border-border bg-red-100">
+      <Card className="mx-auto max-w-xl bg-secondary-background pt-0">
+        <CardHeader className="border-b-2 border-border bg-red-100 py-(--card-spacing)">
           <div className="mb-1 inline-flex size-10 items-center justify-center rounded-base border-2 border-border bg-secondary-background">
             <XCircle className="size-5 text-red-700" strokeWidth={1.5} />
           </div>
@@ -177,8 +178,8 @@ function OwnerSubscriptionCallbackContent() {
 
   if (subscription?.is_active) {
     return (
-      <Card className="mx-auto max-w-xl bg-secondary-background">
-        <CardHeader className="space-y-2 border-b-2 border-border bg-main/25">
+      <Card className="mx-auto max-w-xl bg-secondary-background pt-0">
+        <CardHeader className="space-y-2 border-b-2 border-border bg-main/25 py-(--card-spacing)">
           <Badge variant="default" className="w-fit gap-1.5 bg-main font-heading">
             <CheckCircle2 className="size-4" strokeWidth={1.5} />
             پرداخت موفق
@@ -202,7 +203,7 @@ function OwnerSubscriptionCallbackContent() {
             <div className="rounded-base border-2 border-border bg-background p-3">
               <div className="text-xs text-foreground/75">روزهای باقی‌مانده</div>
               <div className="mt-1 font-heading tabular-nums">
-                {subscription.days_remaining} روز
+                {formatPersianDigits(subscription.days_remaining)} روز
               </div>
             </div>
           </div>
@@ -230,8 +231,8 @@ function OwnerSubscriptionCallbackContent() {
   }
 
   return (
-    <Card className="mx-auto max-w-xl bg-secondary-background">
-      <CardHeader className="border-b-2 border-border bg-amber-100">
+    <Card className="mx-auto max-w-xl bg-secondary-background pt-0">
+      <CardHeader className="border-b-2 border-border bg-amber-100 py-(--card-spacing)">
         <div className="mb-1 inline-flex size-10 items-center justify-center rounded-base border-2 border-border bg-secondary-background">
           <Clock className="size-5 text-amber-800" strokeWidth={1.5} />
         </div>

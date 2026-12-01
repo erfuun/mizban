@@ -28,6 +28,7 @@ import { buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import type { PublicTablePinOut } from "@/lib/api";
+import { formatPersianDigits } from "@/lib/jalali";
 import { cn } from "@/lib/utils";
 
 const PanoramaViewer = dynamic(() => import("@/components/PanoramaViewer"), {
@@ -300,7 +301,7 @@ export function HeroInteractivePreview() {
             <div className="mt-1.5 flex flex-wrap items-center gap-3 text-xs text-foreground/80">
               <span className="inline-flex items-center gap-1">
                 <Users className="size-3.5" strokeWidth={1.75} />
-                ظرفیت {activePin.capacity} نفر
+                ظرفیت {formatPersianDigits(activePin.capacity)} نفر
               </span>
               <span>{activePin.isSmoking ? "فضای آزاد / سیگار مجاز" : "غیرسیگاری"}</span>
             </div>

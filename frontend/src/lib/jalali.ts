@@ -266,3 +266,12 @@ export function getJalaliMonthStartWeekday(jy: number, jm: number): number {
 export function formatPersianDigits(value: number | string): string {
   return String(value).replace(/\d/g, (digit) => "۰۱۲۳۴۵۶۷۸۹"[Number(digit)] ?? digit);
 }
+
+/** Localize fallback/generic reviewer names (e.g. backend "Customer") for Persian UI. */
+export function formatReviewerDisplayName(name: string | null | undefined): string {
+  const cleaned = name?.trim() ?? "";
+  if (!cleaned || cleaned.toLowerCase() === "customer") {
+    return "مشتری";
+  }
+  return cleaned;
+}

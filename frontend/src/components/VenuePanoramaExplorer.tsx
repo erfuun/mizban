@@ -27,7 +27,7 @@ import {
   type BookingResumeParams,
   type BookingStep,
 } from "@/lib/booking";
-import { formatJalaliDate } from "@/lib/jalali";
+import { formatJalaliDate, formatPersianDigits, formatReviewerDisplayName } from "@/lib/jalali";
 import { formatToman, getPinsWithoutCoordinates, smokingStatusLabel } from "@/lib/panorama";
 
 const PanoramaViewer = dynamic(() => import("@/components/PanoramaViewer"), {
@@ -504,7 +504,8 @@ export function VenuePanoramaExplorer({
                         setPinSwitchNotice(null);
                       }}
                     >
-                      {index + 1}. {pin.table_number} • {pin.capacity} نفر •{" "}
+                      {formatPersianDigits(index + 1)}. {pin.table_number} •{" "}
+                      {formatPersianDigits(pin.capacity)} نفر •{" "}
                       {formatToman(pin.reservation_fee_toman)}
                     </Button>
                   );
@@ -540,7 +541,7 @@ export function VenuePanoramaExplorer({
                     <CardTitle className="text-lg">{activeDetailsPin.table_number}</CardTitle>
                     <Badge variant="default" className="gap-1.5 tabular-nums">
                       <Users className="size-3.5" strokeWidth={1.5} />
-                      ظرفیت: {activeDetailsPin.capacity} نفر
+                      ظرفیت: {formatPersianDigits(activeDetailsPin.capacity)} نفر
                     </Badge>
                     <Badge variant="neutral">
                       {smokingStatusLabel(activeDetailsPin.is_smoking)}
@@ -596,8 +597,8 @@ export function VenuePanoramaExplorer({
                   tableReviewsState.data?.average_rating !== undefined ? (
                     <Badge variant="default" className="bg-amber-300 font-heading tabular-nums">
                       <Star className="size-3.5 fill-current" strokeWidth={1.5} />
-                      {tableReviewsState.data.average_rating.toFixed(1)} (
-                      {tableReviewsState.data.review_count} نظر)
+                      {formatPersianDigits(tableReviewsState.data.average_rating.toFixed(1))} (
+                      {formatPersianDigits(tableReviewsState.data.review_count)} نظر)
                     </Badge>
                   ) : null}
                 </div>
@@ -626,12 +627,12 @@ export function VenuePanoramaExplorer({
                       >
                         <div className="flex items-center justify-between gap-2">
                           <span className="font-heading">
-                            <bdi>{review.reviewer_name}</bdi>
+                            <bdi>{formatReviewerDisplayName(review.reviewer_name)}</bdi>
                           </span>
                           <div className="flex items-center gap-2 tabular-nums">
                             <Badge variant="default" className="bg-amber-300 text-[13px] font-heading">
                               <Star className="size-3.5 fill-current" strokeWidth={1.5} />
-                              {review.rating} از ۵
+                              {formatPersianDigits(review.rating)} از ۵
                             </Badge>
                             <span className="text-foreground/70">
                               {formatJalaliDate(review.created_at)}
@@ -643,8 +644,8 @@ export function VenuePanoramaExplorer({
                     ))}
                     <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-[13px] tabular-nums text-foreground/80">
                       <span>
-                        نمایش {tableReviewsState.data.reviews.length} از{" "}
-                        {tableReviewsState.data.review_count} نظر
+                        نمایش {formatPersianDigits(tableReviewsState.data.reviews.length)} از{" "}
+                        {formatPersianDigits(tableReviewsState.data.review_count)} نظر
                       </span>
                       {tableReviewsState.data.reviews.length <
                       tableReviewsState.data.review_count ? (

@@ -68,7 +68,7 @@ describe("Landing page & separated cafe list page", () => {
     await user.click(screen.getByRole("button", { name: /میز ۵/ }));
     expect(screen.getByText(/میز ۵ — تراس روباز و سرسبز/)).toBeInTheDocument();
     expect(screen.getByText(/رزرو: ۳۵,۰۰۰ تومان/)).toBeInTheDocument();
-    expect(screen.getByText(/ظرفیت 4 نفر/)).toBeInTheDocument();
+    expect(screen.getByText(/ظرفیت ۴ نفر/)).toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: "سالن عصرانه" }));
     expect(screen.getByText(/میز ۸ — گوشه دنج مطالعه و کار/)).toBeInTheDocument();
