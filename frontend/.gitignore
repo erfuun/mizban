@@ -24,3 +24,6 @@ bun-debug.log*
 # TypeScript
 *.tsbuildinfo
 next-env.d.ts
+
+# Gerdoo CLI local link
+.gerdoo/

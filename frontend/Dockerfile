@@ -5,7 +5,11 @@ RUN bun install --frozen-lockfile
 
 FROM oven/bun:1-alpine AS builder
 WORKDIR /app
-ENV NEXT_TELEMETRY_DISABLED=1
+ARG BACKEND_INTERNAL_URL=http://127.0.0.1:8000
+ARG NEXT_PUBLIC_API_URL=/api/v1
+ENV NEXT_TELEMETRY_DISABLED=1 \
+    BACKEND_INTERNAL_URL=$BACKEND_INTERNAL_URL \
+    NEXT_PUBLIC_API_URL=$NEXT_PUBLIC_API_URL
 COPY --from=deps /app/node_modules ./node_modules
 COPY . .
 RUN bun --bun run build
