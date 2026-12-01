@@ -7,11 +7,19 @@ SmsSender protocol resolved via get_sms_sender().
 """
 from __future__ import annotations
 
+import json
+import logging
 import sys
+import urllib.error
+import urllib.request
 from dataclasses import dataclass
 from typing import Protocol, runtime_checkable
 
 from django.conf import settings
+
+from core.exceptions import SmsDeliveryError
+
+logger = logging.getLogger(__name__)
 
 
 @dataclass(frozen=True)
@@ -40,7 +48,7 @@ class ConsoleSmsSender:
     """
 
     def send_otp(self, phone: str, code: str) -> None:
-        if not getattr(settings, "DEBUG", False):
+        if not getattr(settings, "DEBUG", False) and not getattr(settings, "ALLOW_DEV_SMS_STDOUT", False):
             return
         masked = f"***{phone[-4:]}" if len(phone) >= 4 else "****"
         sys.stdout.write(f"[DEV SMS] OTP for {masked}: {code}\n")
@@ -66,9 +74,71 @@ class FakeSmsSender:
         return None
 
 
+class SmsIrSender:
+    """SMS.ir v1 Verify REST API adapter for Iranian OTP delivery."""
+
+    VERIFY_URL = "https://api.sms.ir/v1/send/verify"
+    TIMEOUT_SECONDS = 8.0
+
+    def send_otp(self, phone: str, code: str) -> None:
+        api_key = str(getattr(settings, "SMS_API_KEY", "") or "").strip()
+        template_raw = str(getattr(settings, "SMS_OTP_TEMPLATE", "") or "").strip()
+        param_name = str(getattr(settings, "SMS_OTP_PARAM_NAME", "Code") or "Code").strip()
+        if not api_key or not template_raw:
+            raise SmsDeliveryError("SMS provider configuration is incomplete.")
+        try:
+            template_id = int(template_raw)
+        except ValueError as exc:
+            raise SmsDeliveryError("SMS OTP template ID must be an integer.") from exc
+
+        payload = json.dumps(
+            {
+                "mobile": phone,
+                "templateId": template_id,
+                "parameters": [{"name": param_name, "value": code}],
+            }
+        ).encode("utf-8")
+        req = urllib.request.Request(
+            self.VERIFY_URL,
+            data=payload,
+            method="POST",
+            headers={
+                "Content-Type": "application/json",
+                "Accept": "application/json",
+                "x-api-key": api_key,
+            },
+        )
+        try:
+            with urllib.request.urlopen(req, timeout=self.TIMEOUT_SECONDS) as resp:
+                raw_body = resp.read().decode("utf-8", errors="replace")
+        except urllib.error.HTTPError as exc:
+            err_body = exc.read().decode("utf-8", errors="replace")[:300]
+            logger.error("SMS.ir HTTP error status=%s body=%s", exc.code, err_body)
+            raise SmsDeliveryError() from exc
+        except (urllib.error.URLError, TimeoutError, OSError) as exc:
+            logger.error("SMS.ir network error: %s", type(exc).__name__)
+            raise SmsDeliveryError() from exc
+
+        try:
+            data = json.loads(raw_body)
+        except json.JSONDecodeError as exc:
+            logger.error("SMS.ir returned invalid JSON response.")
+            raise SmsDeliveryError() from exc
+
+        if data.get("status") != 1:
+            logger.error(
+                "SMS.ir rejected verify send: status=%s message=%s",
+                data.get("status"),
+                str(data.get("message") or "")[:200],
+            )
+            raise SmsDeliveryError()
+
+
 _SMS_SENDERS: dict[str, type[SmsSender]] = {
     "console": ConsoleSmsSender,
     "fake": FakeSmsSender,
+    "sms_ir": SmsIrSender,
+    "smsir": SmsIrSender,
 }
 
 _SMS_INSTANCES: dict[str, SmsSender] = {}
