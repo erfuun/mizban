@@ -329,6 +329,14 @@ class OtpExpiredError(DomainError):
     default_message = "The OTP code is invalid or expired."
 
 
+class SmsDeliveryError(DomainError):
+    """Upstream SMS provider rejected or failed to deliver the OTP."""
+
+    error_code = "SMS_DELIVERY_FAILED"
+    status_code = 502
+    default_message = "Failed to deliver verification SMS. Please try again."
+
+
 
 def error_body(error_code: str, message: str, details: dict | None = None) -> dict:
     return {"error_code": error_code, "message": message, "details": details or {}}
