@@ -102,6 +102,8 @@ DATABASES = {
 # lock_timeout = 5000ms (5s) prevents unbounded waits on row / table locks.
 # statement_timeout = 10000ms (10s) acts as a safety ceiling for query execution.
 if DATABASES["default"].get("ENGINE") == "django.db.backends.postgresql":
+    DATABASES["default"]["CONN_MAX_AGE"] = env.int("DB_CONN_MAX_AGE", default=60)
+    DATABASES["default"]["CONN_HEALTH_CHECKS"] = True
     DATABASES["default"].setdefault("OPTIONS", {})
     _existing_options = DATABASES["default"]["OPTIONS"].get("options", "")
     _timeout_flags = "-c lock_timeout=5000 -c statement_timeout=10000"
@@ -113,7 +115,7 @@ REDIS_URL = env("REDIS_URL", default="redis://localhost:6379/0")
 CACHES = {
     "default": {
         "BACKEND": "django.core.cache.backends.redis.RedisCache",
-        "LOCATION": env("CACHE_URL", default="redis://localhost:6379/1"),
+        "LOCATION": env("CACHE_URL", default=REDIS_URL),
     }
 }
 
@@ -149,8 +151,26 @@ UNFOLD = build_unfold_config()
 
 STATIC_URL = "static/"
 STATIC_ROOT = BASE_DIR / "staticfiles"
+SERVE_STATIC = env.bool("SERVE_STATIC", default=False)
 MEDIA_URL = "media/"
 MEDIA_ROOT = BASE_DIR / "media"
+SERVE_MEDIA = env.bool("SERVE_MEDIA", default=False)
+
+S3_ENDPOINT = env("S3_ENDPOINT", default="")
+S3_BUCKET = env("S3_BUCKET", default="")
+if S3_ENDPOINT and S3_BUCKET:
+    AWS_S3_ENDPOINT_URL = S3_ENDPOINT
+    AWS_STORAGE_BUCKET_NAME = S3_BUCKET
+    AWS_ACCESS_KEY_ID = env("AWS_ACCESS_KEY_ID", default=env("S3_ACCESS_KEY_ID", default=""))
+    AWS_SECRET_ACCESS_KEY = env("AWS_SECRET_ACCESS_KEY", default=env("S3_SECRET_ACCESS_KEY", default=""))
+    AWS_S3_ADDRESSING_STYLE = "path"
+    AWS_DEFAULT_ACL = None
+    AWS_QUERYSTRING_AUTH = False
+    AWS_AUTO_CREATE_BUCKET = True
+    STORAGES = {
+        "default": {"BACKEND": "core.storage.MediaS3Storage"},
+        "staticfiles": {"BACKEND": "django.contrib.staticfiles.storage.StaticFilesStorage"},
+    }
 
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
@@ -166,10 +186,15 @@ PAYMENT_GATEWAY_PROVIDER = env("PAYMENT_GATEWAY_PROVIDER", default="sandbox")
 PAYMENT_GATEWAY_TIMEOUT_SECONDS = env.float("PAYMENT_GATEWAY_TIMEOUT_SECONDS", default=8.0)
 PAYMENT_GATEWAY_CALLBACK_BASE_URL = env("PAYMENT_GATEWAY_CALLBACK_BASE_URL", default="http://127.0.0.1:8000")
 SANDBOX_BASE_URL = env("SANDBOX_BASE_URL", default="https://sandbox.mizban.local")
+ALLOW_SANDBOX_PAY_PAGE = env.bool("ALLOW_SANDBOX_PAY_PAGE", default=False)
 
 # --- OTP & SMS Adapter Configuration (Task T-006 / TD-006) ---
 SMS_SENDER = env("SMS_SENDER", default="console")
 OTP_TTL_SECONDS = env.int("OTP_TTL_SECONDS", default=120)
+SMS_API_KEY = env("SMS_API_KEY", default="")
+SMS_OTP_TEMPLATE = env("SMS_OTP_TEMPLATE", default="")
+SMS_OTP_PARAM_NAME = env("SMS_OTP_PARAM_NAME", default="Code")
+ALLOW_DEV_SMS_STDOUT = env.bool("ALLOW_DEV_SMS_STDOUT", default=False)
 
 # --- Session Cookie Configuration (Task T-007 / TD-006) ---
 SESSION_COOKIE_HTTPONLY = True

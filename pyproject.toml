@@ -17,6 +17,8 @@ dependencies = [
     "gunicorn>=27.0",
     "django-unfold>=0.110.1",
     "django-unfold-farsi>=0.2.0",
+    "packaging>=26.4",
+    "django-storages[s3]>=1.14.6",
 ]
 
 [dependency-groups]
