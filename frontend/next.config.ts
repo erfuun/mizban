@@ -18,6 +18,14 @@ const nextConfig: NextConfig = {
         source: "/media/:path*",
         destination: `${backendOrigin}/media/:path*`,
       },
+      {
+        source: "/billing/sandbox/:path*/",
+        destination: `${backendOrigin}/billing/sandbox/:path*/`,
+      },
+      {
+        source: "/billing/sandbox/:path*",
+        destination: `${backendOrigin}/billing/sandbox/:path*`,
+      },
     ];
   },
 };

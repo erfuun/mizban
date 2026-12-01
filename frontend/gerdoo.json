@@ -1,0 +1,14 @@
+{
+  "name": "mizban-web",
+  "project": "f84d25b7-e20c-4865-9dd7-f46d5fbef506",
+  "framework": "nextjs",
+  "port": 3000,
+  "health_path": "/",
+  "env": {
+    "NEXT_PUBLIC_API_URL": "/api/v1"
+  },
+  "env_required": [
+    "BACKEND_INTERNAL_URL",
+    "API_INTERNAL_URL"
+  ]
+}
