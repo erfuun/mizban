@@ -11,3 +11,6 @@ __pycache__/
 frontend/
 media/
 staticfiles/
+.gerdoo/
+specs/
+docs/
