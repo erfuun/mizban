@@ -179,6 +179,39 @@ describe("api client (TD-006 session + CSRF contract)", () => {
     expect(postHeaders.get("X-CSRFToken")).toBe("tok-2");
   });
 
+  it("otpVerify resets cached CSRF token so subsequent mutations fetch the rotated token", async () => {
+    fetchMock
+      .mockResolvedValueOnce(new Response(JSON.stringify({ csrf_token: "pre-login-tok" }), { status: 200 }))
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ id: 7, phone: "09123456789", role: "CUSTOMER" }), {
+          status: 200,
+        })
+      )
+      .mockResolvedValueOnce(new Response(JSON.stringify({ csrf_token: "post-login-tok" }), { status: 200 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ logged_out: true }), { status: 200 }));
+
+    await otpVerify("09123456789", "54321");
+    await logout();
+
+    const postHeaders = new Headers(fetchMock.mock.calls[3]![1]?.headers);
+    expect(postHeaders.get("X-CSRFToken")).toBe("post-login-tok");
+  });
+
+  it("retries unsafe request once with refreshed CSRF token on non-domain 403", async () => {
+    fetchMock
+      .mockResolvedValueOnce(new Response(JSON.stringify({ csrf_token: "stale-tok" }), { status: 200 }))
+      .mockResolvedValueOnce(new Response("CSRF verification failed", { status: 403 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ csrf_token: "fresh-tok" }), { status: 200 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ logged_out: true }), { status: 200 }));
+
+    const result = await logout();
+    expect(result).toEqual({ logged_out: true });
+    expect(fetchMock).toHaveBeenCalledTimes(4);
+
+    const retryHeaders = new Headers(fetchMock.mock.calls[3]![1]?.headers);
+    expect(retryHeaders.get("X-CSRFToken")).toBe("fresh-tok");
+  });
+
   it("payBookingWithWallet calls POST /api/v1/billing/wallet-pay/ with { booking_id, idempotency_key } and returns PaymentTransactionOut", async () => {
     const mockTx: PaymentTransactionOut = {
       id: 901,
