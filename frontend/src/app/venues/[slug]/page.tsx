@@ -18,7 +18,7 @@ import {
   type ReviewListOut,
   type SpaceOut,
 } from "@/lib/api";
-import { formatJalaliDate } from "@/lib/jalali";
+import { formatJalaliDate, formatPersianDigits, formatReviewerDisplayName } from "@/lib/jalali";
 
 export const dynamic = "force-dynamic";
 
@@ -42,50 +42,54 @@ export default async function VenueDetailPage({
     : 20;
 
   let venue;
-  try {
-    venue = await getPublicVenueBySlug(slug);
-  } catch (err) {
+  let spaces: SpaceOut[] = [];
+  let spacesError = false;
+
+  const [venueResult, spacesResult] = await Promise.allSettled([
+    getPublicVenueBySlug(slug),
+    listPublicVenueSpaces(slug),
+  ]);
+
+  if (venueResult.status === "rejected") {
+    const err = venueResult.reason;
     if (err instanceof ApiError && err.status === 404) {
       notFound();
     }
     throw err;
   }
+  venue = venueResult.value;
 
-  let spaces: SpaceOut[] = [];
-  let spacesError = false;
-  try {
-    spaces = await listPublicVenueSpaces(slug);
-  } catch (err) {
-    if (!(err instanceof ApiError && err.status === 404)) {
-      spacesError = true;
-    }
+  if (spacesResult.status === "fulfilled") {
+    spaces = spacesResult.value;
+  } else if (!(spacesResult.reason instanceof ApiError && spacesResult.reason.status === 404)) {
+    spacesError = true;
   }
 
   const firstSpaceId = spaces[0]?.id ?? null;
   let initialPanorama: PublicPanoramaOut | null = null;
   let initialPanoramaError = false;
-  if (firstSpaceId !== null) {
-    try {
-      initialPanorama = await getPublicSpacePanorama(firstSpaceId);
-    } catch (err) {
-      if (!(err instanceof ApiError && err.status === 404)) {
-        initialPanoramaError = true;
-      }
-    }
-  }
-
   let venueReviews: ReviewListOut = {
     average_rating: null,
     review_count: 0,
     reviews: [],
   };
   let venueReviewsError = false;
-  try {
-    venueReviews = await listVenueReviews(venue.id, { limit: reviewsLimit, offset: 0 });
-  } catch (err) {
-    if (!(err instanceof ApiError && err.status === 404)) {
-      venueReviewsError = true;
-    }
+
+  const [panoramaResult, reviewsResult] = await Promise.allSettled([
+    firstSpaceId !== null ? getPublicSpacePanorama(firstSpaceId) : Promise.resolve(null),
+    listVenueReviews(venue.id, { limit: reviewsLimit, offset: 0 }),
+  ]);
+
+  if (panoramaResult.status === "fulfilled") {
+    initialPanorama = panoramaResult.value;
+  } else if (!(panoramaResult.reason instanceof ApiError && panoramaResult.reason.status === 404)) {
+    initialPanoramaError = true;
+  }
+
+  if (reviewsResult.status === "fulfilled") {
+    venueReviews = reviewsResult.value;
+  } else if (!(reviewsResult.reason instanceof ApiError && reviewsResult.reason.status === 404)) {
+    venueReviewsError = true;
   }
 
   return (
@@ -146,13 +150,15 @@ export default async function VenueDetailPage({
             <div className="flex items-center gap-2 text-sm tabular-nums">
               <Badge variant="default" className="bg-amber-300 font-heading">
                 <Star className="size-3.5 fill-current" strokeWidth={1.5} />
-                {venueReviews.average_rating.toFixed(1)}
+                {formatPersianDigits(venueReviews.average_rating.toFixed(1))}
               </Badge>
-              <span className="text-foreground/75">({venueReviews.review_count} نظر)</span>
+              <span className="text-foreground/75">
+                ({formatPersianDigits(venueReviews.review_count)} نظر)
+              </span>
             </div>
           ) : (
             <span className="text-[13px] tabular-nums text-foreground/70">
-              ({venueReviews.review_count} نظر)
+              ({formatPersianDigits(venueReviews.review_count)} نظر)
             </span>
           )}
         </CardHeader>
@@ -174,14 +180,14 @@ export default async function VenueDetailPage({
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex items-center gap-2">
                       <span className="font-heading">
-                        <bdi>{review.reviewer_name}</bdi>
+                        <bdi>{formatReviewerDisplayName(review.reviewer_name)}</bdi>
                       </span>
                       <Badge variant="neutral">میز {review.table_number}</Badge>
                     </div>
                     <div className="flex items-center gap-3 text-[13px] tabular-nums">
                       <Badge variant="default" className="bg-amber-300 font-heading">
                         <Star className="size-3.5 fill-current" strokeWidth={1.5} />
-                        {review.rating} از ۵
+                        {formatPersianDigits(review.rating)} از ۵
                       </Badge>
                       <span className="text-foreground/70">
                         {formatJalaliDate(review.created_at)}

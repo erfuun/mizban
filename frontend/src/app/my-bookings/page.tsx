@@ -34,7 +34,7 @@ import {
   resolveWalletOptionAvailability,
   type PaymentMethodChoice,
 } from "@/lib/booking";
-import { formatJalaliDate } from "@/lib/jalali";
+import { formatJalaliDate, formatPersianDigits } from "@/lib/jalali";
 import {
   cancelReducer,
   getCancelConfirmationSummary,
@@ -865,7 +865,7 @@ export default function MyBookingsPage() {
                       <div className="flex items-center gap-2 tabular-nums">
                         <Badge variant="default" className="bg-amber-300 font-heading">
                           <Star className="size-3.5 fill-current" strokeWidth={1.5} />
-                          {reviewsByBookingId[b.booking_id]!.rating} از ۵
+                          {formatPersianDigits(reviewsByBookingId[b.booking_id]!.rating)} از ۵
                         </Badge>
                         <span className="text-foreground/75">
                           {formatJalaliDate(reviewsByBookingId[b.booking_id]!.created_at)}

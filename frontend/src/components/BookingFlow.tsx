@@ -41,6 +41,7 @@ import {
 import {
   formatJalaliDate,
   formatJalaliFromIsoDate,
+  formatPersianDigits,
   getTehranDateIso,
   isSlotAtLeast24HoursAhead,
 } from "@/lib/jalali";
@@ -492,14 +493,14 @@ export function BookingFlow({
   }
 
   return (
-    <Card aria-label="فرآیند رزرو میز" className="bg-secondary-background">
-      <CardHeader className="flex flex-wrap items-center justify-between gap-2 border-b-2 border-border bg-main/20 sm:flex-row">
+    <Card aria-label="فرآیند رزرو میز" className="bg-secondary-background pt-0">
+      <CardHeader className="flex flex-wrap items-center justify-between gap-2 border-b-2 border-border bg-main/20 py-(--card-spacing) sm:flex-row">
         <div>
           <CardTitle className="text-lg">
             رزرو میز «{selectedPin.table_number}» در <bdi>{venueName}</bdi>
           </CardTitle>
           <CardDescription className="text-foreground/80 tabular-nums">
-            ظرفیت {selectedPin.capacity} نفر، هزینه رزرو آنلاین:{" "}
+            ظرفیت {formatPersianDigits(selectedPin.capacity)} نفر، هزینه رزرو آنلاین:{" "}
             {formatToman(selectedPin.reservation_fee_toman)}
           </CardDescription>
         </div>
@@ -703,7 +704,7 @@ export function BookingFlow({
               <div className="flex justify-between gap-2">
                 <span className="text-foreground/75">میز:</span>
                 <span className="font-heading">
-                  {selectedPin.table_number} (ظرفیت {selectedPin.capacity} نفر)
+                  {selectedPin.table_number} (ظرفیت {formatPersianDigits(selectedPin.capacity)} نفر)
                 </span>
               </div>
               <div className="flex justify-between gap-2">

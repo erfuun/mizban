@@ -525,10 +525,10 @@ describe("F-02 panorama, venue & resume fixes", () => {
     );
 
     await user.click(screen.getByTestId("mock-pin-11"));
-    expect(await screen.findByText(/نمایش 20 از 21 نظر/)).toBeInTheDocument();
+    expect(await screen.findByText(/نمایش ۲۰ از ۲۱ نظر/)).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "نمایش بیشتر" }));
 
-    expect(await screen.findByText(/نمایش 21 از 21 نظر/)).toBeInTheDocument();
+    expect(await screen.findByText(/نمایش ۲۱ از ۲۱ نظر/)).toBeInTheDocument();
     expect(screen.getByText("نظر ۲۱")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "نمایش بیشتر" })).not.toBeInTheDocument();
   });

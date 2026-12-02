@@ -163,8 +163,8 @@ describe("T-037 frontend: Reviews UI", () => {
     render(node);
 
     expect(screen.getByText("نظرات مشتریان")).toBeInTheDocument();
-    expect(screen.getByText(/4\.5/)).toBeInTheDocument();
-    expect(screen.getByText("(25 نظر)")).toBeInTheDocument();
+    expect(screen.getByText(/۴\.۵/)).toBeInTheDocument();
+    expect(screen.getByText("(۲۵ نظر)")).toBeInTheDocument();
     expect(screen.getByText("سارا")).toBeInTheDocument();
     expect(screen.getByText("بسیار دنج و تمیز")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "نمایش نظرات بیشتر" })).toBeInTheDocument();
@@ -249,7 +249,9 @@ describe("T-037 frontend: Reviews UI", () => {
 
     await waitFor(() => expect(mockedListTableReviews).toHaveBeenCalledWith(10, { limit: 20, offset: 0 }));
     expect(await screen.findByText("نورپردازی عالی کنار پنجره")).toBeInTheDocument();
-    expect(screen.getByText(/4\.0/)).toBeInTheDocument();
+    expect(screen.getByText(/۴\.۰/)).toBeInTheDocument();
+    expect(screen.getByText("مشتری")).toBeInTheDocument();
+    expect(screen.queryByText("Customer")).not.toBeInTheDocument();
   });
 
   it("shows review action only on COMPLETED bookings and validates rating/text before submit", async () => {
