@@ -385,6 +385,7 @@ export async function ensureCsrfToken(forceRefresh = false): Promise<string> {
   const response = await fetch(`${getApiBaseUrl()}/auth/csrf/`, {
     method: "GET",
     credentials: "include",
+    cache: "no-store",
     headers: { Accept: "application/json" },
   });
   if (!response.ok) {
@@ -426,7 +427,7 @@ export async function apiFetch<T>(path: string, init: RequestInit = {}): Promise
   }
 
   const normalizedPath = path.startsWith("/") ? path : `/${path}`;
-  const response = await fetch(`${getApiBaseUrl()}${normalizedPath}`, {
+  let response = await fetch(`${getApiBaseUrl()}${normalizedPath}`, {
     ...init,
     method,
     headers,
@@ -434,7 +435,24 @@ export async function apiFetch<T>(path: string, init: RequestInit = {}): Promise
   });
 
   if (!response.ok) {
-    throw await buildApiError(response);
+    const err = await buildApiError(response);
+    // Django rotates the CSRF cookie on session changes (e.g. multi-tab login);
+    // retry once with a fresh token only when rejected by Django's non-domain 403.
+    if (UNSAFE_METHODS.has(method) && err.status === 403 && err.errorCode === "HTTP_ERROR") {
+      const freshCsrfToken = await ensureCsrfToken(true);
+      headers.set("X-CSRFToken", freshCsrfToken);
+      response = await fetch(`${getApiBaseUrl()}${normalizedPath}`, {
+        ...init,
+        method,
+        headers,
+        credentials: "include",
+      });
+      if (!response.ok) {
+        throw await buildApiError(response);
+      }
+    } else {
+      throw err;
+    }
   }
 
   if (response.status === 204) {
@@ -487,10 +505,13 @@ export async function otpRequest(phone: string): Promise<OtpRequestOut> {
 }
 
 export async function otpVerify(phone: string, code: string): Promise<OtpVerifyOut> {
-  return apiFetch<OtpVerifyOut>("/auth/otp/verify/", {
+  const result = await apiFetch<OtpVerifyOut>("/auth/otp/verify/", {
     method: "POST",
     body: JSON.stringify({ phone, code }),
   });
+  // Django login() rotates the CSRF secret cookie; drop stale token before next mutation.
+  resetCsrfTokenCache();
+  return result;
 }
 
 export async function getMe(): Promise<OtpVerifyOut> {
