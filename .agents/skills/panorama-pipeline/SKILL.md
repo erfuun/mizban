@@ -1,64 +1,30 @@
-# Skill: Panorama Pipeline (TD-003 / ARCH-003)
+---
+name: panorama-pipeline
+description: >-
+  Use when modifying 360-degree panorama uploads, validation, Celery WebP
+  conversion, thumbnails, or TablePin storage in apps/panoramas (TD-003, ARCH-003).
+---
 
-## What it teaches
-How a heavy 360° photo (often 15–40MB) becomes a fast web asset without
-ever blocking a request: validated upload → Celery/Pillow conversion to a
-4K WebP + tiny blur thumbnail → original deleted → status READY.
+# Panorama pipeline (TD-003, ARCH-003)
 
-## Steps
-1. Upload (`apps/panoramas` API/service): accept the file to temporary
-   storage and validate by **magic bytes** (real image header, via
-   `python-magic`) — never by extension or Content-Type. Enforce the
-   design's size cap. Rename to a UUIDv4 filename immediately; the user's
-   filename never reaches the filesystem path.
-2. Create the `PanoramaImage` row with status `UPLOADED`, store under
-   `media/panoramas/{venue_id}/{uuid}.<ext>`, return **202 Accepted**,
-   and enqueue `process_panorama_image(image_id)` (Celery). The request
-   is over — no image work in the request/response cycle (ARCH-003).
-3. The Celery task: set status `PROCESSING`; open with Pillow; verify the
-   equirectangular 2:1 aspect; resize to at most **4096×2048**; save WebP
-   at **quality 82** as `{uuid}.webp`; generate the **512×256** thumbnail
-   `{uuid}_thumb.webp` (~40KB, the instant first paint / LQIP).
-4. On success: update paths, set status `READY`, and **delete the original
-   heavy file** (disk protection, TR-002). On failure: status `FAILED`
-   with a safe error summary; the venue owner sees "processing failed —
-   re-upload", never a stack trace.
-5. Delivery: Nginx serves `media/` directly with long-lived immutable
-   cache headers; Django never streams panoramas. Pin coordinates
-   (pitch/yaw floats) live on `TablePin` rows — image replacement keeps
-   the same pins only if the design says the photo is the same space;
-   otherwise the owner re-drops pins (Pannellum `mouseEventToCoords` in
-   the owner editor, frontend phase).
-6. Idempotency: re-running the task for the same image must produce the
-   same outputs (overwrite same paths) and never duplicate rows.
+Convert uploaded 360-degree photos into 4K WebP assets and thumbnails asynchronously in Celery.
 
-## Example
-```python
-# apps/panoramas/tasks.py — shape of the worker
-@shared_task
-def process_panorama_image(image_id):
-    img = PanoramaImage.objects.get(pk=image_id)
-    img.status = "PROCESSING"; img.save(update_fields=["status"])
-    with Image.open(img.original_path) as im:
-        im = im.convert("RGB")
-        im.thumbnail((4096, 2048))                 # cap, keep aspect
-        im.save(webp_path, "WEBP", quality=82)
-        thumb = im.resize((512, 256))
-        thumb.save(thumb_path, "WEBP", quality=60)
-    img.webp_path, img.thumb_path = webp_path, thumb_path
-    img.status = "READY"; img.save(...)
-    os.remove(img.original_path)                   # heavy original goes away
-```
+## Rules
 
-## Common mistakes
-- Processing synchronously in the upload view (a 30MB conversion locks a
-  web worker for seconds → 504s; this is the exact beginner trap TD-003
-  calls out).
-- Trusting the file extension (a renamed script in the media folder is a
-  web-shell risk — magic bytes + UUID names + Nginx no-execution config).
-- Multi-resolution tiling "for quality" — rejected for the MVP (TD-003);
-  single 4K WebP is the budget, enforced by the Performance Engineer.
-- Keeping originals "just in case" (disk fills; TR-002). Delete after
-  successful conversion.
-- Serving panoramas through Django views (loses Nginx caching and
-  range performance).
+- **Upload validation (`apps/panoramas`).** Validate file type by magic bytes (`python-magic`), never by extension or `Content-Type`. Enforce the upload size cap and rename immediately to a UUIDv4 filename so user filenames never touch disk paths.
+- **Async handoff (ARCH-003).** Save the original under `media/panoramas/{venue_id}/{uuid}.<ext>`, create a `PanoramaImage` row with status `UPLOADED`, enqueue `process_panorama_image(image_id)`, and return HTTP 202 Accepted. Do no Pillow work in the request cycle.
+- **Worker processing (`apps/panoramas/tasks.py`).** Set status `PROCESSING`, open with Pillow, verify the equirectangular 2:1 aspect ratio, convert to RGB, resize to at most `4096x2048`, save `{uuid}.webp` at quality 82, and generate `{uuid}_thumb.webp` at `512x256` (quality 60).
+- **Cleanup and failure (TR-002).** On success, save the output paths, set status `READY`, and delete the original file. On failure, set status `FAILED` with a safe error summary; never expose stack traces to venue owners.
+- **Idempotency.** Re-running `process_panorama_image` for the same `image_id` overwrites the same output paths and never creates duplicate rows.
+- **Delivery and pins.** Serve `media/` directly from Nginx or object storage with immutable cache headers, never through Django views. Store pin coordinates (`pitch`, `yaw`) on `TablePin` rows.
+
+## Avoid
+
+- Running image conversion inside the upload view.
+- Trusting file extensions or `Content-Type` headers.
+- Building multi-resolution tiling for MVP (rejected in TD-003).
+- Keeping original uploads after conversion finishes.
+
+## Verification
+
+Test invalid magic-byte rejection, 202 response on upload, WebP + thumbnail dimensions and cleanup in the Celery task, and `FAILED` status handling on corrupt images.
