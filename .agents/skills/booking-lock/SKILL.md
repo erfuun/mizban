@@ -1,40 +1,25 @@
-# Skill: Booking Lock (TD-004)
+---
+name: booking-lock
+description: >-
+  Use when modifying table availability, booking holds, payment confirmation,
+  or booking cancellation in apps/bookings/services.py (TD-004, ARCH-002, BR-05).
+---
 
-## What it teaches
-How to hold a table for one customer during payment so double booking is
-mathematically impossible: a database-level, time-bounded lock inside an
-atomic transaction with row locking — no Redis locks, no cleanup-job
-dependency.
+# Booking lock (TD-004)
 
-## Steps
-1. All availability logic lives in `apps/bookings/services.py` and the
-   named QuerySet `Booking.objects.active_locks_for_slot(table_pin_id,
-   slot_date, slot_start_time)` — one definition of "occupied": status
-   CONFIRMED, or PENDING_PAYMENT with `lock_expires_at > now` (aware UTC).
-2. To create a hold, open `transaction.atomic()`, lock the TablePin row
-   with `select_for_update()`, then check `active_locks_for_slot(...)`.
-   A conflict raises the domain error → HTTP 409 `SLOT_ALREADY_RESERVED`.
-3. Insert the Booking as `PENDING_PAYMENT` with `locked_at = now` and
-   `lock_expires_at = now + 10 minutes`. Commit. Only after commit may any
-   external call happen (payment token request).
-4. Availability reads use the same QuerySet at query time — an expired
-   lock is automatically invisible; a periodic Beat task may tidy statuses
-   to EXPIRED for reporting, but correctness never depends on it.
-5. Confirmation (from the verified payment callback) re-locks the booking
-   row with `select_for_update()`, checks the status is still
-   PENDING_PAYMENT and the verify arrived before `lock_expires_at`,
-   then sets CONFIRMED — all in one transaction.
-6. Cancellation (≥36h before slot start, BR-05) runs in one transaction:
-   lock the booking row, set CANCELLED, credit the wallet via the wallet
-   service (see wallet-ledger skill).
+Prevent double booking with a database-level, 10-minute hold inside `transaction.atomic()` and `select_for_update()`.
+
+## Rules
+
+- **Single availability definition.** Keep all availability logic in `apps/bookings/services.py` and `Booking.objects.active_locks_for_slot(table_pin_id, slot_date, slot_start_time)`. A slot is occupied if a booking is `CONFIRMED`, or `PENDING_PAYMENT` with `lock_expires_at > now` (aware UTC).
+- **Creating a hold.** Open `transaction.atomic()`, lock the `TablePin` row with `select_for_update()`, and check `active_locks_for_slot(...)`. On conflict, raise the domain error for HTTP 409 `SLOT_ALREADY_RESERVED`. Otherwise insert `PENDING_PAYMENT` with `locked_at = now` and `lock_expires_at = now + timedelta(minutes=10)`. Commit before calling any external service.
+- **Expiry without cron.** Availability queries ignore expired locks by timestamp comparison. A Beat job may mark old rows `EXPIRED` for reporting, but correctness never depends on it.
+- **Payment confirmation.** In one `transaction.atomic()`, lock the booking row with `select_for_update()`, verify status is still `PENDING_PAYMENT` and `now < lock_expires_at`, then set `CONFIRMED`.
+- **Cancellation (BR-05).** Allow cancellation only when at least 36 hours remain before slot start. In one transaction, lock the booking row, set `CANCELLED`, and credit the wallet through `apps/wallets/services.py` (see the `wallet-ledger` skill).
 
 ## Example
-```python
-# apps/bookings/services.py
-from django.db import transaction
-from django.utils import timezone
-from datetime import timedelta
 
+```python
 LOCK_TTL = timedelta(minutes=10)
 
 def create_booking_lock(*, user, table_pin, slot_date, slot_start_time):
@@ -44,21 +29,24 @@ def create_booking_lock(*, user, table_pin, slot_date, slot_start_time):
             raise SlotAlreadyReservedError(...)
         now = timezone.now()
         return Booking.objects.create(
-            user=user, table_pin=pin, slot_date=slot_date,
-            slot_start_time=slot_start_time, status="PENDING_PAYMENT",
-            locked_at=now, lock_expires_at=now + LOCK_TTL,
+            user=user,
+            table_pin=pin,
+            slot_date=slot_date,
+            slot_start_time=slot_start_time,
+            status="PENDING_PAYMENT",
+            locked_at=now,
+            lock_expires_at=now + LOCK_TTL,
         )
-# transaction committed here — only NOW call the payment gateway.
+# Call the payment gateway only after commit.
 ```
 
-## Common mistakes
-- **Banned:** `if table.is_reserved: error` then set a boolean — two
-  requests pass the check together (classic race).
-- **Banned:** Redis Redlock — extra failure modes, not synchronised with
-  the Postgres transaction (rejected in TD-004).
-- **Banned:** correctness depending on a cron/Beat sweep — if the sweeper
-  dies, tables must still free themselves by timestamp comparison.
-- Calling the gateway inside the atomic block (row lock held during a
-  slow bank call).
-- Checking availability in Python loops instead of the shared QuerySet —
-  two definitions of "free" will diverge.
+## Avoid
+
+- Checking a boolean flag on the table outside a row lock.
+- Using Redis locks or Redlock (rejected in TD-004).
+- Calling the payment gateway inside `transaction.atomic()`.
+- Re-implementing availability checks in Python loops instead of `active_locks_for_slot()`.
+
+## Verification
+
+Run concurrency tests against PostgreSQL to verify two simultaneous lock requests for the same slot yield one `PENDING_PAYMENT` row and one 409 `SLOT_ALREADY_RESERVED`.
