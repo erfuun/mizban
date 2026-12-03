@@ -1,0 +1,125 @@
+name: Deploy to Gerdoo
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+    inputs:
+      target:
+        description: Which service to deploy
+        type: choice
+        options:
+          - all
+          - backend
+          - frontend
+        default: all
+
+concurrency:
+  group: deploy-gerdoo
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  detect:
+    runs-on: ubuntu-latest
+    outputs:
+      backend: ${{ steps.filter.outputs.backend }}
+      frontend: ${{ steps.filter.outputs.frontend }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+
+      - name: Determine services to deploy
+        id: filter
+        shell: bash
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            target="${{ inputs.target }}"
+            if [ "$target" = "all" ] || [ "$target" = "backend" ]; then
+              echo "backend=true" >> "$GITHUB_OUTPUT"
+            else
+              echo "backend=false" >> "$GITHUB_OUTPUT"
+            fi
+            if [ "$target" = "all" ] || [ "$target" = "frontend" ]; then
+              echo "frontend=true" >> "$GITHUB_OUTPUT"
+            else
+              echo "frontend=false" >> "$GITHUB_OUTPUT"
+            fi
+            exit 0
+          fi
+
+          before="${{ github.event.before }}"
+          if [ -z "$before" ] || [ "$before" = "0000000000000000000000000000000000000000" ] || ! git cat-file -e "$before^{commit}" 2>/dev/null; then
+            echo "backend=true" >> "$GITHUB_OUTPUT"
+            echo "frontend=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          changed="$(git diff --name-only "$before" "${{ github.sha }}")"
+          backend="false"
+          frontend="false"
+          while IFS= read -r path; do
+            [ -z "$path" ] && continue
+            case "$path" in
+              .github/workflows/deploy.yml)
+                backend="true"
+                frontend="true"
+                ;;
+              frontend/*)
+                frontend="true"
+                ;;
+              docs/*|specs/*|*.md)
+                ;;
+              *)
+                backend="true"
+                ;;
+            esac
+          done <<< "$changed"
+
+          echo "backend=$backend" >> "$GITHUB_OUTPUT"
+          echo "frontend=$frontend" >> "$GITHUB_OUTPUT"
+
+  deploy-backend:
+    needs: detect
+    if: needs.detect.outputs.backend == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Gerdoo CLI
+        shell: bash
+        run: |
+          mkdir -p "$HOME/.local/bin"
+          curl -fsSL https://get.gerdoo.cloud/install.sh | GERDOO_BIN_DIR="$HOME/.local/bin" sh
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+
+      - name: Deploy backend (mizban-api)
+        env:
+          GERDOO_TOKEN: ${{ secrets.GERDOO_TOKEN }}
+        run: gerdoo deploy . --service 0f2437f4-2a72-48d5-9dd5-11bebb20d357 -y
+
+  deploy-frontend:
+    needs: detect
+    if: needs.detect.outputs.frontend == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Gerdoo CLI
+        shell: bash
+        run: |
+          mkdir -p "$HOME/.local/bin"
+          curl -fsSL https://get.gerdoo.cloud/install.sh | GERDOO_BIN_DIR="$HOME/.local/bin" sh
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+
+      - name: Deploy frontend (mizban-web)
+        env:
+          GERDOO_TOKEN: ${{ secrets.GERDOO_TOKEN }}
+        run: gerdoo deploy ./frontend --service a80b698c-7bee-41c4-aee0-27d06431e649 -y
