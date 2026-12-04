@@ -18,7 +18,10 @@ function AccordionItem({
   return (
     <AccordionPrimitive.Item
       data-slot="accordion-item"
-      className={cn("overflow-hidden rounded-base border-2 border-border shadow-shadow", className)}
+      className={cn(
+        "overflow-hidden rounded-base border-2 border-border bg-secondary-background shadow-shadow transition-colors",
+        className
+      )}
       {...props}
     />
   );
@@ -34,7 +37,7 @@ function AccordionTrigger({
       <AccordionPrimitive.Trigger
         data-slot="accordion-trigger"
         className={cn(
-          "flex flex-1 cursor-pointer items-center justify-between gap-4 border-border bg-main p-4 text-start text-base font-heading text-main-foreground transition-all focus-visible:ring-[3px] data-panel-open:rounded-b-none data-panel-open:border-b-2 disabled:pointer-events-none disabled:opacity-50 data-disabled:pointer-events-none data-disabled:opacity-50 [&[data-panel-open]>svg]:rotate-180",
+          "flex flex-1 cursor-pointer items-center justify-between gap-4 border-border bg-secondary-background px-5 py-4 text-start text-base font-heading text-foreground transition-colors hover:bg-background focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring data-panel-open:border-b-2 data-panel-open:bg-background disabled:pointer-events-none disabled:opacity-50 data-disabled:pointer-events-none data-disabled:opacity-50 [&[data-panel-open]>svg]:rotate-180",
           className
         )}
         {...props}
@@ -54,10 +57,10 @@ function AccordionContent({
   return (
     <AccordionPrimitive.Panel
       data-slot="accordion-content"
-      className="h-(--accordion-panel-height) overflow-hidden rounded-b-base bg-secondary-background text-sm font-base transition-[height] duration-200 ease-out data-starting-style:h-0 data-ending-style:h-0"
+      className="h-(--accordion-panel-height) overflow-hidden bg-secondary-background text-sm font-base text-foreground/85 transition-[height] duration-200 ease-out data-starting-style:h-0 data-ending-style:h-0"
       {...props}
     >
-      <div className={cn("p-4 leading-[1.75]", className)}>{children}</div>
+      <div className={cn("px-5 py-4 leading-[1.85]", className)}>{children}</div>
     </AccordionPrimitive.Panel>
   );
 }
