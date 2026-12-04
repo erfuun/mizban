@@ -12,7 +12,7 @@ export function Marquee({ items, className }: MarqueeProps) {
     <div
       dir="ltr"
       className={cn(
-        "group relative flex w-full overflow-x-hidden rounded-base border-2 border-border bg-secondary-background font-heading text-foreground shadow-shadow",
+        "group relative flex w-full overflow-x-hidden border-y-2 border-border bg-foreground font-heading text-secondary-background",
         className
       )}
     >
@@ -20,13 +20,10 @@ export function Marquee({ items, className }: MarqueeProps) {
         {items.map((item, idx) => (
           <span
             key={`a-${idx}-${item}`}
-            className="inline-flex items-center gap-3 px-4 text-sm sm:text-base"
+            className="inline-flex items-center gap-4 px-5 text-sm tracking-normal sm:text-[15px]"
           >
             <bdi dir="rtl">{item}</bdi>
-            <span
-              aria-hidden="true"
-              className="inline-block size-2.5 rotate-45 border-2 border-border bg-main"
-            />
+            <span aria-hidden="true" className="inline-block size-2 rotate-45 bg-main" />
           </span>
         ))}
       </div>
@@ -38,10 +35,10 @@ export function Marquee({ items, className }: MarqueeProps) {
         {items.map((item, idx) => (
           <span
             key={`b-${idx}-${item}`}
-            className="inline-flex items-center gap-3 px-4 text-sm sm:text-base"
+            className="inline-flex items-center gap-4 px-5 text-sm tracking-normal sm:text-[15px]"
           >
             <bdi dir="rtl">{item}</bdi>
-            <span className="inline-block size-2.5 rotate-45 border-2 border-border bg-chart-4" />
+            <span className="inline-block size-2 rotate-45 bg-accent" />
           </span>
         ))}
       </div>
