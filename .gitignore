@@ -26,6 +26,3 @@ htmlcov/
 .idea/
 .vscode/
 .DS_Store
-
-# Gerdoo CLI local link
-.gerdoo/
