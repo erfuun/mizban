@@ -91,22 +91,25 @@ export default function AdminReviewsPage() {
     }
 
     let active = true;
-    setLoadingReviews(true);
-    setErrorMessage(null);
-    setReachedEndOfList(false);
-
     const parsedVenueId = venueIdFilter ? Number(venueIdFilter) : undefined;
     const isVisibleParam =
       visibilityFilter === "all" ? undefined : visibilityFilter === "visible";
 
-    listAdminReviews({
-      venue_id: parsedVenueId,
-      is_visible: isVisibleParam,
-      limit: PAGE_SIZE,
-      offset,
-    })
+    void Promise.resolve()
+      .then(() => {
+        if (!active) return null;
+        setLoadingReviews(true);
+        setErrorMessage(null);
+        setReachedEndOfList(false);
+        return listAdminReviews({
+          venue_id: parsedVenueId,
+          is_visible: isVisibleParam,
+          limit: PAGE_SIZE,
+          offset,
+        });
+      })
       .then((data) => {
-        if (!active) return;
+        if (!active || data === null) return;
         if (offset > 0 && data.length === 0) {
           setReachedEndOfList(true);
         } else {

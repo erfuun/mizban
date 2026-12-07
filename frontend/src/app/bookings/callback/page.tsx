@@ -97,23 +97,31 @@ function BookingCallbackContent() {
     }
 
     let active = true;
-    setLoadingReceipt(true);
-    setReceiptError(null);
+    let settled = false;
+    void Promise.resolve().then(() => {
+      if (active && !settled) {
+        setLoadingReceipt(true);
+        setReceiptError(null);
+      }
+    });
 
     getBookingReceipt(parsedBookingId)
       .then((data) => {
+        settled = true;
         if (active) {
           setReceipt(data);
           setReceiptError(null);
         }
       })
       .catch((err) => {
+        settled = true;
         if (active) {
           setReceipt(null);
           setReceiptError(mapBookingErrorToPersian(err));
         }
       })
       .finally(() => {
+        settled = true;
         if (active) setLoadingReceipt(false);
       });
 

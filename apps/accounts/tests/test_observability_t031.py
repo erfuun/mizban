@@ -46,19 +46,30 @@ def test_sentry_init_with_test_dsn_captures_event_with_tags_and_no_pii() -> None
         assert ok is True
 
         client = sentry_sdk.get_client()
-        assert client.options["data_collection"]["user_info"] is False
-        assert client.should_send_default_pii() is False
+        data_collection = client.options["data_collection"]
+        assert data_collection["user_info"] is False
+        assert data_collection["cookies"] == {"mode": "allowlist", "terms": []}
+        assert data_collection["http_headers"]["request"] == {"mode": "allowlist", "terms": []}
+        assert data_collection["url_query_params"] == {"mode": "allowlist", "terms": []}
+        assert data_collection["database_query_data"] is False
+        assert client.options["before_send"] is scrub_sentry_event
+        assert client.options["before_send_span"] is scrub_sentry_event
         assert client.options["environment"] == "staging"
         assert client.options["release"] == "mizban-backend@0.1.0"
         assert client.options["traces_sample_rate"] == 0.1
 
-        sentry_sdk.capture_message("Booking failed for 09123456789 otp=54321")
+        with sentry_sdk.isolation_scope() as scope:
+            scope.set_tag("component", "bookings")
+            sentry_sdk.capture_message("Booking failed for 09123456789 otp=54321")
         sentry_sdk.flush(timeout=2.0)
 
         assert len(captured_envelopes) == 1
         envelope = captured_envelopes[0]
         event = envelope.get_event()
         assert event is not None
+        assert event["environment"] == "staging"
+        assert event["release"] == "mizban-backend@0.1.0"
+        assert event["tags"]["component"] == "bookings"
         assert "09123456789" not in json.dumps(event)
         assert "54321" not in json.dumps(event)
         assert "[REDACTED_PHONE]" in event["message"]

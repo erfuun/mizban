@@ -167,7 +167,9 @@ export default function OwnerPanoramaPicker({
 
   // Store latest build args in refs so initial mount & sync stay consistent without destroying viewer
   const latestHotSpotsRef = useRef<PannellumHotspotConfig[]>([]);
-  latestHotSpotsRef.current = buildHotSpots(placedPins, pickedCoords);
+  useEffect(() => {
+    latestHotSpotsRef.current = buildHotSpots(placedPins, pickedCoords);
+  }, [buildHotSpots, placedPins, pickedCoords]);
 
   useEffect(() => {
     let cancelled = false;
