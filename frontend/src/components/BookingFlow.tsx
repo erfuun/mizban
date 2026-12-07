@@ -149,9 +149,9 @@ export function BookingFlow({
   const lockInFlightRef = useRef(false);
   const userSelectedPaymentMethodRef = useRef(false);
   const stepRef = useRef(state.step);
-  stepRef.current = state.step;
 
   useEffect(() => {
+    stepRef.current = state.step;
     onStepChange?.(state.step);
   }, [onStepChange, state.step]);
 
@@ -177,9 +177,15 @@ export function BookingFlow({
   const slotsError = slotsState.requestKey === currentRequestKey ? slotsState.error : null;
 
   useEffect(() => {
-    if (state.step !== "slot") {
+    if (state.step === "slot") return;
+    let active = true;
+    void Promise.resolve().then(() => {
+      if (!active) return;
       setSlotsState((prev) => (prev.requestKey ? { ...prev, requestKey: "" } : prev));
-    }
+    });
+    return () => {
+      active = false;
+    };
   }, [state.step]);
 
   useEffect(() => {

@@ -150,16 +150,25 @@ export default function OwnerSpaceStudioPage() {
       return;
     }
     if (!isOwnerRole) return;
+    let active = true;
     if (!validIds) {
-      setNotFoundError(true);
-      setLoading(false);
-      return;
+      void Promise.resolve().then(() => {
+        if (!active) return;
+        setNotFoundError(true);
+        setLoading(false);
+      });
+      return () => {
+        active = false;
+      };
     }
 
-    let active = true;
-    setLoading(true);
-    setPageError(null);
-    loadStudio()
+    void Promise.resolve()
+      .then(() => {
+        if (!active) return;
+        setLoading(true);
+        setPageError(null);
+        return loadStudio();
+      })
       .catch((err) => {
         if (!active) return;
         if (err instanceof ApiError && err.status === 401) {

@@ -83,13 +83,16 @@ export default function AdminVenuesPage() {
     }
 
     let active = true;
-    setLoadingVenues(true);
-    setErrorMessage(null);
-    setReachedEndOfList(false);
-
-    listAdminVenues({ limit: PAGE_SIZE, offset })
+    void Promise.resolve()
+      .then(() => {
+        if (!active) return null;
+        setLoadingVenues(true);
+        setErrorMessage(null);
+        setReachedEndOfList(false);
+        return listAdminVenues({ limit: PAGE_SIZE, offset });
+      })
       .then((data) => {
-        if (!active) return;
+        if (!active || data === null) return;
         if (offset > 0 && data.length === 0) {
           setReachedEndOfList(true);
         } else {

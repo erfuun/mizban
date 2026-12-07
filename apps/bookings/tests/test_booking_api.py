@@ -30,7 +30,7 @@ from apps.accounts.models import UserRole
 from apps.bookings.models import Booking, BookingStatus
 from apps.panoramas.tests.factories import TablePinFactory
 from apps.venues.tests.factories import DesignAddonFactory, UserFactory, VenueFactory, activate_test_subscription
-from core.jalali import format_jalali
+from core.jalali import TEHRAN, format_jalali
 from core.testing import authenticate_client
 
 
@@ -197,7 +197,7 @@ def test_initiate_booking_with_jalali_date_string(api, customer_user, table_pin)
     assert data["status"] == BookingStatus.PENDING_PAYMENT
 
     booking = Booking.objects.get(id=data["booking_id"])
-    assert booking.slot_date == target_dt.astimezone(dj_timezone.get_current_timezone()).date()
+    assert booking.slot_date == target_dt.astimezone(TEHRAN).date()
 
 
 @pytest.mark.django_db

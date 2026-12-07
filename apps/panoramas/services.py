@@ -490,7 +490,7 @@ def get_owner_panorama_preview(user: Any, space_id: int) -> dict:
     """Owner/Admin panorama preview endpoint (unrestricted by venue approval or space active status)."""
     space = authorize_space_owner(user, space_id)
 
-    space = (
+    prefetched_space = (
         Space.objects.select_related("venue", "active_panorama")
         .prefetch_related(
             Prefetch(
@@ -506,24 +506,28 @@ def get_owner_panorama_preview(user: Any, space_id: int) -> dict:
         .filter(id=space.id)
         .first()
     )
-    if not space:
+    if not prefetched_space:
         raise Http404("Space not found.")
 
-    latest_panorama = None
-    if getattr(space, "all_panoramas", None):
-        latest_panorama = space.all_panoramas[0]
+    all_panoramas = prefetched_space.all_panoramas
+    latest_panorama = all_panoramas[0] if all_panoramas else None
 
     ready_panorama = None
-    if space.active_panorama and space.active_panorama.status == PanoramaStatus.READY and space.active_panorama.webp_file:
-        ready_panorama = space.active_panorama
-    elif getattr(space, "all_panoramas", None):
+    active_panorama = prefetched_space.active_panorama
+    if active_panorama and active_panorama.status == PanoramaStatus.READY and active_panorama.webp_file:
+        ready_panorama = active_panorama
+    elif all_panoramas:
         ready_panorama = next(
-            (p for p in space.all_panoramas if p.status == PanoramaStatus.READY and p.webp_file),
+            (p for p in all_panoramas if p.status == PanoramaStatus.READY and p.webp_file),
             None,
         )
 
     display_panorama = ready_panorama or latest_panorama
-    if latest_panorama and latest_panorama.status in (PanoramaStatus.UPLOADED, PanoramaStatus.PROCESSING, PanoramaStatus.FAILED):
+    if latest_panorama and latest_panorama.status in (
+        PanoramaStatus.UPLOADED,
+        PanoramaStatus.PROCESSING,
+        PanoramaStatus.FAILED,
+    ):
         effective_status = latest_panorama.status
     elif display_panorama:
         effective_status = display_panorama.status
@@ -531,17 +535,17 @@ def get_owner_panorama_preview(user: Any, space_id: int) -> dict:
         effective_status = None
 
     return {
-        "space_id": space.id,
-        "space_name": space.name,
-        "venue_id": space.venue.id,
-        "venue_name": space.venue.name,
+        "space_id": prefetched_space.id,
+        "space_name": prefetched_space.name,
+        "venue_id": prefetched_space.venue.id,
+        "venue_name": prefetched_space.venue.name,
         "panorama_image_id": display_panorama.id if display_panorama else None,
         "status": effective_status,
         "image_url": ready_panorama.webp_file.url if ready_panorama else None,
         "thumbnail_url": ready_panorama.thumb_file.url if ready_panorama and ready_panorama.thumb_file else None,
         "width": ready_panorama.width if ready_panorama else (display_panorama.width if display_panorama else None),
         "height": ready_panorama.height if ready_panorama else (display_panorama.height if display_panorama else None),
-        "pins": list(space.table_pins.all()),
+        "pins": list(prefetched_space.table_pins.all()),
     }
 
 

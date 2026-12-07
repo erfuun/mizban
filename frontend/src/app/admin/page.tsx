@@ -50,14 +50,19 @@ export default function AdminDashboardPage() {
   useEffect(() => {
     if (loading || !user || user.role !== "ADMIN") return;
     let active = true;
-    setLoadingStats(true);
-    Promise.allSettled([
-      listAdminVenues({ limit: 50, offset: 0 }),
-      listAdminReviews({ limit: 20, offset: 0 }),
-      getFinancialReport({ limit: 10, offset: 0 }),
-    ])
-      .then(([vRes, rRes, fRes]) => {
+    void Promise.resolve()
+      .then(() => {
         if (!active) return;
+        setLoadingStats(true);
+        return Promise.allSettled([
+          listAdminVenues({ limit: 50, offset: 0 }),
+          listAdminReviews({ limit: 20, offset: 0 }),
+          getFinancialReport({ limit: 10, offset: 0 }),
+        ]);
+      })
+      .then((results) => {
+        if (!active || !results) return;
+        const [vRes, rRes, fRes] = results;
         if (vRes.status === "fulfilled") setVenues(vRes.value);
         if (rRes.status === "fulfilled") setReviews(rRes.value);
         if (fRes.status === "fulfilled") setReport(fRes.value);
