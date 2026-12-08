@@ -12,7 +12,7 @@ import {
   ApiError,
   hideReview,
   listAdminReviews,
-  listPublicVenues,
+  listAdminVenues,
   showReview,
   type ReviewAdminOut,
 } from "@/lib/api";
@@ -57,14 +57,14 @@ vi.mock("@/lib/api", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/api")>();
   return {
     ...actual,
-    listPublicVenues: vi.fn(),
+    listAdminVenues: vi.fn(),
     listAdminReviews: vi.fn(),
     hideReview: vi.fn(),
     showReview: vi.fn(),
   };
 });
 
-const mockedListPublicVenues = vi.mocked(listPublicVenues);
+const mockedListAdminVenues = vi.mocked(listAdminVenues);
 const mockedListAdminReviews = vi.mocked(listAdminReviews);
 const mockedHideReview = vi.mocked(hideReview);
 const mockedShowReview = vi.mocked(showReview);
@@ -114,10 +114,17 @@ describe("T-038 frontend: Admin review moderation UI & Header", () => {
     expect(screen.queryByRole("link", { name: "پنل مدیریت" })).not.toBeInTheDocument();
   });
 
-  it("filters admin reviews by venue and visibility", async () => {
+  it("filters admin reviews by venue (including unapproved/expired venues) and visibility", async () => {
     const user = userEvent.setup();
-    mockedListPublicVenues.mockResolvedValueOnce([
-      { id: 5, name: "کافه تست", slug: "test-cafe", city: "تهران", venue_type: "CAFE", address: "", description: "" },
+    mockedListAdminVenues.mockResolvedValueOnce([
+      { id: 5, name: "کافه تست", slug: "test-cafe", is_approved: true, review_status: "APPROVED" },
+      {
+        id: 8,
+        name: "کافه در انتظار",
+        slug: "pending-cafe",
+        is_approved: false,
+        review_status: "PENDING_REVIEW",
+      },
     ]);
     mockedListAdminReviews
       .mockResolvedValueOnce([makeAdminReview({ id: 1, venue_id: 5, is_visible: true })])
@@ -153,7 +160,7 @@ describe("T-038 frontend: Admin review moderation UI & Header", () => {
 
   it("hides a visible review in place and shows a hidden review in place with no delete button anywhere", async () => {
     const user = userEvent.setup();
-    mockedListPublicVenues.mockResolvedValueOnce([]);
+    mockedListAdminVenues.mockResolvedValueOnce([]);
     mockedListAdminReviews.mockResolvedValueOnce([
       makeAdminReview({ id: 10, is_visible: true, text: "متن اول" }),
       makeAdminReview({ id: 11, is_visible: false, text: "متن دوم" }),
@@ -189,7 +196,7 @@ describe("T-038 frontend: Admin review moderation UI & Header", () => {
       loading: false,
       logout: vi.fn(),
     };
-    mockedListPublicVenues.mockResolvedValueOnce([]);
+    mockedListAdminVenues.mockResolvedValueOnce([]);
     mockedListAdminReviews.mockRejectedValueOnce(
       new ApiError(403, "FORBIDDEN", "Forbidden", {})
     );
