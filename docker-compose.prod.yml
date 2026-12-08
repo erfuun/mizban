@@ -79,6 +79,24 @@ services:
       redis:
         condition: service_healthy
 
+  beat:
+    build: .
+    command: celery -A config beat --loglevel=info --schedule=/tmp/celerybeat-schedule
+    environment:
+      DJANGO_SETTINGS_MODULE: config.settings.production
+      ENVIRONMENT: ${ENVIRONMENT:-production}
+      APP_RELEASE: ${APP_RELEASE:-mizban-backend@0.1.0}
+      SECRET_KEY: ${SECRET_KEY:?SECRET_KEY is required in production}
+      ALLOWED_HOSTS: ${ALLOWED_HOSTS:?ALLOWED_HOSTS is required in production}
+      REDIS_URL: redis://redis:6379/0
+      CACHE_URL: redis://redis:6379/1
+      CELERY_BROKER_URL: redis://redis:6379/0
+      SENTRY_DSN: ${SENTRY_DSN:-}
+      SENTRY_TRACES_SAMPLE_RATE: ${SENTRY_TRACES_SAMPLE_RATE:-0.1}
+    depends_on:
+      redis:
+        condition: service_healthy
+
   frontend:
     build: ./frontend
     environment:
