@@ -22,10 +22,10 @@ import {
   ApiError,
   hideReview,
   listAdminReviews,
-  listPublicVenues,
+  listAdminVenues,
   showReview,
   type ReviewAdminOut,
-  type VenuePublicItemOut,
+  type VenueAdminItemOut,
 } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { formatJalaliDate, formatPersianDigits, formatReviewerDisplayName } from "@/lib/jalali";
@@ -48,7 +48,7 @@ export default function AdminReviewsPage() {
   const router = useRouter();
   const { user, loading: authLoading } = useAuth();
 
-  const [venues, setVenues] = useState<VenuePublicItemOut[]>([]);
+  const [venues, setVenues] = useState<VenueAdminItemOut[]>([]);
   const [venueIdFilter, setVenueIdFilter] = useState<string>("");
   const [visibilityFilter, setVisibilityFilter] = useState<"all" | "visible" | "hidden">("all");
   const [offset, setOffset] = useState(0);
@@ -70,18 +70,31 @@ export default function AdminReviewsPage() {
   }, [venues]);
 
   useEffect(() => {
+    if (authLoading || !user) return;
     let active = true;
-    listPublicVenues()
-      .then((list) => {
-        if (active) setVenues(list);
-      })
-      .catch(() => {
-        // Venue dropdown falls back to numeric venue_id labels if public list fails.
-      });
+
+    async function loadAllAdminVenues() {
+      const collected: VenueAdminItemOut[] = [];
+      const pageSize = 100;
+      const maxPages = 5;
+      try {
+        for (let page = 0; page < maxPages; page += 1) {
+          const batch = await listAdminVenues({ limit: pageSize, offset: page * pageSize });
+          if (!active) return;
+          collected.push(...batch);
+          if (batch.length < pageSize) break;
+        }
+        if (active) setVenues(collected);
+      } catch {
+        // Venue dropdown falls back to numeric venue_id labels if admin list fails.
+      }
+    }
+
+    void loadAllAdminVenues();
     return () => {
       active = false;
     };
-  }, []);
+  }, [authLoading, user]);
 
   useEffect(() => {
     if (authLoading) return;

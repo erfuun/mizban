@@ -6,6 +6,12 @@ export interface OperatingHoursOut {
   crosses_midnight: boolean;
 }
 
+export interface OperatingHoursItemIn {
+  weekday: number;
+  open_time: string;
+  close_time: string;
+}
+
 export interface DesignAddonOut {
   id: number;
   title: string;
@@ -33,6 +39,8 @@ export interface VenuePublicItemOut {
   venue_type: string;
   address: string;
   description: string;
+  average_rating?: number | null;
+  review_count?: number;
 }
 
 export interface VenuePublicDetailOut extends VenuePublicItemOut {
@@ -836,6 +844,16 @@ export async function updateOwnerVenue(
   return apiFetch<VenueOwnerOut>(`/venues/owner/venues/${venueId}`, {
     method: "PUT",
     body: JSON.stringify(payload),
+  });
+}
+
+export async function updateOwnerOperatingHours(
+  venueId: number,
+  items: OperatingHoursItemIn[]
+): Promise<OperatingHoursOut[]> {
+  return apiFetch<OperatingHoursOut[]>(`/venues/owner/${venueId}/operating-hours/`, {
+    method: "PUT",
+    body: JSON.stringify({ items }),
   });
 }
 
