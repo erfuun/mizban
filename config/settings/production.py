@@ -27,3 +27,6 @@ SECURE_HSTS_PRELOAD = True
 # Structured JSON logging in production (Task T-031)
 ENVIRONMENT = env("ENVIRONMENT", default=env("DJANGO_ENV", default="production"))  # noqa: F405
 LOGGING["handlers"]["console"]["formatter"] = "json"  # noqa: F405
+
+# Default Zarinpal to production endpoints unless explicitly overridden
+ZARINPAL_SANDBOX = env.bool("ZARINPAL_SANDBOX", default=False)  # noqa: F405

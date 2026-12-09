@@ -193,6 +193,8 @@ PAYMENT_GATEWAY_TIMEOUT_SECONDS = env.float("PAYMENT_GATEWAY_TIMEOUT_SECONDS", d
 PAYMENT_GATEWAY_CALLBACK_BASE_URL = env("PAYMENT_GATEWAY_CALLBACK_BASE_URL", default="http://127.0.0.1:8000")
 SANDBOX_BASE_URL = env("SANDBOX_BASE_URL", default="https://sandbox.mizban.local")
 ALLOW_SANDBOX_PAY_PAGE = env.bool("ALLOW_SANDBOX_PAY_PAGE", default=False)
+ZARINPAL_MERCHANT_ID = env("ZARINPAL_MERCHANT_ID", default="")
+ZARINPAL_SANDBOX = env.bool("ZARINPAL_SANDBOX", default=True)
 
 # --- OTP & SMS Adapter Configuration (Task T-006 / TD-006) ---
 SMS_SENDER = env("SMS_SENDER", default="console")
