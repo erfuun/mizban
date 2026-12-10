@@ -11,8 +11,19 @@ naming conventions. Money is integer Toman (never floats - AGENTS.md).
 """
 from django.conf import settings
 from django.core.exceptions import ValidationError
+from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
 from django.utils import timezone
+
+from core.policy import (
+    DEFAULT_BOOKING_LEAD_HOURS,
+    DEFAULT_BOOKING_LEAD_POLICY,
+    DEFAULT_CANCELLATION_HOURS,
+    DEFAULT_CANCELLATION_POLICY,
+    MAX_POLICY_HOURS,
+    MIN_POLICY_HOURS,
+    ReservationPolicyMode,
+)
 
 from .managers import VenueQuerySet
 
@@ -60,6 +71,28 @@ class Venue(models.Model):
     )
     rejection_reason = models.TextField(blank=True, default="")
     submitted_for_review_at = models.DateTimeField(null=True, blank=True)
+    booking_lead_policy = models.CharField(
+        max_length=24,
+        choices=ReservationPolicyMode.choices,
+        default=DEFAULT_BOOKING_LEAD_POLICY,
+        help_text="Policy mode for minimum booking lead time before slot start.",
+    )
+    booking_lead_hours = models.PositiveSmallIntegerField(
+        default=DEFAULT_BOOKING_LEAD_HOURS,
+        validators=[MinValueValidator(MIN_POLICY_HOURS), MaxValueValidator(MAX_POLICY_HOURS)],
+        help_text="Minimum hours before slot start when booking_lead_policy is HOURS_BEFORE.",
+    )
+    cancellation_policy = models.CharField(
+        max_length=24,
+        choices=ReservationPolicyMode.choices,
+        default=DEFAULT_CANCELLATION_POLICY,
+        help_text="Policy mode for free cancellation cutoff before slot start.",
+    )
+    cancellation_hours = models.PositiveSmallIntegerField(
+        default=DEFAULT_CANCELLATION_HOURS,
+        validators=[MinValueValidator(MIN_POLICY_HOURS), MaxValueValidator(MAX_POLICY_HOURS)],
+        help_text="Minimum hours before slot start when cancellation_policy is HOURS_BEFORE.",
+    )
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
@@ -67,6 +100,18 @@ class Venue(models.Model):
 
     class Meta:
         ordering = ["name"]
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(booking_lead_hours__gte=MIN_POLICY_HOURS)
+                & models.Q(booking_lead_hours__lte=MAX_POLICY_HOURS),
+                name="venue_booking_lead_hours_range",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(cancellation_hours__gte=MIN_POLICY_HOURS)
+                & models.Q(cancellation_hours__lte=MAX_POLICY_HOURS),
+                name="venue_cancellation_hours_range",
+            ),
+        ]
 
     def __str__(self) -> str:
         return self.name

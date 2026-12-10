@@ -121,10 +121,10 @@ def test_happy_path_confirmed_booking_cancelled_48h_ahead(client, customer, conf
 
 
 @pytest.mark.django_db
-def test_boundary_cancellation_exactly_36h_ahead_allowed_and_refunds(customer, pin):
-    """Boundary test: exactly 36h before start is allowed and refunds full online fee."""
+def test_boundary_cancellation_exactly_12h_ahead_allowed_and_refunds(customer, pin):
+    """Boundary test: exactly 12h before start (default policy) is allowed and refunds full online fee."""
     now = timezone.now()
-    start_at = now + timedelta(hours=36)
+    start_at = now + timedelta(hours=12)
     booking = BookingFactory(
         customer=customer,
         table_pin=pin,
@@ -144,10 +144,10 @@ def test_boundary_cancellation_exactly_36h_ahead_allowed_and_refunds(customer, p
 
 
 @pytest.mark.django_db
-def test_boundary_cancellation_35h59m_ahead_rejected_with_window_error(client, customer, pin):
-    """Boundary test: 35h59m before start is rejected (400 CANCELLATION_WINDOW_CLOSED)."""
+def test_boundary_cancellation_11h59m_ahead_rejected_with_window_error(client, customer, pin):
+    """Boundary test: 11h59m before start (default 12h policy) is rejected (400 CANCELLATION_WINDOW_CLOSED)."""
     now = timezone.now()
-    start_at = now + timedelta(hours=35, minutes=59)
+    start_at = now + timedelta(hours=11, minutes=59)
     booking = BookingFactory(
         customer=customer,
         table_pin=pin,

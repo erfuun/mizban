@@ -43,7 +43,13 @@ export interface VenuePublicItemOut {
   review_count?: number;
 }
 
+export type ReservationPolicyMode = "HOURS_BEFORE" | "PREVIOUS_MIDNIGHT";
+
 export interface VenuePublicDetailOut extends VenuePublicItemOut {
+  booking_lead_policy?: ReservationPolicyMode;
+  booking_lead_hours?: number;
+  cancellation_policy?: ReservationPolicyMode;
+  cancellation_hours?: number;
   operating_hours: OperatingHoursOut[];
   design_addons: DesignAddonOut[];
 }
@@ -159,6 +165,8 @@ export interface CustomerBookingOut {
   amount_in_person_toman: number;
   is_cancellable: boolean;
   cancel_refund_toman: number;
+  cancellation_policy?: ReservationPolicyMode;
+  cancellation_hours?: number;
   lock_expires_at?: string | null;
   created_at: string;
 }
@@ -758,6 +766,10 @@ export interface VenueUpdateIn {
   venue_type?: string | null;
   address?: string | null;
   description?: string | null;
+  booking_lead_policy?: ReservationPolicyMode | null;
+  booking_lead_hours?: number | null;
+  cancellation_policy?: ReservationPolicyMode | null;
+  cancellation_hours?: number | null;
 }
 
 export interface VenueAdminItemOut {

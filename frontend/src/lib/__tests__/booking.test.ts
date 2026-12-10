@@ -185,10 +185,22 @@ describe("Persian booking error mapping", () => {
     );
     expect(mapBookingErrorToPersian(slotErr)).not.toContain("SLOT_ALREADY_RESERVED");
 
-    const leadErr = new ApiError(400, "LEAD_TIME_VIOLATION", "Must be >= 24h");
+    const leadErr = new ApiError(400, "LEAD_TIME_VIOLATION", "Must be >= 12h", {
+      booking_lead_policy: "HOURS_BEFORE",
+      booking_lead_hours: 12,
+    });
     const leadMsg = mapBookingErrorToPersian(leadErr);
-    expect(leadMsg).toContain("۲۴ ساعت");
+    expect(leadMsg).toContain("۱۲ ساعت");
     expect(leadMsg).not.toContain("LEAD_TIME_VIOLATION");
+
+    const midnightErr = new ApiError(400, "LEAD_TIME_VIOLATION", "Before midnight", {
+      booking_lead_policy: "PREVIOUS_MIDNIGHT",
+      booking_lead_hours: 12,
+    });
+    expect(mapBookingErrorToPersian(midnightErr)).toContain("نیمه‌شب روز قبل");
+
+    const genericLeadErr = new ApiError(400, "LEAD_TIME_VIOLATION", "Lead time closed");
+    expect(mapBookingErrorToPersian(genericLeadErr)).toContain("مهلت ثبت رزرو");
 
     const payErr = new ApiError(502, "PAYMENT_FAILED", "Gateway stack trace at line 42");
     const payMsg = mapBookingErrorToPersian(payErr);

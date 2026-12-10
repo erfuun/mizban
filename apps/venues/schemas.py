@@ -7,9 +7,14 @@ Never expose customer or owner phone numbers in public schemas (NFR-005).
 from __future__ import annotations
 
 from datetime import date, datetime, time
+from typing import Literal
 
 from ninja import Schema
 from pydantic import ConfigDict, Field, StrictInt, field_validator
+
+from core.policy import MAX_POLICY_HOURS, MIN_POLICY_HOURS
+
+ReservationPolicyLiteral = Literal["HOURS_BEFORE", "PREVIOUS_MIDNIGHT"]
 
 
 class OperatingHoursOut(Schema):
@@ -104,6 +109,10 @@ class VenuePublicItemOut(Schema):
 
 class VenuePublicDetailOut(VenuePublicItemOut):
     """Public catalogue detail view."""
+    booking_lead_policy: str
+    booking_lead_hours: int
+    cancellation_policy: str
+    cancellation_hours: int
     operating_hours: list[OperatingHoursOut] = []
     design_addons: list[DesignAddonOut] = []
 
@@ -117,6 +126,10 @@ class VenueOwnerOut(Schema):
     venue_type: str
     address: str
     description: str
+    booking_lead_policy: str
+    booking_lead_hours: int
+    cancellation_policy: str
+    cancellation_hours: int
     is_approved: bool
     review_status: str
     rejection_reason: str
@@ -154,6 +167,10 @@ class VenueUpdateIn(Schema):
     venue_type: str | None = None
     address: str | None = None
     description: str | None = None
+    booking_lead_policy: ReservationPolicyLiteral | None = None
+    booking_lead_hours: StrictInt | None = Field(default=None, ge=MIN_POLICY_HOURS, le=MAX_POLICY_HOURS)
+    cancellation_policy: ReservationPolicyLiteral | None = None
+    cancellation_hours: StrictInt | None = Field(default=None, ge=MIN_POLICY_HOURS, le=MAX_POLICY_HOURS)
 
 
 class VenueRejectIn(Schema):
