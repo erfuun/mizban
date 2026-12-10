@@ -30,6 +30,13 @@ from core.exceptions import (
     SlotAlreadyReservedError,
 )
 from core.jalali import TEHRAN, format_jalali
+from core.policy import (
+    DEFAULT_BOOKING_LEAD_HOURS,
+    DEFAULT_CANCELLATION_HOURS,
+    compute_policy_cutoff_utc,
+    describe_policy_en,
+    is_within_policy_window,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -38,8 +45,8 @@ if TYPE_CHECKING:
 
 LOCK_TTL = timedelta(minutes=10)
 SLOT_DURATION = timedelta(minutes=90)
-LEAD_TIME_THRESHOLD = timedelta(hours=24)
-CANCELLATION_WINDOW_THRESHOLD = timedelta(hours=36)
+LEAD_TIME_THRESHOLD = timedelta(hours=DEFAULT_BOOKING_LEAD_HOURS)
+CANCELLATION_WINDOW_THRESHOLD = timedelta(hours=DEFAULT_CANCELLATION_HOURS)
 RECEIPT_AVAILABLE_STATUSES = {BookingStatus.CONFIRMED, BookingStatus.COMPLETED}
 MAX_AUTO_COMPLETE_BATCH = 500
 
@@ -204,18 +211,35 @@ def create_booking_lock(
     start_at_utc = local_start.astimezone(UTC)
     end_at_utc = start_at_utc + SLOT_DURATION
 
-    # 2. BR-002: Lead time validation (>= 24 hours from now)
-    if start_at_utc - now < LEAD_TIME_THRESHOLD:
-        raise LeadTimeViolationError(
-            "Bookings must be initiated at least 24 hours before the slot start time."
-        )
-
     pin_id = table_pin if isinstance(table_pin, int) else table_pin.pk
 
-    # 3. Concurrency-critical lock execution
+    # 2. Concurrency-critical lock execution
     with transaction.atomic():
         # Lock the TablePin row to serialize concurrent booking attempts on the same table
-        pin = TablePin.objects.select_for_update().get(pk=pin_id)
+        pin = TablePin.objects.select_for_update().select_related("venue").get(pk=pin_id)
+
+        # 3. Dynamic per-venue lead-time validation (default: 12 hours before slot start)
+        venue = pin.venue
+        if not is_within_policy_window(
+            slot_start_utc=start_at_utc,
+            now=now,
+            policy=venue.booking_lead_policy,
+            hours=venue.booking_lead_hours,
+        ):
+            cutoff_utc = compute_policy_cutoff_utc(
+                slot_start_utc=start_at_utc,
+                policy=venue.booking_lead_policy,
+                hours=venue.booking_lead_hours,
+            )
+            policy_desc = describe_policy_en(venue.booking_lead_policy, venue.booking_lead_hours)
+            raise LeadTimeViolationError(
+                f"Bookings must be initiated {policy_desc}.",
+                details={
+                    "booking_lead_policy": venue.booking_lead_policy,
+                    "booking_lead_hours": venue.booking_lead_hours,
+                    "cutoff_at": cutoff_utc.isoformat(),
+                },
+            )
 
         # REQ-LOCK-005: Expire any overlapping stale locks that have elapsed unpaid
         # This frees the DB partial unique constraint and maintains correctness without celery
@@ -282,6 +306,8 @@ def create_booking_lock(
             lock_expires_at=now + LOCK_TTL,
             amount_online_toman=amount_online_toman,
             amount_in_person_toman=total_addon_fee,
+            cancellation_policy_snapshot=pin.venue.cancellation_policy,
+            cancellation_hours_snapshot=pin.venue.cancellation_hours,
         )
 
         # Attach validated design addons with price snapshot (BR-003)
@@ -466,20 +492,36 @@ def cancel_booking(
 
         # Case (a) & (b): CONFIRMED
         if locked_booking.status == BookingStatus.CONFIRMED:
+            policy = locked_booking.cancellation_policy_snapshot
+            policy_hours = locked_booking.cancellation_hours_snapshot
             time_until_start = locked_booking.start_at - current_time
-            if time_until_start < CANCELLATION_WINDOW_THRESHOLD:
-                # Case (b): Inside 36h window -> REJECT with DomainError
+            if not is_within_policy_window(
+                slot_start_utc=locked_booking.start_at,
+                now=current_time,
+                policy=policy,
+                hours=policy_hours,
+            ):
+                # Case (b): Past snapshotted cancellation cutoff -> REJECT with DomainError
+                cutoff_utc = compute_policy_cutoff_utc(
+                    slot_start_utc=locked_booking.start_at,
+                    policy=policy,
+                    hours=policy_hours,
+                )
                 logger.warning(
-                    "Booking id=%s cancellation rejected: inside 36h window (%s remaining)",
+                    "Booking id=%s cancellation rejected: past cutoff %s (%s remaining)",
                     locked_booking.id,
+                    cutoff_utc.isoformat(),
                     time_until_start,
                 )
                 raise CancellationWindowClosedError(
-                    "Reservations can only be cancelled at least 36 hours before the slot start time.",
+                    f"Reservations can only be cancelled {describe_policy_en(policy, policy_hours)}.",
                     details={
                         "booking_id": locked_booking.id,
                         "start_at": locked_booking.start_at.isoformat(),
                         "hours_until_start": round(time_until_start.total_seconds() / 3600.0, 2),
+                        "cancellation_policy": policy,
+                        "cancellation_hours": policy_hours,
+                        "cutoff_at": cutoff_utc.isoformat(),
                     },
                 )
 
@@ -559,14 +601,16 @@ def compute_booking_cancel_eligibility(
     *,
     now: datetime | None = None,
 ) -> tuple[bool, int]:
-    """Derive (is_cancellable, cancel_refund_toman) from the T-023 cancel_booking decision tree."""
-    from django.conf import settings
-
+    """Derive (is_cancellable, cancel_refund_toman) from the booking's snapshotted policy."""
     current_time = now or dj_timezone.now()
-    lead_hours = getattr(settings, "CANCELLATION_MIN_LEAD_HOURS", 36)
 
     if booking.status == BookingStatus.CONFIRMED:
-        if booking.start_at - current_time >= timedelta(hours=lead_hours):
+        if is_within_policy_window(
+            slot_start_utc=booking.start_at,
+            now=current_time,
+            policy=booking.cancellation_policy_snapshot,
+            hours=booking.cancellation_hours_snapshot,
+        ):
             return True, booking.amount_online_toman
         return False, 0
 
@@ -623,6 +667,8 @@ def list_customer_bookings(
                 "amount_in_person_toman": booking.amount_in_person_toman,
                 "is_cancellable": is_cancellable,
                 "cancel_refund_toman": cancel_refund_toman,
+                "cancellation_policy": booking.cancellation_policy_snapshot,
+                "cancellation_hours": booking.cancellation_hours_snapshot,
                 "lock_expires_at": booking.lock_expires_at,
                 "created_at": booking.created_at,
             }

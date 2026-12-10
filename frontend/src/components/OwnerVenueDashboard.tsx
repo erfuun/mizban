@@ -330,6 +330,10 @@ export function OwnerVenueDashboard({ venueId }: OwnerVenueDashboardProps) {
   const [editVenueType, setEditVenueType] = useState("CAFE");
   const [editVenueAddress, setEditVenueAddress] = useState("");
   const [editVenueDescription, setEditVenueDescription] = useState("");
+  const [editBookingLeadPolicy, setEditBookingLeadPolicy] = useState<"HOURS_BEFORE" | "PREVIOUS_MIDNIGHT">("HOURS_BEFORE");
+  const [editBookingLeadHours, setEditBookingLeadHours] = useState("12");
+  const [editCancellationPolicy, setEditCancellationPolicy] = useState<"HOURS_BEFORE" | "PREVIOUS_MIDNIGHT">("HOURS_BEFORE");
+  const [editCancellationHours, setEditCancellationHours] = useState("12");
   const [savingVenue, setSavingVenue] = useState(false);
   const [venueEditError, setVenueEditError] = useState<string | null>(null);
   const [venueEditSuccess, setVenueEditSuccess] = useState<string | null>(null);
@@ -1079,6 +1083,23 @@ export function OwnerVenueDashboard({ venueId }: OwnerVenueDashboardProps) {
       return;
     }
 
+    const parsedLeadHours = Number(editBookingLeadHours.trim());
+    const parsedCancelHours = Number(editCancellationHours.trim());
+    if (
+      editBookingLeadPolicy === "HOURS_BEFORE" &&
+      (!Number.isInteger(parsedLeadHours) || parsedLeadHours < 0 || parsedLeadHours > 168)
+    ) {
+      setVenueEditError("ساعت مهلت ثبت رزرو باید عددی صحیح بین ۰ تا ۱۶۸ باشد.");
+      return;
+    }
+    if (
+      editCancellationPolicy === "HOURS_BEFORE" &&
+      (!Number.isInteger(parsedCancelHours) || parsedCancelHours < 0 || parsedCancelHours > 168)
+    ) {
+      setVenueEditError("ساعت مهلت لغو رزرو باید عددی صحیح بین ۰ تا ۱۶۸ باشد.");
+      return;
+    }
+
     setSavingVenue(true);
     try {
       const updated = await updateOwnerVenue(venue.id, {
@@ -1087,6 +1108,16 @@ export function OwnerVenueDashboard({ venueId }: OwnerVenueDashboardProps) {
         venue_type: editVenueType,
         address: cleanedAddress,
         description: editVenueDescription.trim(),
+        booking_lead_policy: editBookingLeadPolicy,
+        booking_lead_hours:
+          editBookingLeadPolicy === "HOURS_BEFORE"
+            ? parsedLeadHours
+            : (venue.booking_lead_hours ?? 12),
+        cancellation_policy: editCancellationPolicy,
+        cancellation_hours:
+          editCancellationPolicy === "HOURS_BEFORE"
+            ? parsedCancelHours
+            : (venue.cancellation_hours ?? 12),
       });
       setVenue(updated);
       setEditingVenue(false);
@@ -1323,6 +1354,10 @@ export function OwnerVenueDashboard({ venueId }: OwnerVenueDashboardProps) {
                   setEditVenueType(venue.venue_type || "CAFE");
                   setEditVenueAddress(venue.address);
                   setEditVenueDescription(venue.description ?? "");
+                  setEditBookingLeadPolicy(venue.booking_lead_policy ?? "HOURS_BEFORE");
+                  setEditBookingLeadHours(String(venue.booking_lead_hours ?? 12));
+                  setEditCancellationPolicy(venue.cancellation_policy ?? "HOURS_BEFORE");
+                  setEditCancellationHours(String(venue.cancellation_hours ?? 12));
                   setVenueEditError(null);
                 }
                 setEditingVenue((prev) => !prev);
@@ -1412,6 +1447,100 @@ export function OwnerVenueDashboard({ venueId }: OwnerVenueDashboardProps) {
                     value={editVenueDescription}
                     onChange={(e) => setEditVenueDescription(e.target.value)}
                   />
+                </div>
+                <div className="grid gap-3 rounded-base border-2 border-border/50 bg-secondary-background/50 p-3 sm:grid-cols-2">
+                  <div className="space-y-2">
+                    <Label htmlFor="edit-booking-lead-policy" className="text-xs font-heading">
+                      قانون مهلت ثبت رزرو
+                    </Label>
+                    <Select
+                      value={editBookingLeadPolicy}
+                      onValueChange={(value) =>
+                        setEditBookingLeadPolicy(
+                          value === "PREVIOUS_MIDNIGHT" ? "PREVIOUS_MIDNIGHT" : "HOURS_BEFORE"
+                        )
+                      }
+                    >
+                      <SelectTrigger
+                        id="edit-booking-lead-policy"
+                        aria-label="قانون مهلت ثبت رزرو"
+                        className="w-full"
+                      >
+                        <SelectValue>
+                          {editBookingLeadPolicy === "PREVIOUS_MIDNIGHT"
+                            ? "تا نیمه‌شب روز قبل از رزرو (۰۰:۰۰)"
+                            : "چند ساعت قبل از شروع اسلات"}
+                        </SelectValue>
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="HOURS_BEFORE">چند ساعت قبل از شروع اسلات</SelectItem>
+                        <SelectItem value="PREVIOUS_MIDNIGHT">
+                          تا نیمه‌شب روز قبل از رزرو (۰۰:۰۰)
+                        </SelectItem>
+                      </SelectContent>
+                    </Select>
+                    {editBookingLeadPolicy === "HOURS_BEFORE" ? (
+                      <div className="space-y-1">
+                        <Label htmlFor="edit-booking-lead-hours" className="text-xs">
+                          حداقل ساعت قبل از شروع (۰ تا ۱۶۸)
+                        </Label>
+                        <Input
+                          id="edit-booking-lead-hours"
+                          type="number"
+                          min={0}
+                          max={168}
+                          value={editBookingLeadHours}
+                          onChange={(e) => setEditBookingLeadHours(e.target.value)}
+                        />
+                      </div>
+                    ) : null}
+                  </div>
+                  <div className="space-y-2">
+                    <Label htmlFor="edit-cancellation-policy" className="text-xs font-heading">
+                      قانون مهلت لغو رایگان رزرو
+                    </Label>
+                    <Select
+                      value={editCancellationPolicy}
+                      onValueChange={(value) =>
+                        setEditCancellationPolicy(
+                          value === "PREVIOUS_MIDNIGHT" ? "PREVIOUS_MIDNIGHT" : "HOURS_BEFORE"
+                        )
+                      }
+                    >
+                      <SelectTrigger
+                        id="edit-cancellation-policy"
+                        aria-label="قانون مهلت لغو رایگان رزرو"
+                        className="w-full"
+                      >
+                        <SelectValue>
+                          {editCancellationPolicy === "PREVIOUS_MIDNIGHT"
+                            ? "تا نیمه‌شب روز قبل از رزرو (۰۰:۰۰)"
+                            : "چند ساعت قبل از شروع اسلات"}
+                        </SelectValue>
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="HOURS_BEFORE">چند ساعت قبل از شروع اسلات</SelectItem>
+                        <SelectItem value="PREVIOUS_MIDNIGHT">
+                          تا نیمه‌شب روز قبل از رزرو (۰۰:۰۰)
+                        </SelectItem>
+                      </SelectContent>
+                    </Select>
+                    {editCancellationPolicy === "HOURS_BEFORE" ? (
+                      <div className="space-y-1">
+                        <Label htmlFor="edit-cancellation-hours" className="text-xs">
+                          حداقل ساعت قبل از شروع (۰ تا ۱۶۸)
+                        </Label>
+                        <Input
+                          id="edit-cancellation-hours"
+                          type="number"
+                          min={0}
+                          max={168}
+                          value={editCancellationHours}
+                          onChange={(e) => setEditCancellationHours(e.target.value)}
+                        />
+                      </div>
+                    ) : null}
+                  </div>
                 </div>
                 {venueEditError ? (
                   <Alert className="bg-red-100 text-xs text-red-950">

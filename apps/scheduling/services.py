@@ -28,6 +28,11 @@ from django.utils import timezone as dj_timezone
 
 from core.exceptions import InvalidSlotError, SlotAlreadyReservedError
 from core.jalali import TEHRAN, parse_jalali_date
+from core.policy import (
+    DEFAULT_BOOKING_LEAD_HOURS,
+    DEFAULT_BOOKING_LEAD_POLICY,
+    is_within_policy_window,
+)
 
 if TYPE_CHECKING:
     from apps.venues.models import Venue
@@ -35,7 +40,7 @@ if TYPE_CHECKING:
 SLOT_DURATION = timedelta(minutes=90)
 BUFFER_DURATION = timedelta(minutes=30)
 CYCLE_DURATION = SLOT_DURATION + BUFFER_DURATION  # 120 minutes
-LEAD_TIME_THRESHOLD = timedelta(hours=24)
+LEAD_TIME_THRESHOLD = timedelta(hours=DEFAULT_BOOKING_LEAD_HOURS)
 
 
 @dataclass(frozen=True)
@@ -60,6 +65,9 @@ def generate_slots(
     on_date: date | datetime,
     now: datetime | None = None,
     tz: ZoneInfo = TEHRAN,
+    *,
+    lead_policy: str = DEFAULT_BOOKING_LEAD_POLICY,
+    lead_hours: int = DEFAULT_BOOKING_LEAD_HOURS,
 ) -> list[Slot]:
     """Generate deterministic 90-minute slots with 30-minute buffers.
 
@@ -103,8 +111,14 @@ def generate_slots(
 
     while current_start + SLOT_DURATION <= close_utc:
         current_end = current_start + SLOT_DURATION
-        # BR-002: >= 24h lead time rule
-        is_bookable = (current_start - now) >= LEAD_TIME_THRESHOLD
+        # Dynamic per-venue lead-time policy (default: 12h before slot start)
+        is_bookable = is_within_policy_window(
+            slot_start_utc=current_start,
+            now=now,
+            policy=lead_policy,
+            hours=lead_hours,
+            tz=tz,
+        )
         reason = None if is_bookable else "LEAD_TIME_VIOLATION"
 
         slots.append(
@@ -169,6 +183,8 @@ def get_venue_slots_for_date(
         close_time=operating_hours.close_time,
         on_date=target_date,
         now=now,
+        lead_policy=venue_obj.booking_lead_policy,
+        lead_hours=venue_obj.booking_lead_hours,
     )
 
     if table_pin is not None:

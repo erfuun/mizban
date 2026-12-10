@@ -46,6 +46,10 @@ export interface VenuePanoramaExplorerProps {
   venueName: string;
   venueSlug: string;
   designAddons: DesignAddonOut[];
+  bookingLeadPolicy?: "HOURS_BEFORE" | "PREVIOUS_MIDNIGHT";
+  bookingLeadHours?: number;
+  cancellationPolicy?: "HOURS_BEFORE" | "PREVIOUS_MIDNIGHT";
+  cancellationHours?: number;
   spaces: SpaceOut[];
   initialSpaceId: number | null;
   initialPanorama: PublicPanoramaOut | null;
@@ -58,6 +62,10 @@ export function VenuePanoramaExplorer({
   venueName,
   venueSlug,
   designAddons,
+  bookingLeadPolicy,
+  bookingLeadHours,
+  cancellationPolicy,
+  cancellationHours,
   spaces,
   initialSpaceId,
   initialPanorama,
@@ -681,6 +689,10 @@ export function VenuePanoramaExplorer({
               venueName={venueName}
               venueSlug={venueSlug}
               designAddons={designAddons}
+              bookingLeadPolicy={bookingLeadPolicy}
+              bookingLeadHours={bookingLeadHours}
+              cancellationPolicy={cancellationPolicy}
+              cancellationHours={cancellationHours}
               selectedPin={bookingPin}
               initialResume={
                 effectiveResume &&
