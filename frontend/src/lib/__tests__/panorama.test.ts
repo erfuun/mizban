@@ -1,9 +1,12 @@
 import { describe, expect, it } from "vitest";
-import type { PublicTablePinOut } from "@/lib/api";
+import type { PublicTablePinOut, SlotOut } from "@/lib/api";
 import {
   formatToman,
   getPinsWithoutCoordinates,
   mapPinsToHotspots,
+  PIN_STATUS_ORDER,
+  PIN_STATUS_VISUALS,
+  resolvePinAvailabilityStatus,
   smokingStatusLabel,
 } from "@/lib/panorama";
 
@@ -106,5 +109,63 @@ describe("getPinsWithoutCoordinates", () => {
 
     expect(getPinsWithoutCoordinates(pins).map((p) => p.table_number)).toEqual(["B2", "C3"]);
     expect(getPinsWithoutCoordinates([pins[0]!])).toEqual([]);
+  });
+});
+
+function makeSlot(overrides: Partial<SlotOut> = {}): SlotOut {
+  return {
+    start: "2099-05-01T14:00:00Z",
+    end: "2099-05-01T15:30:00Z",
+    is_bookable: true,
+    disabled_reason: null,
+    start_jalali: "۱۷:۳۰",
+    end_jalali: "۱۹:۰۰",
+    ...overrides,
+  };
+}
+
+describe("resolvePinAvailabilityStatus & PIN_STATUS_VISUALS", () => {
+  it("resolves available, reserved, and blocked states accurately", () => {
+    const bookableVenueSlot = makeSlot({ is_bookable: true, disabled_reason: null });
+    const leadBlockedVenueSlot = makeSlot({
+      start: "2099-05-01T08:00:00Z",
+      end: "2099-05-01T09:30:00Z",
+      is_bookable: false,
+      disabled_reason: "LEAD_TIME_VIOLATION",
+    });
+
+    expect(resolvePinAvailabilityStatus(null, [bookableVenueSlot])).toBeNull();
+    expect(resolvePinAvailabilityStatus(bookableVenueSlot, undefined)).toBeNull();
+
+    // Bookable slot present for table -> available
+    expect(resolvePinAvailabilityStatus(bookableVenueSlot, [bookableVenueSlot])).toBe("available");
+
+    // Bookable venue slot absent from table's available slots -> reserved
+    expect(resolvePinAvailabilityStatus(bookableVenueSlot, [])).toBe("reserved");
+
+    // Lead-time-violating slot -> blocked
+    expect(resolvePinAvailabilityStatus(leadBlockedVenueSlot, [leadBlockedVenueSlot])).toBe(
+      "blocked"
+    );
+
+    // Explicit BLOCKED or RESERVED disabled_reason
+    expect(
+      resolvePinAvailabilityStatus(bookableVenueSlot, [
+        makeSlot({ is_bookable: false, disabled_reason: "BLOCKED" }),
+      ])
+    ).toBe("blocked");
+    expect(
+      resolvePinAvailabilityStatus(bookableVenueSlot, [
+        makeSlot({ is_bookable: false, disabled_reason: "RESERVED" }),
+      ])
+    ).toBe("reserved");
+  });
+
+  it("defines distinct Persian labels and grayscale-distinguishable border styles for all 3 states", () => {
+    const labels = PIN_STATUS_ORDER.map((s) => PIN_STATUS_VISUALS[s].label);
+    const borders = PIN_STATUS_ORDER.map((s) => PIN_STATUS_VISUALS[s].borderStyleClass);
+
+    expect(labels).toEqual(["آزاد", "رزروشده", "مسدود"]);
+    expect(new Set(borders).size).toBe(3);
   });
 });
