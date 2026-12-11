@@ -3,7 +3,7 @@
 import dynamic from "next/dynamic";
 import { useSearchParams } from "next/navigation";
 import React, { useEffect, useMemo, useState } from "react";
-import { Star, Users } from "lucide-react";
+import { Ban, Calendar, Check, Clock, Lock, Star, Users } from "lucide-react";
 
 import { BookingFlow } from "@/components/BookingFlow";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -15,20 +15,38 @@ import {
   getPublicSpacePanorama,
   listPublicVenueSpaces,
   listTableReviews,
+  listVenueSlots,
   type DesignAddonOut,
   type PublicPanoramaOut,
   type PublicTablePinOut,
   type ReviewListOut,
+  type SlotOut,
   type SpaceOut,
 } from "@/lib/api";
 import {
+  formatReservationPolicyFa,
   parseBookingResumeParams,
   parseRawResumePinId,
   type BookingResumeParams,
   type BookingStep,
 } from "@/lib/booking";
-import { formatJalaliDate, formatPersianDigits, formatReviewerDisplayName } from "@/lib/jalali";
-import { formatToman, getPinsWithoutCoordinates, smokingStatusLabel } from "@/lib/panorama";
+import {
+  formatJalaliDate,
+  formatJalaliFromIsoDate,
+  formatPersianDigits,
+  formatReviewerDisplayName,
+  getTehranDateIso,
+} from "@/lib/jalali";
+import {
+  formatToman,
+  getPinsWithoutCoordinates,
+  PIN_STATUS_ORDER,
+  PIN_STATUS_VISUALS,
+  resolvePinAvailabilityStatus,
+  smokingStatusLabel,
+  type PinAvailabilityStatus,
+} from "@/lib/panorama";
+import { cn } from "@/lib/utils";
 
 const PanoramaViewer = dynamic(() => import("@/components/PanoramaViewer"), {
   ssr: false,
@@ -40,6 +58,22 @@ const PanoramaViewer = dynamic(() => import("@/components/PanoramaViewer"), {
 });
 
 const TABLE_REVIEWS_PAGE_SIZE = 20;
+
+function PinStatusIcon({
+  status,
+  className = "size-3.5 shrink-0",
+}: {
+  status: PinAvailabilityStatus;
+  className?: string;
+}) {
+  if (status === "available") {
+    return <Check className={className} strokeWidth={2.25} aria-hidden="true" data-pin-status-icon="available" />;
+  }
+  if (status === "reserved") {
+    return <Lock className={className} strokeWidth={2} aria-hidden="true" data-pin-status-icon="reserved" />;
+  }
+  return <Ban className={className} strokeWidth={2} aria-hidden="true" data-pin-status-icon="blocked" />;
+}
 
 export interface VenuePanoramaExplorerProps {
   venueId: number;
@@ -112,6 +146,32 @@ export function VenuePanoramaExplorer({
   const [pinSwitchNotice, setPinSwitchNotice] = useState<string | null>(null);
   const [resolvedResume, setResolvedResume] = useState<BookingResumeParams | null>(null);
   const [resumeNotFoundError, setResumeNotFoundError] = useState<string | null>(null);
+  const availabilityDateOptions = useMemo(
+    () => Array.from({ length: 7 }, (_, index) => getTehranDateIso(index + 1)),
+    []
+  );
+  const [availabilityDate, setAvailabilityDate] = useState<string>(
+    () => initialResume?.slotDate ?? getTehranDateIso(1)
+  );
+  const [selectedSlotStart, setSelectedSlotStart] = useState<string | null>(
+    () => initialResume?.slotStartIso ?? null
+  );
+  const [venueSlotsState, setVenueSlotsState] = useState<{
+    requestKey: string;
+    slots: SlotOut[];
+    error: string | null;
+  }>({
+    requestKey: "",
+    slots: [],
+    error: null,
+  });
+  const [pinSlotsState, setPinSlotsState] = useState<{
+    requestKey: string;
+    byPinId: Record<number, SlotOut[]>;
+  }>({
+    requestKey: "",
+    byPinId: {},
+  });
   const [tableReviewsState, setTableReviewsState] = useState<{
     pinId: number | null;
     data: ReviewListOut | null;
@@ -130,6 +190,140 @@ export function VenuePanoramaExplorer({
     bookingStep === "locked" || bookingStep === "paying" || bookingStep === "failed";
   const activeDetailsPin = bookingPin ?? selectedPin;
   const effectiveResume = initialResume ?? resolvedResume;
+
+  const venueSlotsRequestKey = panorama ? `${venueId}:${availabilityDate}` : "";
+  const loadingVenueSlots =
+    Boolean(panorama) && venueSlotsState.requestKey !== venueSlotsRequestKey;
+  const venueSlots = useMemo(
+    () => (venueSlotsState.requestKey === venueSlotsRequestKey ? venueSlotsState.slots : []),
+    [venueSlotsState.requestKey, venueSlotsState.slots, venueSlotsRequestKey]
+  );
+  const venueSlotsError =
+    venueSlotsState.requestKey === venueSlotsRequestKey ? venueSlotsState.error : null;
+
+  const selectedVenueSlot = useMemo(() => {
+    if (venueSlots.length === 0) return null;
+    if (selectedSlotStart) {
+      const exact = venueSlots.find((s) => s.start === selectedSlotStart);
+      if (exact) return exact;
+    }
+    return venueSlots.find((s) => s.is_bookable) ?? venueSlots[0] ?? null;
+  }, [venueSlots, selectedSlotStart]);
+
+  const pinSlotsRequestKey =
+    panorama && panorama.pins.length > 0 && venueSlots.length > 0
+      ? `${venueId}:${panorama.space_id}:${availabilityDate}:${panorama.pins.map((p) => p.id).join(",")}`
+      : "";
+  const loadingPinStatuses =
+    Boolean(pinSlotsRequestKey) && pinSlotsState.requestKey !== pinSlotsRequestKey;
+
+  useEffect(() => {
+    if (!panorama) return;
+    let active = true;
+    const reqKey = venueSlotsRequestKey;
+
+    listVenueSlots(venueId, { date: availabilityDate })
+      .then((slots) => {
+        if (!active) return;
+        setVenueSlotsState({ requestKey: reqKey, slots, error: null });
+        if (slots.length === 0) {
+          setSelectedSlotStart(null);
+          return;
+        }
+        setSelectedSlotStart((prev) => {
+          if (prev && slots.some((s) => s.start === prev)) {
+            return prev;
+          }
+          if (
+            effectiveResume?.slotDate === availabilityDate &&
+            slots.some((s) => s.start === effectiveResume.slotStartIso)
+          ) {
+            return effectiveResume.slotStartIso;
+          }
+          return (slots.find((s) => s.is_bookable) ?? slots[0])?.start ?? null;
+        });
+      })
+      .catch(() => {
+        if (!active) return;
+        setVenueSlotsState({
+          requestKey: reqKey,
+          slots: [],
+          error: "دریافت زمان‌های قابل رزرو برای نمایش وضعیت میزها با خطا مواجه شد.",
+        });
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [
+    venueId,
+    availabilityDate,
+    panorama,
+    venueSlotsRequestKey,
+    effectiveResume?.slotDate,
+    effectiveResume?.slotStartIso,
+  ]);
+
+  useEffect(() => {
+    if (!panorama || !pinSlotsRequestKey) return;
+    let active = true;
+    const reqKey = pinSlotsRequestKey;
+    const pinsToCheck = panorama.pins;
+
+    Promise.allSettled(
+      pinsToCheck.map(async (pin) => {
+        const slots = await listVenueSlots(venueId, {
+          date: availabilityDate,
+          table_pin_id: pin.id,
+        });
+        return [pin.id, slots] as const;
+      })
+    ).then((results) => {
+      if (!active) return;
+      const nextByPinId: Record<number, SlotOut[]> = {};
+      for (const result of results) {
+        if (result.status === "fulfilled") {
+          const [pinId, slots] = result.value;
+          nextByPinId[pinId] = slots;
+        }
+      }
+      setPinSlotsState({ requestKey: reqKey, byPinId: nextByPinId });
+    });
+
+    return () => {
+      active = false;
+    };
+  }, [venueId, availabilityDate, panorama, pinSlotsRequestKey]);
+
+  const pinStatuses = useMemo(() => {
+    const statuses: Record<number, PinAvailabilityStatus> = {};
+    if (!panorama || !selectedVenueSlot || pinSlotsState.requestKey !== pinSlotsRequestKey) {
+      return statuses;
+    }
+    for (const pin of panorama.pins) {
+      const status = resolvePinAvailabilityStatus(
+        selectedVenueSlot,
+        pinSlotsState.byPinId[pin.id]
+      );
+      if (status) {
+        statuses[pin.id] = status;
+      }
+    }
+    return statuses;
+  }, [panorama, selectedVenueSlot, pinSlotsState, pinSlotsRequestKey]);
+
+  const activeDetailsPinStatus = activeDetailsPin ? pinStatuses[activeDetailsPin.id] : undefined;
+  const bookingPinPreselectedSlot = useMemo(() => {
+    if (!bookingPin || !selectedVenueSlot) return null;
+    if (pinStatuses[bookingPin.id] !== "available") return null;
+    const jalaliDateLabel = formatJalaliFromIsoDate(availabilityDate);
+    return {
+      slotDate: availabilityDate,
+      slotStartIso: selectedVenueSlot.start,
+      slotEndIso: selectedVenueSlot.end,
+      slotLabel: `${jalaliDateLabel} — ${selectedVenueSlot.start_jalali} تا ${selectedVenueSlot.end_jalali}`,
+    };
+  }, [bookingPin, selectedVenueSlot, pinStatuses, availabilityDate]);
 
   useEffect(() => {
     let active = true;
@@ -445,10 +639,122 @@ export function VenuePanoramaExplorer({
         </Card>
       ) : (
         <div className="space-y-4">
+          <div
+            dir="rtl"
+            aria-label="انتخاب تاریخ و ساعت برای مشاهده وضعیت میزها"
+            className="space-y-3 rounded-base border-2 border-border bg-secondary-background p-3 sm:p-4"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2 text-sm font-heading">
+                <Calendar className="size-4 shrink-0" strokeWidth={1.75} aria-hidden="true" />
+                <span>وضعیت لحظه‌ای میزها بر اساس تاریخ و ساعت</span>
+              </div>
+              <p className="text-xs text-foreground/75">
+                مهلت ثبت رزرو: {formatReservationPolicyFa(bookingLeadPolicy, bookingLeadHours)}
+              </p>
+            </div>
+
+            <div className="flex flex-wrap gap-1.5" role="group" aria-label="انتخاب تاریخ وضعیت میزها">
+              {availabilityDateOptions.map((dateIso) => {
+                const isSelected = dateIso === availabilityDate;
+                return (
+                  <Button
+                    key={dateIso}
+                    type="button"
+                    size="xs"
+                    variant={isSelected ? "default" : "neutral"}
+                    aria-pressed={isSelected}
+                    disabled={isBookingLocked}
+                    onClick={() => {
+                      setAvailabilityDate(dateIso);
+                      setSelectedSlotStart(null);
+                    }}
+                    className="min-h-9 tabular-nums"
+                  >
+                    {formatJalaliFromIsoDate(dateIso)}
+                  </Button>
+                );
+              })}
+            </div>
+
+            <div className="space-y-1.5">
+              <div className="flex items-center gap-1.5 text-xs font-heading text-foreground/80">
+                <Clock className="size-3.5 shrink-0" strokeWidth={1.75} aria-hidden="true" />
+                <span>سانس‌های {formatJalaliFromIsoDate(availabilityDate)}</span>
+                {loadingPinStatuses ? (
+                  <span className="text-foreground/60">· در حال به‌روزرسانی وضعیت میزها...</span>
+                ) : null}
+              </div>
+
+              {loadingVenueSlots ? (
+                <p className="text-xs text-foreground/70">در حال دریافت سانس‌های این تاریخ...</p>
+              ) : venueSlotsError ? (
+                <p className="text-xs text-red-900">{venueSlotsError}</p>
+              ) : venueSlots.length === 0 ? (
+                <p className="text-xs text-foreground/70">
+                  در این تاریخ سانسی برای نمایش وضعیت میزها ثبت نشده است.
+                </p>
+              ) : (
+                <div className="flex flex-wrap gap-1.5" role="group" aria-label="انتخاب ساعت وضعیت میزها">
+                  {venueSlots.map((slot) => {
+                    const isSelected = selectedVenueSlot?.start === slot.start;
+                    const label = `${slot.start_jalali} تا ${slot.end_jalali}`;
+                    return (
+                      <Button
+                        key={slot.start}
+                        type="button"
+                        size="xs"
+                        variant={isSelected ? "default" : "neutral"}
+                        aria-pressed={isSelected}
+                        disabled={isBookingLocked}
+                        onClick={() => setSelectedSlotStart(slot.start)}
+                        className={cn(
+                          "min-h-9 tabular-nums",
+                          !slot.is_bookable && !isSelected && "border-dotted opacity-80"
+                        )}
+                      >
+                        <span>{label}</span>
+                        {!slot.is_bookable ? (
+                          <span className="text-[11px] opacity-80">(خارج از مهلت)</span>
+                        ) : null}
+                      </Button>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+
+            <div
+              data-testid="pin-status-legend"
+              aria-label="راهنمای وضعیت میزها"
+              className="flex flex-wrap items-center gap-2 border-t border-border/30 pt-2.5 text-xs"
+            >
+              <span className="font-heading text-foreground/75">راهنمای نشانگرها:</span>
+              {PIN_STATUS_ORDER.map((status) => {
+                const meta = PIN_STATUS_VISUALS[status];
+                return (
+                  <span
+                    key={status}
+                    data-legend-status={status}
+                    className={cn(
+                      "inline-flex items-center gap-1.5 rounded-base border-2 px-2 py-0.5 font-heading",
+                      meta.badgeClassName,
+                      meta.borderStyleClass
+                    )}
+                  >
+                    <PinStatusIcon status={status} className="size-3.5 shrink-0" />
+                    <span>{meta.label}</span>
+                  </span>
+                );
+              })}
+            </div>
+          </div>
+
           <PanoramaViewer
             imageUrl={panorama.image_url}
             pins={panorama.pins}
             selectedPinId={activeDetailsPin?.id ?? null}
+            pinStatuses={pinStatuses}
             onSelectPin={(pin) => {
               if (!pin) {
                 if (!bookingPin) {
@@ -491,13 +797,24 @@ export function VenuePanoramaExplorer({
               <div className="flex flex-wrap gap-2 tabular-nums">
                 {panorama.pins.map((pin, index) => {
                   const isSelected = activeDetailsPin?.id === pin.id;
+                  const pinStatus = pinStatuses[pin.id];
+                  const statusMeta = pinStatus ? PIN_STATUS_VISUALS[pinStatus] : null;
                   return (
                     <Button
                       key={pin.id}
                       type="button"
                       size="xs"
                       variant={isSelected ? "default" : "neutral"}
-                      aria-label={`انتخاب سریع میز ${pin.table_number}`}
+                      data-pin-status={pinStatus}
+                      aria-label={
+                        statusMeta
+                          ? `انتخاب سریع میز ${pin.table_number} — ${statusMeta.label}`
+                          : `انتخاب سریع میز ${pin.table_number}`
+                      }
+                      className={cn(
+                        statusMeta && statusMeta.borderStyleClass,
+                        statusMeta && !isSelected && statusMeta.pillClassName
+                      )}
                       onClick={() => {
                         if (bookingPin) {
                           if (bookingPin.id === pin.id) {
@@ -520,9 +837,23 @@ export function VenuePanoramaExplorer({
                         setPinSwitchNotice(null);
                       }}
                     >
-                      {formatPersianDigits(index + 1)}. {pin.table_number} •{" "}
-                      {formatPersianDigits(pin.capacity)} نفر •{" "}
-                      {formatToman(pin.reservation_fee_toman)}
+                      <span>
+                        {formatPersianDigits(index + 1)}. {pin.table_number} •{" "}
+                        {formatPersianDigits(pin.capacity)} نفر •{" "}
+                        {formatToman(pin.reservation_fee_toman)}
+                      </span>
+                      {statusMeta && pinStatus ? (
+                        <span
+                          className={cn(
+                            "inline-flex items-center gap-1 rounded-base border px-1.5 py-0.5 text-[11px] font-heading leading-none",
+                            statusMeta.badgeClassName,
+                            statusMeta.borderStyleClass
+                          )}
+                        >
+                          <PinStatusIcon status={pinStatus} className="size-3 shrink-0" />
+                          <span>{statusMeta.label}</span>
+                        </span>
+                      ) : null}
                     </Button>
                   );
                 })}
@@ -555,6 +886,20 @@ export function VenuePanoramaExplorer({
                 <div className="space-y-2">
                   <div className="flex flex-wrap items-center gap-2">
                     <CardTitle className="text-lg">{activeDetailsPin.table_number}</CardTitle>
+                    {activeDetailsPinStatus ? (
+                      <Badge
+                        variant="neutral"
+                        data-pin-detail-status={activeDetailsPinStatus}
+                        className={cn(
+                          "gap-1.5 font-heading",
+                          PIN_STATUS_VISUALS[activeDetailsPinStatus].badgeClassName,
+                          PIN_STATUS_VISUALS[activeDetailsPinStatus].borderStyleClass
+                        )}
+                      >
+                        <PinStatusIcon status={activeDetailsPinStatus} className="size-3.5 shrink-0" />
+                        {PIN_STATUS_VISUALS[activeDetailsPinStatus].label}
+                      </Badge>
+                    ) : null}
                     <Badge variant="default" className="gap-1.5 tabular-nums">
                       <Users className="size-3.5" strokeWidth={1.5} />
                       ظرفیت: {formatPersianDigits(activeDetailsPin.capacity)} نفر
@@ -701,6 +1046,8 @@ export function VenuePanoramaExplorer({
                   ? effectiveResume
                   : null
               }
+              preselectedDate={availabilityDate}
+              preselectedSlot={bookingPinPreselectedSlot}
               onStepChange={setBookingStep}
               onChangeTable={() => {
                 setBookingPin(null);
