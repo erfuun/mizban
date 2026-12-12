@@ -990,7 +990,12 @@ export default function MyBookingsPage() {
                           <ul className="space-y-1">
                             {receipt.payable_in_person.items.map((item) => (
                               <li key={item.addon_id} className="flex justify-between">
-                                <span>{item.title}</span>
+                                <span>
+                                  {item.title}
+                                  {(item.quantity ?? 1) > 1
+                                    ? ` × ${formatPersianDigits(item.quantity ?? 1)}`
+                                    : ""}
+                                </span>
                                 <span className="font-heading">
                                   {formatToman(item.line_total_toman)}
                                 </span>

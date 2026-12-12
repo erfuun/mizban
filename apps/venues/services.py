@@ -9,15 +9,19 @@ Architecture rules:
 """
 from __future__ import annotations
 
+import io
 import logging
 import math
 import re
+import uuid
 from datetime import date, datetime, time, timedelta
 from typing import Any
 
 from django.core.cache import cache
 from django.core.exceptions import PermissionDenied
 from django.core.exceptions import ValidationError as DjangoValidationError
+from django.core.files.base import ContentFile
+from django.core.files.uploadedfile import UploadedFile
 from django.db import IntegrityError, transaction
 from django.db.models import Avg, Count, Exists, FloatField, IntegerField, OuterRef, Subquery
 from django.db.models.deletion import ProtectedError
@@ -25,6 +29,7 @@ from django.db.models.functions import Coalesce
 from django.http import Http404
 from django.utils import timezone
 from django.utils.text import slugify
+from PIL import Image, UnidentifiedImageError
 
 from apps.accounts.models import UserRole
 from apps.venues.models import (
@@ -37,7 +42,10 @@ from apps.venues.models import (
 )
 from core.exceptions import (
     AddonInUseError,
+    FileTooLargeError,
+    ImageDecompressionBombError,
     InactiveSubscriptionPlanError,
+    InvalidImageError,
     SubscriptionPlanAlreadyExistsError,
     VenueNotSubmittableError,
 )
@@ -47,6 +55,12 @@ logger = logging.getLogger(__name__)
 
 VENUE_CACHE_TTL = 3600  # 1 hour
 MAX_BIGINT = 9_223_372_036_854_775_807
+MAX_ADDON_IMAGE_FILE_SIZE = 5 * 1024 * 1024  # 5 MB (FR-32)
+ALLOWED_ADDON_IMAGE_MIME_EXTENSIONS = {
+    "image/jpeg": ".jpg",
+    "image/png": ".png",
+    "image/webp": ".webp",
+}
 
 
 def get_venue_cache_key(venue_id: int) -> str:
@@ -172,6 +186,7 @@ def get_public_venue_by_slug(slug: str) -> dict[str, Any]:
                 "title": da.title,
                 "fee": da.fee,
                 "is_active": da.is_active,
+                "image_url": da.image.url if da.image and da.image.name else None,
             }
             for da in venue.design_addons.filter(is_active=True)
         ],
@@ -235,15 +250,19 @@ def create_venue_for_owner(
     description: str = "",
     slug: str | None = None,
 ) -> Venue:
-    """Create a new venue for an owner.
+    """Create a new venue for an owner (or self-upgrading customer, AMB-09).
 
     Invariants:
-    - User must have VENUE_OWNER or ADMIN role.
+    - Authenticated CUSTOMER, VENUE_OWNER, or ADMIN may create a venue.
+    - If caller has role CUSTOMER, atomically promotes user.role to VENUE_OWNER.
     - is_approved is always False on creation.
     - Runs inside transaction.atomic().
     """
-    if not (user.is_staff or user.role in (UserRole.VENUE_OWNER, UserRole.ADMIN)):
-        raise PermissionDenied("Only venue owners or admins can create venues.")
+    if not (
+        getattr(user, "is_staff", False)
+        or getattr(user, "role", None) in (UserRole.CUSTOMER, UserRole.VENUE_OWNER, UserRole.ADMIN)
+    ):
+        raise PermissionDenied("Only authenticated users can create venues.")
 
     base_slug = slugify(slug or name)
     if not base_slug:
@@ -279,6 +298,10 @@ def create_venue_for_owner(
                 counter += 1
         if venue is None:
             raise IntegrityError(f"Could not allocate a unique slug for base '{base_slug}'.")
+
+        if getattr(user, "role", None) == UserRole.CUSTOMER:
+            user.role = UserRole.VENUE_OWNER
+            user.save(update_fields=["role"])
 
     return venue
 
@@ -755,6 +778,11 @@ def list_owner_venue_bookings(
             "end_jalali": format_jalali(booking.end_at, fmt="%Y/%m/%d %H:%M"),
             "amount_online_toman": booking.amount_online_toman,
             "amount_in_person_toman": booking.amount_in_person_toman,
+            "customer_phone": (
+                booking.customer.phone
+                if booking.status == BookingStatus.CONFIRMED
+                else None
+            ),
             "customer_phone_masked": (
                 mask_phone(booking.customer.phone)
                 if booking.status == BookingStatus.CONFIRMED
@@ -872,6 +900,108 @@ def delete_owner_addon(user: Any, venue_id: int, addon_id: int) -> None:
             raise AddonInUseError() from exc
         vid, vslug = venue.id, venue.slug
         transaction.on_commit(lambda: invalidate_venue_cache(vid, vslug))
+
+
+def _validate_addon_image_bytes(content: bytes) -> str:
+    """Validate addon image magic bytes and Pillow integrity; return canonical extension."""
+    if not content:
+        raise InvalidImageError("File is empty or contains no readable data.")
+
+    ext: str | None = None
+    header = content[:32]
+    if header.startswith(b"\xff\xd8\xff"):
+        ext = ".jpg"
+    elif header.startswith(b"\x89PNG\r\n\x1a\n"):
+        ext = ".png"
+    elif len(header) >= 12 and header.startswith(b"RIFF") and header[8:12] == b"WEBP":
+        ext = ".webp"
+
+    if ext is None:
+        raise InvalidImageError(
+            "Uploaded file does not match allowed image formats. Only JPEG, PNG, or WebP are accepted."
+        )
+
+    try:
+        stream = io.BytesIO(content)
+        im = Image.open(stream)
+        im.verify()
+        stream.seek(0)
+        im = Image.open(stream)
+        format_name = (im.format or "").upper()
+        if format_name not in ("JPEG", "PNG", "WEBP"):
+            raise InvalidImageError(f"Unsupported image format: {format_name}.")
+    except Image.DecompressionBombError as exc:
+        logger.warning("Rejected decompression bomb addon image upload: %s", exc)
+        raise ImageDecompressionBombError(
+            "Uploaded image exceeds safe pixel limits (decompression bomb detected)."
+        ) from exc
+    except InvalidImageError:
+        raise
+    except (UnidentifiedImageError, SyntaxError, ValueError, OSError) as exc:
+        logger.warning("Rejected corrupt/invalid addon image upload: %s", exc)
+        raise InvalidImageError("File content is corrupted or not a valid image.") from exc
+
+    return ext
+
+
+def upload_owner_addon_image(
+    user: Any,
+    venue_id: int,
+    addon_id: int,
+    file: UploadedFile,
+) -> DesignAddon:
+    """Validate and save a photo for an owner's venue design add-on (FR-32).
+
+    Enforces:
+    - Owner/admin authz via get_owner_venue().
+    - Max file size 5MB.
+    - Magic-byte + Pillow im.verify() validation (JPEG/PNG/WebP only).
+    - UUIDv4 filename (never trusts client filename).
+    - Invalidates venue public metadata cache via transaction.on_commit().
+    """
+    venue = get_owner_venue(user, venue_id)
+    addon = venue.design_addons.filter(id=addon_id).first()
+    if addon is None:
+        raise Http404("Design add-on not found.")
+
+    if file.size is not None and file.size > MAX_ADDON_IMAGE_FILE_SIZE:
+        raise FileTooLargeError("File size exceeds the maximum allowed limit of 5MB.")
+
+    content = file.read(MAX_ADDON_IMAGE_FILE_SIZE + 1)
+    if len(content) > MAX_ADDON_IMAGE_FILE_SIZE:
+        raise FileTooLargeError("File size exceeds the maximum allowed limit of 5MB.")
+
+    ext = _validate_addon_image_bytes(content)
+    filename = f"{uuid.uuid4()}{ext}"
+
+    with transaction.atomic():
+        locked_addon = (
+            DesignAddon.objects.select_for_update()
+            .filter(id=addon.id, venue_id=venue.id)
+            .first()
+        )
+        if locked_addon is None:
+            raise Http404("Design add-on not found.")
+
+        old_storage = locked_addon.image.storage if locked_addon.image else None
+        old_name = locked_addon.image.name if locked_addon.image else ""
+
+        locked_addon.image.save(filename, ContentFile(content), save=False)
+        locked_addon.save(update_fields=["image", "updated_at"])
+
+        vid, vslug = venue.id, venue.slug
+
+        def _post_commit() -> None:
+            invalidate_venue_cache(vid, vslug)
+            if old_storage and old_name and old_name != locked_addon.image.name:
+                try:
+                    old_storage.delete(old_name)
+                except Exception:
+                    logger.warning("Failed to delete previous addon image %s", old_name)
+
+        transaction.on_commit(_post_commit)
+
+    return locked_addon
 
 
 def _require_admin(user: Any) -> None:

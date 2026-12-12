@@ -316,8 +316,14 @@ export function BookingFlow({
   );
 
   const selectedAddons = useMemo(
-    () => activeAddons.filter((addon) => state.addonIds.includes(addon.id)),
-    [activeAddons, state.addonIds]
+    () =>
+      activeAddons
+        .filter((addon) => state.addonIds.includes(addon.id))
+        .map((addon) => ({
+          ...addon,
+          quantity: state.addonQuantities[addon.id] ?? 1,
+        })),
+    [activeAddons, state.addonIds, state.addonQuantities]
   );
 
   const summary = useMemo(
@@ -359,7 +365,10 @@ export function BookingFlow({
         slot_date: state.slotDate,
         slot_start_time: getTehranTimeHhMm(state.slotStartIso),
         venue_id: venueId,
-        addon_ids: state.addonIds,
+        addons: state.addonIds.map((addonId) => ({
+          addon_id: addonId,
+          quantity: state.addonQuantities[addonId] ?? 1,
+        })),
       });
 
       setSlotConflictNotice(null);
@@ -663,31 +672,92 @@ export function BookingFlow({
               <div className="space-y-2.5">
                 {activeAddons.map((addon) => {
                   const checked = state.addonIds.includes(addon.id);
+                  const qty = state.addonQuantities[addon.id] ?? 1;
                   return (
-                    <label
+                    <div
                       key={addon.id}
-                      className={`flex cursor-pointer items-center justify-between gap-3 rounded-base border-2 border-border p-3 transition-[background-color,box-shadow] duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+                      className={`flex flex-wrap items-center justify-between gap-3 rounded-base border-2 border-border p-3 transition-[background-color,box-shadow] duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] ${
                         checked
                           ? "bg-main/30 shadow-shadow"
                           : "bg-secondary-background hover:bg-background"
                       }`}
                     >
-                      <div className="flex items-center gap-3">
+                      <label className="flex flex-1 cursor-pointer items-center gap-3">
                         <input
                           type="checkbox"
                           checked={checked}
                           onChange={() => dispatch({ type: "TOGGLE_ADDON", addonId: addon.id })}
                           className="h-4 w-4 accent-black"
                         />
+                        {addon.image_url ? (
+                          // eslint-disable-next-line @next/next/no-img-element
+                          <img
+                            src={addon.image_url}
+                            alt={addon.title}
+                            className="size-12 shrink-0 rounded-base border-2 border-border object-cover"
+                          />
+                        ) : null}
                         <div>
                           <div className="text-sm font-heading">{addon.title}</div>
                           <div className="text-[13px] text-foreground/75">پرداخت حضوری در کافه</div>
                         </div>
+                      </label>
+
+                      <div className="flex items-center gap-2.5">
+                        {checked ? (
+                          <div
+                            className="inline-flex items-center gap-1 rounded-base border-2 border-border bg-secondary-background p-0.5"
+                            role="group"
+                            aria-label={`تعداد ${addon.title}`}
+                          >
+                            <Button
+                              type="button"
+                              variant="neutral"
+                              size="xs"
+                              aria-label={`کاهش تعداد ${addon.title}`}
+                              disabled={qty <= 1}
+                              onClick={() =>
+                                dispatch({
+                                  type: "SET_ADDON_QUANTITY",
+                                  addonId: addon.id,
+                                  quantity: qty - 1,
+                                })
+                              }
+                              className="h-7 w-7 px-0 text-sm font-heading"
+                            >
+                              −
+                            </Button>
+                            <span
+                              className="min-w-7 text-center text-xs font-heading tabular-nums"
+                              data-testid={`addon-qty-${addon.id}`}
+                            >
+                              {formatPersianDigits(qty)}
+                            </span>
+                            <Button
+                              type="button"
+                              variant="neutral"
+                              size="xs"
+                              aria-label={`افزایش تعداد ${addon.title}`}
+                              disabled={qty >= 20}
+                              onClick={() =>
+                                dispatch({
+                                  type: "SET_ADDON_QUANTITY",
+                                  addonId: addon.id,
+                                  quantity: qty + 1,
+                                })
+                              }
+                              className="h-7 w-7 px-0 text-sm font-heading"
+                            >
+                              +
+                            </Button>
+                          </div>
+                        ) : null}
+
+                        <Badge variant="neutral" className="font-heading tabular-nums">
+                          {formatToman(checked ? addon.fee * qty : addon.fee)}
+                        </Badge>
                       </div>
-                      <Badge variant="neutral" className="font-heading tabular-nums">
-                        {formatToman(addon.fee)}
-                      </Badge>
-                    </label>
+                    </div>
                   );
                 })}
               </div>
@@ -758,8 +828,11 @@ export function BookingFlow({
                   <ul className="space-y-1 ps-4 text-[13px] tabular-nums text-foreground/80">
                     {selectedAddons.map((addon) => (
                       <li key={addon.id} className="flex justify-between">
-                        <span>{addon.title}</span>
-                        <span>{formatToman(addon.fee)}</span>
+                        <span>
+                          {addon.title}
+                          {addon.quantity > 1 ? ` × ${formatPersianDigits(addon.quantity)}` : ""}
+                        </span>
+                        <span>{formatToman(addon.fee * addon.quantity)}</span>
                       </li>
                     ))}
                   </ul>
