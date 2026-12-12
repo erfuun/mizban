@@ -224,15 +224,30 @@ def test_privacy_no_phone_or_otp_leak_in_responses_and_logs(security_fixture, ca
     assert detail_resp.status_code == 200
     assert owner_a.phone not in detail_resp.content.decode("utf-8")
 
-    # 2. Owner bookings endpoint masks customer phone
+    # 2. Owner bookings endpoint exposes full customer phone ONLY on CONFIRMED bookings (BR-13 / ASM-002)
+    pending_start = datetime.now(UTC) + timedelta(days=5)
+    Booking.objects.create(
+        customer=security_fixture["customer_b"],
+        venue=venue_a,
+        table_pin=security_fixture["pin_a"],
+        start_at=pending_start,
+        end_at=pending_start + timedelta(minutes=90),
+        slot_date=pending_start.date(),
+        slot_start_time=time(14, 0),
+        status=BookingStatus.PENDING_PAYMENT,
+        amount_online_toman=50_000,
+        amount_in_person_toman=0,
+    )
     owner_client = authenticate_client(Client(), owner_a)
     bookings_resp = owner_client.get(f"/api/v1/venues/owner/venues/{venue_a.id}/bookings/")
     assert bookings_resp.status_code == 200
     body_text = bookings_resp.content.decode("utf-8")
-    assert customer_a.phone not in body_text
+    assert security_fixture["customer_b"].phone not in body_text
     payload = bookings_resp.json()
-    assert len(payload) == 1
-    assert "*" in payload[0]["customer_phone_masked"]
+    by_status = {row["status"]: row for row in payload}
+    assert by_status[BookingStatus.CONFIRMED]["customer_phone"] == customer_a.phone
+    assert by_status[BookingStatus.PENDING_PAYMENT]["customer_phone"] is None
+    assert by_status[BookingStatus.PENDING_PAYMENT]["customer_phone_masked"] is None
 
     # 3. OTP request + verify logs never leak OTP code or full phone
     probe_phone = "09123459876"

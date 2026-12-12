@@ -28,6 +28,15 @@ def resolve_time(time_input: time | str) -> time:
     return time(hour, minute, second)
 
 
+class BookingAddonSelectionIn(Schema):
+    """Single design add-on selection with quantity (FR-12)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    addon_id: int = Field(..., gt=0, description="ID of the DesignAddon")
+    quantity: int = Field(default=1, ge=1, le=20, description="Selected quantity (1..20)")
+
+
 class BookingInitiateIn(Schema):
     """Request payload for initiating a table booking lock."""
 
@@ -36,6 +45,10 @@ class BookingInitiateIn(Schema):
     slot_start_time: str = Field(..., description="Slot start time (HH:MM)")
     venue_id: int | None = Field(None, description="Optional venue ID for boundary validation")
     addon_ids: list[int] = Field(default_factory=list, description="Optional list of DesignAddon IDs")
+    addons: list[BookingAddonSelectionIn] = Field(
+        default_factory=list,
+        description="Optional list of DesignAddon selections with quantities (FR-12)",
+    )
 
     @field_validator("table_pin_id")
     @classmethod
@@ -165,6 +178,7 @@ class SplitReceiptAddonLineOut(Schema):
 
     addon_id: int = Field(..., description="ID of the DesignAddon")
     title: str = Field(..., description="Add-on title")
+    quantity: int = Field(default=1, ge=1, description="Selected quantity for this add-on (FR-12)")
     unit_fee_toman: int = Field(..., description="Price snapshot taken at booking time (integer Toman)")
     line_total_toman: int = Field(..., description="Line total payable in person (integer Toman)")
 

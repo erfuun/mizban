@@ -80,6 +80,7 @@ class SplitReceiptAddonLine:
     title: str
     unit_fee_toman: int
     line_total_toman: int
+    quantity: int = 1
 
 
 @dataclass(frozen=True)
@@ -177,6 +178,56 @@ def filter_available_slots_for_table(
     return available
 
 
+MAX_ADDON_QUANTITY = 20
+
+
+def _normalize_addon_selections(
+    addon_ids: Iterable[int] = (),
+    addons: Iterable[Any] = (),
+) -> dict[int, int]:
+    """Normalize addon_ids and structured addons into an ordered {addon_id: quantity} map."""
+    from core.exceptions import InvalidAddonError
+
+    quantities: dict[int, int] = {}
+
+    for item in addons:
+        if isinstance(item, dict):
+            raw_id = item.get("addon_id")
+            raw_qty = item.get("quantity", 1)
+        elif isinstance(item, tuple) and len(item) == 2:
+            raw_id, raw_qty = item
+        else:
+            raw_id = getattr(item, "addon_id", None)
+            raw_qty = getattr(item, "quantity", 1)
+
+        if (
+            isinstance(raw_id, bool)
+            or not isinstance(raw_id, int)
+            or raw_id <= 0
+            or isinstance(raw_qty, bool)
+            or not isinstance(raw_qty, int)
+            or raw_qty < 1
+            or raw_qty > MAX_ADDON_QUANTITY
+        ):
+            raise InvalidAddonError(
+                "One or more selected design add-ons have an invalid ID or quantity."
+            )
+        combined = quantities.get(raw_id, 0) + raw_qty
+        if combined > MAX_ADDON_QUANTITY:
+            raise InvalidAddonError(
+                f"Design add-on quantity cannot exceed {MAX_ADDON_QUANTITY}."
+            )
+        quantities[raw_id] = combined
+
+    for aid in addon_ids:
+        if isinstance(aid, bool) or not isinstance(aid, int) or aid <= 0:
+            raise InvalidAddonError("One or more selected design add-ons are invalid or unavailable.")
+        if aid not in quantities:
+            quantities[aid] = 1
+
+    return quantities
+
+
 def create_booking_lock(
     *,
     user: Any,
@@ -184,6 +235,7 @@ def create_booking_lock(
     slot_date: date,
     slot_start_time: time,
     addon_ids: Iterable[int] = (),
+    addons: Iterable[Any] = (),
     now: datetime | None = None,
 ) -> Booking:
     """Acquire a 10-minute temporary reservation lock for a table pin and slot (TD-004).
@@ -272,22 +324,28 @@ def create_booking_lock(
             )
 
         # REQ-LOCK-006: Validate design add-ons BEFORE creating Booking row (fail fast, no lock)
-        requested_addon_ids = list(dict.fromkeys(addon_ids))
-        addons: list[DesignAddon] = []
+        requested_addon_quantities = _normalize_addon_selections(
+            addon_ids=addon_ids,
+            addons=addons,
+        )
+        requested_addon_ids = list(requested_addon_quantities.keys())
+        resolved_addons: list[DesignAddon] = []
         total_addon_fee = 0
         if requested_addon_ids:
-            addons = list(
+            resolved_addons = list(
                 DesignAddon.objects.filter(
                     id__in=requested_addon_ids,
                     venue=pin.venue,
                     is_active=True,
                 )
             )
-            if len(addons) != len(requested_addon_ids):
+            if len(resolved_addons) != len(requested_addon_ids):
                 raise InvalidAddonError(
                     "One or more selected design add-ons are invalid or unavailable."
                 )
-            total_addon_fee = sum(addon.fee for addon in addons)
+            total_addon_fee = sum(
+                addon.fee * requested_addon_quantities[addon.id] for addon in resolved_addons
+            )
 
         # Determine table reservation fee (read directly from pin, FR-004 / BR-003)
         amount_online_toman = pin.reservation_fee_toman
@@ -310,16 +368,17 @@ def create_booking_lock(
             cancellation_hours_snapshot=pin.venue.cancellation_hours,
         )
 
-        # Attach validated design addons with price snapshot (BR-003)
-        if addons:
+        # Attach validated design addons with price snapshot and quantity (BR-003 / FR-12)
+        if resolved_addons:
             BookingAddon.objects.bulk_create(
                 [
                     BookingAddon(
                         booking=booking,
                         design_addon=addon,
                         price_snapshot_toman=addon.fee,
+                        quantity=requested_addon_quantities[addon.id],
                     )
-                    for addon in addons
+                    for addon in resolved_addons
                 ]
             )
 
@@ -340,6 +399,7 @@ def initiate_booking(
     slot_start_time: time | str,
     venue_id: int | None = None,
     addon_ids: Iterable[int] = (),
+    addons: Iterable[Any] = (),
     now: datetime | None = None,
 ) -> Booking:
     """Initiate a booking lock from an API request (Task T-013).
@@ -414,6 +474,7 @@ def initiate_booking(
         slot_date=resolved_date,
         slot_start_time=resolved_time,
         addon_ids=addon_ids,
+        addons=addons,
         now=now,
     )
 
@@ -735,13 +796,14 @@ def get_split_receipt(
             details={"booking_id": booking_obj.id, "current_status": booking_obj.status},
         )
 
-    # In-person section from BookingAddon price snapshots
+    # In-person section from BookingAddon price snapshots (FR-12 quantity-aware)
     addon_lines = [
         SplitReceiptAddonLine(
             addon_id=ba.design_addon_id,
             title=ba.design_addon.title,
+            quantity=ba.quantity,
             unit_fee_toman=ba.price_snapshot_toman,
-            line_total_toman=ba.price_snapshot_toman,
+            line_total_toman=ba.price_snapshot_toman * ba.quantity,
         )
         for ba in booking_obj._receipt_addons
     ]

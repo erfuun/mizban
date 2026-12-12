@@ -10,7 +10,7 @@ Never write raw ORM queries or perform mutations directly in views (ARCH-001).
 """
 from __future__ import annotations
 
-from ninja import Router
+from ninja import File, Router, UploadedFile
 from ninja.responses import Status
 
 from apps.accounts.auth import auth
@@ -249,6 +249,22 @@ def delete_my_venue_addon(request, venue_id: int, addon_id: int):
     """Delete a design add-on belonging to the authenticated owner's venue."""
     services.delete_owner_addon(request.auth, venue_id, addon_id)
     return Status(204, None)
+
+
+@router.post(
+    "/owner/venues/{venue_id}/addons/{addon_id}/image/",
+    response=DesignAddonOut,
+    auth=auth,
+    summary="Upload design add-on photo (FR-32)",
+)
+def upload_my_venue_addon_image(
+    request,
+    venue_id: int,
+    addon_id: int,
+    file: UploadedFile = File(...),
+):
+    """Upload or replace a photo for an owner's venue design add-on."""
+    return services.upload_owner_addon_image(request.auth, venue_id, addon_id, file)
 
 
 # ---------------------------------------------------------------------------
