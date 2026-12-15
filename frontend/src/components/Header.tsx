@@ -17,9 +17,9 @@ function normalizePathname(raw: string): string {
 
 function getNavLinkClass(active: boolean) {
   return cn(
-    "rounded-base border-2 px-3 py-1.5 text-sm font-heading transition-[transform,box-shadow,background-color,border-color] duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] whitespace-nowrap",
+    "rounded-base border-2 px-3.5 py-1.5 text-sm font-heading transition-[background-color,border-color,color] duration-150 whitespace-nowrap",
     active
-      ? "border-border bg-main text-main-foreground shadow-shadow"
+      ? "border-border bg-foreground text-secondary-background"
       : "border-transparent text-foreground hover:border-border hover:bg-background"
   );
 }
@@ -83,6 +83,7 @@ export function Header() {
     <>
       <Link
         href="/venues"
+        aria-current={isActive("/venues", true) ? "page" : undefined}
         className={getNavLinkClass(isActive("/venues", true))}
         onClick={() => {
           setPathname("/venues");
@@ -95,6 +96,7 @@ export function Header() {
       {!loading && user?.role === "CUSTOMER" ? (
         <Link
           href="/my-bookings"
+          aria-current={isActive("/my-bookings", true) ? "page" : undefined}
           className={getNavLinkClass(isActive("/my-bookings", true))}
           onClick={() => {
             setPathname("/my-bookings");
@@ -108,6 +110,7 @@ export function Header() {
       {!loading && user?.role === "VENUE_OWNER" ? (
         <Link
           href="/owner"
+          aria-current={isActive("/owner", true) ? "page" : undefined}
           className={getNavLinkClass(isActive("/owner", true))}
           onClick={() => {
             setPathname("/owner");
@@ -121,6 +124,7 @@ export function Header() {
       {!loading && user?.role === "ADMIN" ? (
         <Link
           href="/admin"
+          aria-current={isActive("/admin", true) ? "page" : undefined}
           className={getNavLinkClass(isActive("/admin", true))}
           onClick={() => {
             setPathname("/admin");
