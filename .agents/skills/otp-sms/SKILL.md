@@ -1,64 +1,31 @@
-# Skill: OTP over SMS (TD-006)
+---
+name: otp-sms
+description: >-
+  Use when modifying OTP login, SMS.ir integration, Redis OTP rate limiting,
+  or session authentication in apps/accounts (TD-006).
+---
 
-## What it teaches
-Passwordless login the Miz Ban way: a 5-digit code in Redis with a
-120-second life, strict rate limits against SMS bombing, delivery through
-SMS.ir's Verify (pattern) API via Celery — and codes that never appear in
-logs, responses or tests.
+# OTP over SMS (TD-006)
 
-## Steps
-1. Issue (`apps/accounts/services.py`): normalise + validate the mobile
-   (`^09\d{9}$`), then check rate counters in Redis:
-   `otp:rate:{mobile}` and `otp:rate:ip:{ip}` — max **3 sends per 10
-   minutes** each. Exceeding either → HTTP 429, error_code
-   `OTP_RATE_LIMITED` (standard envelope).
-2. Generate the code with a CSPRNG (`secrets`), 5 digits. Store as
-   `otp:code:{mobile}` in Redis with **120s TTL**, plus an attempt counter
-   `otp:attempts:{mobile}` (max 5 verifies per code).
-3. Dispatch `send_sms_task` (Celery) — never send inline in the request.
-   Provider call (SMS.ir Verify API):
-   `POST https://api.sms.ir/v1/send/verify` with header
-   `X-API-KEY: <SMSIR_API_KEY>` and JSON body
-   `{"mobile": ..., "templateId": <SMSIR_OTP_TEMPLATE_ID>,
-     "parameters": [{"name": "CODE", "value": "<code>"}]}`
-   (parameter name configurable via `SMSIR_OTP_PARAM_NAME`, default CODE).
-   Success = HTTP 200 and response `status == 1`; anything else → provider
-   error → envelope `SMS_SEND_FAILED` (502). Timeout 5s; Celery retries ×3
-   with exponential backoff.
-4. All provider config comes from environment variables on the human's
-   machine (`.env`): `SMS_PROVIDER`, `SMSIR_API_KEY`,
-   `SMSIR_OTP_TEMPLATE_ID`. A console provider exists for local dev only
-   (`SMS_PROVIDER=console`) and is never the production default.
-5. Verify: fetch `otp:code:{mobile}`; missing/expired → 400 `OTP_INVALID`
-   (same error for wrong code — no oracle about which numbers exist).
-   Compare in constant time (`secrets.compare_digest`); count attempts;
-   on success DELETE the code (single-use), get-or-create the user by
-   phone (role defaults to CUSTOMER — never from client input), and log in
-   with Django's session (`auth.login`).
-6. Sessions ride on Django's session cookies (HttpOnly / Secure in prod /
-   SameSite=Lax). No tokens in localStorage, no JWT side-channel.
+Passwordless login using a 5-digit code in Redis, dual rate limits, and async SMS.ir delivery.
 
-## Example
-```python
-# issue — shape only; real code lives in apps/accounts/services.py
-def issue_otp(mobile: str, ip: str) -> None:
-    if cache.get(f"otp:rate:{mobile}", 0) >= 3 or cache.get(f"otp:rate:ip:{ip}", 0) >= 3:
-        raise OtpRateLimitedError(...)
-    code = f"{secrets.randbelow(100000):05d}"
-    cache.set(f"otp:code:{mobile}", code, timeout=120)
-    cache.incr(...)  # rate counters with 600s windows
-    send_sms_task.delay(mobile, code)   # code travels only to the provider
-    # NEVER: logger.info("otp %s for %s", code, mobile)
-```
+## Rules
 
-## Common mistakes
-- Logging the code "temporarily for debugging" — this is the classic
-  Miz Ban never-bend violation; the dev console provider is the debug path.
-- Rate limit only per mobile (attackers rotate numbers and burn the SMS
-  budget) or only per IP (one shared NAT locks out a whole office).
-- Storing codes in the database (slower, persists secrets at rest) —
-  Redis with TTL is the design (TD-006).
-- Different error messages for "unknown number" vs "wrong code".
-- Sending synchronously in the request (a slow SMS panel then hangs
-  logins; Celery exists for this).
-- Letting the verify endpoint create users with a client-supplied role.
+- **Issue (`apps/accounts/services.py`).** Normalize and validate the mobile number against `^09\d{9}$`. Check both Redis rate keys, `otp:rate:{mobile}` and `otp:rate:ip:{ip}`, capped at 3 sends per 10 minutes each. Exceeding either raises HTTP 429 `OTP_RATE_LIMITED`.
+- **Code storage.** Generate a 5-digit code with `secrets`. Store it in Redis at `otp:code:{mobile}` with a 120-second TTL, alongside `otp:attempts:{mobile}` capped at 5 verification attempts per code.
+- **Async SMS delivery.** Enqueue `send_sms_task` in Celery; never call the SMS provider inside a web request. The SMS.ir Verify call posts to `https://api.sms.ir/v1/send/verify` with header `X-API-KEY: <SMSIR_API_KEY>` and body `{"mobile": ..., "templateId": <SMSIR_OTP_TEMPLATE_ID>, "parameters": [{"name": "<SMSIR_OTP_PARAM_NAME>", "value": "<code>"}]}` (default param name `CODE`). Treat HTTP 200 with `status == 1` as success; map failures to HTTP 502 `SMS_SEND_FAILED`. Use a 5-second timeout and up to 3 Celery retries with exponential backoff.
+- **Configuration.** Read `SMS_PROVIDER`, `SMSIR_API_KEY`, and `SMSIR_OTP_TEMPLATE_ID` from environment variables. `SMS_PROVIDER=console` is for local development only and never the production default.
+- **Verify.** Fetch `otp:code:{mobile}` and compare with `secrets.compare_digest`. Return HTTP 400 `OTP_INVALID` for missing, expired, or wrong codes so callers cannot enumerate phone numbers. Increment attempts, delete the code on success (single-use), get-or-create the user with role `CUSTOMER` (never trust a client-supplied role), and call `auth.login`.
+- **Sessions.** Use Django session cookies (`HttpOnly`, `Secure` in production, `SameSite=Lax`). Do not add JWTs or localStorage tokens.
+- **No secret logging.** Never log OTP codes, raw phone lists, or API keys.
+
+## Avoid
+
+- Logging OTP codes while debugging (use `SMS_PROVIDER=console` locally instead).
+- Rate limiting only by mobile or only by IP.
+- Storing OTP codes in PostgreSQL.
+- Returning different errors for unknown phone vs wrong code.
+
+## Verification
+
+Test mobile and IP rate limits (4th request in 10 minutes returns 429), constant-time verification, single-use deletion after login, and 5-attempt lockout.
