@@ -10,7 +10,6 @@ import {
   Compass,
   CreditCard,
   Eye,
-  Flame,
   MapPin,
   Sparkles,
   Store,
@@ -23,9 +22,7 @@ import {
   AccordionItem,
   AccordionTrigger,
 } from "@/components/ui/accordion";
-import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import type { PublicTablePinOut } from "@/lib/api";
 import { formatPersianDigits } from "@/lib/jalali";
@@ -57,7 +54,6 @@ interface DemoPin {
   yaw: number;
   top: string;
   left: string;
-  accentClass: string;
 }
 
 const DEFAULT_SCENE: DemoScene = {
@@ -96,7 +92,6 @@ const DEFAULT_PIN: DemoPin = {
   yaw: -90,
   top: "62%",
   left: "25%",
-  accentClass: "bg-main text-main-foreground",
 };
 
 const DEMO_PINS: DemoPin[] = [
@@ -117,7 +112,6 @@ const DEMO_PINS: DemoPin[] = [
     yaw: 0,
     top: "63%",
     left: "50%",
-    accentClass: "bg-chart-4 text-foreground",
   },
   {
     id: "pin-cozy",
@@ -135,7 +129,6 @@ const DEMO_PINS: DemoPin[] = [
     yaw: -112,
     top: "63%",
     left: "19%",
-    accentClass: "bg-chart-2 text-foreground",
   },
 ];
 
@@ -157,8 +150,7 @@ export function HeroInteractivePreview() {
   const [selectedSlot, setSelectedSlot] = useState<string>(DEFAULT_PIN.slots[1] ?? "۱۹:۰۰");
 
   const activePin = DEMO_PINS.find((pin) => pin.id === activePinId) ?? DEFAULT_PIN;
-  const activeScene =
-    DEMO_SCENES.find((scene) => scene.id === activePin.sceneId) ?? DEFAULT_SCENE;
+  const activeScene = DEMO_SCENES.find((scene) => scene.id === activePin.sceneId) ?? DEFAULT_SCENE;
   const scenePins = DEMO_PINS.filter((pin) => pin.sceneId === activeScene.id).map(toPublicPin);
 
   function handleSelectPin(pin: DemoPin) {
@@ -174,7 +166,7 @@ export function HeroInteractivePreview() {
   }
 
   const staticFallback = (
-    <div className="relative h-64 overflow-hidden bg-black sm:h-72">
+    <div className="relative h-72 overflow-hidden bg-foreground sm:h-84 lg:h-[360px]">
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img
         src={activeScene.imageUrl}
@@ -184,10 +176,7 @@ export function HeroInteractivePreview() {
       <div
         aria-hidden="true"
         style={{ top: activePin.top, left: activePin.left }}
-        className={cn(
-          "pointer-events-none absolute -translate-x-1/2 -translate-y-1/2 rounded-base border-2 border-border px-2.5 py-1 text-xs font-heading shadow-shadow",
-          activePin.accentClass
-        )}
+        className="pointer-events-none absolute -translate-x-1/2 -translate-y-1/2 rounded-base border-2 border-border bg-main px-2.5 py-1 text-xs font-heading text-main-foreground shadow-sm-brutal"
       >
         <span className="inline-flex items-center gap-1">
           <MapPin className="size-3.5 shrink-0" strokeWidth={2.2} />
@@ -198,25 +187,9 @@ export function HeroInteractivePreview() {
   );
 
   return (
-    <div className="overflow-hidden rounded-base border-2 border-border bg-secondary-background shadow-shadow">
-      {/* Windowed browser chrome inspired by neobrutalism.dev windowed template */}
-      <div className="flex items-center justify-between border-b-2 border-border bg-chart-4 px-3.5 py-2.5">
-        <div className="flex items-center gap-2">
-          <span className="inline-flex size-3.5 rounded-full border-2 border-border bg-secondary-background" />
-          <span className="inline-flex size-3.5 rounded-full border-2 border-border bg-main" />
-          <span className="inline-flex size-3.5 rounded-full border-2 border-border bg-chart-2" />
-        </div>
-        <span className="text-xs font-heading text-foreground sm:text-[13px]">
-          پیش‌نمایش تور ۳۶۰ درجه میزبان
-        </span>
-        <Badge variant="neutral" className="bg-secondary-background text-xs">
-          <Compass className="size-3.5" strokeWidth={2} />
-          ۳۶۰° تعاملی
-        </Badge>
-      </div>
-
-      {/* Scene selector bar */}
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b-2 border-border bg-background px-3.5 py-2">
+    <div className="overflow-hidden rounded-base border-2 border-border bg-secondary-background shadow-lg-brutal">
+      {/* Architectural top rail: scene switcher + 360 indicator */}
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b-2 border-border bg-foreground px-3.5 py-2.5 text-secondary-background">
         <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="انتخاب فضا">
           {DEMO_SCENES.map((scene) => {
             const isCurrentScene = scene.id === activeScene.id;
@@ -227,10 +200,10 @@ export function HeroInteractivePreview() {
                 onClick={() => handleSelectScene(scene.id)}
                 aria-pressed={isCurrentScene}
                 className={cn(
-                  "cursor-pointer rounded-base border-2 border-border px-2.5 py-0.5 text-xs font-heading transition-colors",
+                  "cursor-pointer rounded-base border px-2.5 py-1 text-xs font-heading transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-main",
                   isCurrentScene
-                    ? "bg-main text-main-foreground"
-                    : "bg-secondary-background text-foreground hover:bg-main/20"
+                    ? "border-main bg-main text-foreground"
+                    : "border-secondary-background/25 bg-transparent text-secondary-background/85 hover:border-secondary-background/60 hover:text-secondary-background"
                 )}
               >
                 {scene.label}
@@ -238,12 +211,14 @@ export function HeroInteractivePreview() {
             );
           })}
         </div>
-        <span className="text-[11px] font-heading text-foreground/75">
-          بکشید و بچرخانید (۴K)
+
+        <span className="inline-flex items-center gap-1.5 text-xs font-heading text-secondary-background/80">
+          <Compass className="size-3.5 text-main" strokeWidth={2} />
+          <span>۳۶۰° تعاملی · بکشید</span>
         </span>
       </div>
 
-      {/* Interactive 360 panorama canvas */}
+      {/* Interactive 360 panorama viewport */}
       <div className="relative border-b-2 border-border">
         <PanoramaViewer
           imageUrl={activeScene.imageUrl}
@@ -254,65 +229,65 @@ export function HeroInteractivePreview() {
             const match = DEMO_PINS.find((p) => p.numericId === selected.id);
             if (match) handleSelectPin(match);
           }}
-          className="h-64 rounded-none border-0 shadow-none sm:h-72"
+          className="h-72 rounded-none border-0 shadow-none sm:h-84 lg:h-[360px]"
           fallback={staticFallback}
         />
-
-        {/* Quick-jump pin selector overlay */}
-        <div className="flex flex-wrap items-center gap-2 border-t-2 border-border bg-background/95 px-3.5 py-2">
-          <span className="text-[11px] font-heading text-foreground/75">پین‌های نمونه:</span>
-          {DEMO_PINS.map((pin) => {
-            const isActive = pin.id === activePin.id;
-            return (
-              <button
-                key={pin.id}
-                type="button"
-                onClick={() => handleSelectPin(pin)}
-                aria-pressed={isActive}
-                className={cn(
-                  "cursor-pointer rounded-base border-2 border-border px-2.5 py-0.5 text-xs font-heading transition-[transform,box-shadow] duration-150 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-black",
-                  isActive
-                    ? cn(pin.accentClass, "shadow-shadow")
-                    : "bg-secondary-background text-foreground hover:bg-main/20"
-                )}
-              >
-                <span className="inline-flex items-center gap-1">
-                  <MapPin className="size-3 shrink-0" strokeWidth={2.2} />
-                  {pin.tableNumber}
-                </span>
-              </button>
-            );
-          })}
-        </div>
       </div>
 
-      {/* Live Selected Table Summary */}
-      <div className="space-y-3 bg-secondary-background p-4">
-        <div className="flex flex-wrap items-start justify-between gap-2">
-          <div>
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="text-base font-heading">
-                {activePin.tableNumber} — {activePin.title}
-              </span>
-              <Badge variant="default" className="bg-background text-xs">
-                {activePin.zone}
-              </Badge>
+      {/* Structured bottom deck */}
+      <div className="divide-y-2 divide-border bg-secondary-background">
+        {/* Row 1: Pin switcher + active table metadata */}
+        <div className="space-y-3 p-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center gap-1.5">
+              {DEMO_PINS.map((pin) => {
+                const isActive = pin.id === activePin.id;
+                return (
+                  <button
+                    key={pin.id}
+                    type="button"
+                    onClick={() => handleSelectPin(pin)}
+                    aria-pressed={isActive}
+                    className={cn(
+                      "cursor-pointer rounded-base border-2 border-border px-2.5 py-1 text-xs font-heading transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring",
+                      isActive
+                        ? "bg-foreground text-secondary-background"
+                        : "bg-background text-foreground hover:bg-main/20"
+                    )}
+                  >
+                    <span className="inline-flex items-center gap-1">
+                      <MapPin className="size-3 shrink-0" strokeWidth={2.2} />
+                      {pin.tableNumber}
+                    </span>
+                  </button>
+                );
+              })}
             </div>
-            <div className="mt-1.5 flex flex-wrap items-center gap-3 text-xs text-foreground/80">
+
+            <span className="rounded-base border-2 border-border bg-accent px-2.5 py-1 text-xs font-heading tabular-nums text-foreground">
+              رزرو: {activePin.feeToman}
+            </span>
+          </div>
+
+          <div className="flex flex-wrap items-baseline justify-between gap-2">
+            <p className="text-base font-heading text-foreground">
+              {activePin.tableNumber} — {activePin.title}
+            </p>
+            <div className="flex flex-wrap items-center gap-3 text-xs text-foreground/75">
+              <span>{activePin.zone}</span>
+              <span aria-hidden="true">·</span>
               <span className="inline-flex items-center gap-1">
                 <Users className="size-3.5" strokeWidth={1.75} />
                 ظرفیت {formatPersianDigits(activePin.capacity)} نفر
               </span>
+              <span aria-hidden="true">·</span>
               <span>{activePin.isSmoking ? "فضای آزاد / سیگار مجاز" : "غیرسیگاری"}</span>
             </div>
           </div>
-
-          <div className="rounded-base border-2 border-border bg-main/25 px-2.5 py-1 text-xs font-heading tabular-nums">
-            رزرو: {activePin.feeToman}
-          </div>
         </div>
 
-        <div className="flex flex-wrap items-center justify-between gap-2 border-t-2 border-border pt-3">
+        {/* Row 2: 90-minute slot selector + CTA */}
+        <div className="flex flex-wrap items-center justify-between gap-3 bg-background px-4 py-3">
           <div className="flex flex-wrap items-center gap-1.5">
             <span className="text-xs font-heading text-foreground/75">اسلات ۹۰ دقیقه‌ای:</span>
             {activePin.slots.map((slot) => (
@@ -320,11 +295,12 @@ export function HeroInteractivePreview() {
                 key={slot}
                 type="button"
                 onClick={() => setSelectedSlot(slot)}
+                aria-pressed={selectedSlot === slot}
                 className={cn(
-                  "cursor-pointer rounded-base border-2 border-border px-2 py-0.5 text-xs font-heading tabular-nums transition-colors",
+                  "cursor-pointer rounded-base border-2 border-border px-2.5 py-0.5 text-xs font-heading tabular-nums transition-colors",
                   selectedSlot === slot
                     ? "bg-main text-main-foreground"
-                    : "bg-background text-foreground hover:bg-main/25"
+                    : "bg-secondary-background text-foreground hover:bg-main/20"
                 )}
               >
                 {slot}
@@ -349,7 +325,6 @@ const CUSTOMER_STEPS = [
     description:
       "بین کافه‌ها و رستوران‌های تاییدشده جستجو کن و قبل از هر تصمیمی، بخش‌های مختلف سالن و تراس را در نمای ۳۶۰ درجه ببین.",
     icon: Eye,
-    bgClass: "bg-main/25",
   },
   {
     step: "۰۲",
@@ -357,7 +332,6 @@ const CUSTOMER_STEPS = [
     description:
       "روی پین هر میز کلیک کن تا ظرفیت، وضعیت سیگار، نظرات مهمان‌های قبلی و هزینه رزرو میز را ببینی.",
     icon: MapPin,
-    bgClass: "bg-chart-4/45",
   },
   {
     step: "۰۳",
@@ -365,7 +339,6 @@ const CUSTOMER_STEPS = [
     description:
       "تاریخ شمسی (حداقل ۲۴ ساعت قبل) و بازه ۹۰ دقیقه‌ای خالی را بردار و در صورت نیاز افزودنی‌های طراحی مثل گل یا شمع اضافه کن.",
     icon: CalendarClock,
-    bgClass: "bg-chart-2/30",
   },
   {
     step: "۰۴",
@@ -373,7 +346,6 @@ const CUSTOMER_STEPS = [
     description:
       "میز ۱۰ دقیقه برای تو قفل می‌ماند؛ هزینه میز را با درگاه یا کیف پول بپرداز و رسید تفکیک‌شده (آنلاین + حضوری) بگیر.",
     icon: CreditCard,
-    bgClass: "bg-chart-5/30",
   },
 ];
 
@@ -384,7 +356,6 @@ const OWNER_STEPS = [
     description:
       "مشخصات کافه یا رستوران، شهر، آدرس و برنامه کاری هفتگی (حتی تا پاسی از شب) را در پنل مالک ثبت کن.",
     icon: Store,
-    bgClass: "bg-chart-4/45",
   },
   {
     step: "۰۲",
@@ -392,7 +363,6 @@ const OWNER_STEPS = [
     description:
       "عکس پانورامای ۳۶۰ درجه هر فضا را بارگذاری کن و پین میزها را دقیقاً سر جای واقعی‌شان با ظرفیت و تعرفه بچین.",
     icon: Compass,
-    bgClass: "bg-main/25",
   },
   {
     step: "۰۳",
@@ -400,7 +370,6 @@ const OWNER_STEPS = [
     description:
       "خدمات طراحی میز (گل‌آرایی، کیک، شمع...) را برای پرداخت حضوری تعریف کن و هر زمان لازم بود اسلات خاصی را مسدود کن.",
     icon: Sparkles,
-    bgClass: "bg-chart-5/30",
   },
   {
     step: "۰۴",
@@ -408,91 +377,89 @@ const OWNER_STEPS = [
     description:
       "پس از تایید و فعال‌سازی اشتراک، مجموعه در صفحه عمومی نمایش داده می‌شود و رزروها با اعلان آنی به دستت می‌رسد.",
     icon: CheckCircle2,
-    bgClass: "bg-chart-2/30",
   },
 ];
 
 export function HowItWorksTabs() {
   return (
-    <Tabs defaultValue="customer" className="space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div className="space-y-1">
-          <Badge variant="default" className="bg-chart-4 font-heading">
-            <Flame className="size-3.5" strokeWidth={2} />
-            مسیر ساده و شفاف
-          </Badge>
-          <h2 className="text-2xl font-heading sm:text-3xl">میزبان چطور کار می‌کند؟</h2>
+    <Tabs defaultValue="customer" className="space-y-8">
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <div className="space-y-2">
+          <p className="inline-flex items-center gap-2 text-xs font-heading text-foreground/75">
+            <span
+              aria-hidden="true"
+              className="inline-block size-2.5 border border-border bg-main"
+            />
+            مسیر شفاف در ۴ قدم
+          </p>
+          <h2 className="text-[clamp(1.75rem,1.25rem+1.6vw,2.5rem)] font-heading">
+            میزبان چطور کار می‌کند؟
+          </h2>
         </div>
 
-        <TabsList className="bg-secondary-background shadow-shadow">
+        <TabsList>
           <TabsTrigger value="customer">برای مهمان‌ها</TabsTrigger>
           <TabsTrigger value="owner">برای کافه‌داران</TabsTrigger>
         </TabsList>
       </div>
 
       <TabsContent value="customer">
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
           {CUSTOMER_STEPS.map((item) => {
             const Icon = item.icon;
             return (
-              <Card key={item.step} className="justify-between bg-secondary-background">
-                <CardHeader className="gap-3">
-                  <div className="flex items-center justify-between">
-                    <span
-                      className={cn(
-                        "inline-flex size-10 items-center justify-center rounded-base border-2 border-border shadow-shadow",
-                        item.bgClass
-                      )}
-                    >
+              <article
+                key={item.step}
+                className="flex flex-col justify-between gap-6 rounded-base border-2 border-border bg-secondary-background p-6 shadow-shadow"
+              >
+                <div className="space-y-4">
+                  <div className="flex items-center justify-between border-b-2 border-border/15 pb-4">
+                    <span className="inline-flex size-10 items-center justify-center rounded-base border-2 border-border bg-main text-main-foreground">
                       <Icon className="size-5" strokeWidth={2} />
                     </span>
-                    <span className="rounded-base border-2 border-border bg-background px-2.5 py-0.5 text-sm font-heading tabular-nums">
+                    <span className="text-2xl font-heading tabular-nums text-foreground/35">
                       {item.step}
                     </span>
                   </div>
-                  <CardTitle className="text-base sm:text-lg">{item.title}</CardTitle>
-                </CardHeader>
-                <CardContent>
-                  <p className="text-sm leading-[1.7] text-foreground/80">{item.description}</p>
-                </CardContent>
-              </Card>
+                  <h3 className="text-lg font-heading leading-[1.35]">{item.title}</h3>
+                </div>
+                <p className="text-sm leading-[1.8] text-foreground/80">{item.description}</p>
+              </article>
             );
           })}
         </div>
       </TabsContent>
 
-      <TabsContent value="owner">
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <TabsContent value="owner" className="space-y-6">
+        <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
           {OWNER_STEPS.map((item) => {
             const Icon = item.icon;
             return (
-              <Card key={item.step} className="justify-between bg-secondary-background">
-                <CardHeader className="gap-3">
-                  <div className="flex items-center justify-between">
-                    <span
-                      className={cn(
-                        "inline-flex size-10 items-center justify-center rounded-base border-2 border-border shadow-shadow",
-                        item.bgClass
-                      )}
-                    >
+              <article
+                key={item.step}
+                className="flex flex-col justify-between gap-6 rounded-base border-2 border-border bg-secondary-background p-6 shadow-shadow"
+              >
+                <div className="space-y-4">
+                  <div className="flex items-center justify-between border-b-2 border-border/15 pb-4">
+                    <span className="inline-flex size-10 items-center justify-center rounded-base border-2 border-border bg-accent text-foreground">
                       <Icon className="size-5" strokeWidth={2} />
                     </span>
-                    <span className="rounded-base border-2 border-border bg-background px-2.5 py-0.5 text-sm font-heading tabular-nums">
+                    <span className="text-2xl font-heading tabular-nums text-foreground/35">
                       {item.step}
                     </span>
                   </div>
-                  <CardTitle className="text-base sm:text-lg">{item.title}</CardTitle>
-                </CardHeader>
-                <CardContent>
-                  <p className="text-sm leading-[1.7] text-foreground/80">{item.description}</p>
-                </CardContent>
-              </Card>
+                  <h3 className="text-lg font-heading leading-[1.35]">{item.title}</h3>
+                </div>
+                <p className="text-sm leading-[1.8] text-foreground/80">{item.description}</p>
+              </article>
             );
           })}
         </div>
 
-        <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-base border-2 border-border bg-main/20 p-4">
-          <p className="text-sm font-heading">آماده معرفی فضای کافه‌تان با تور ۳۶۰ درجه هستید؟</p>
+        <div className="flex flex-wrap items-center justify-between gap-4 rounded-base border-2 border-border bg-secondary-background px-6 py-4 shadow-shadow">
+          <p className="text-sm font-heading sm:text-base">
+            آماده معرفی فضای کافه‌تان با تور ۳۶۰ درجه هستید؟
+          </p>
           <Link
             href="/owner/venues/new"
             className={buttonVariants({ variant: "default", size: "sm" })}
@@ -541,22 +508,32 @@ const FAQ_ITEMS = [
 
 export function LandingFaqSection() {
   return (
-    <section className="space-y-5">
-      <div className="space-y-1">
-        <Badge variant="neutral" className="bg-secondary-background font-heading">
+    <div className="grid gap-8 lg:grid-cols-12 lg:items-start">
+      <div className="space-y-3 lg:sticky lg:top-24 lg:col-span-4">
+        <p className="inline-flex items-center gap-2 text-xs font-heading text-foreground/75">
+          <span
+            aria-hidden="true"
+            className="inline-block size-2.5 border border-border bg-accent"
+          />
           پرسش‌های پرتکرار
-        </Badge>
-        <h2 className="text-2xl font-heading sm:text-3xl">سوالی دارید؟</h2>
+        </p>
+        <h2 className="text-[clamp(1.75rem,1.25rem+1.6vw,2.5rem)] font-heading">سوالی دارید؟</h2>
+        <p className="max-w-[34ch] text-sm leading-[1.85] text-foreground/75">
+          قوانین رزرو، زمان‌بندی اسلات‌ها، تفکیک رسید آنلاین و حضوری و شرایط لغو به‌صورت شفاف اینجا
+          آمده است.
+        </p>
       </div>
 
-      <Accordion className="space-y-3">
-        {FAQ_ITEMS.map((item) => (
-          <AccordionItem key={item.value} value={item.value}>
-            <AccordionTrigger>{item.question}</AccordionTrigger>
-            <AccordionContent>{item.answer}</AccordionContent>
-          </AccordionItem>
-        ))}
-      </Accordion>
-    </section>
+      <div className="lg:col-span-8">
+        <Accordion className="space-y-3">
+          {FAQ_ITEMS.map((item) => (
+            <AccordionItem key={item.value} value={item.value}>
+              <AccordionTrigger>{item.question}</AccordionTrigger>
+              <AccordionContent>{item.answer}</AccordionContent>
+            </AccordionItem>
+          ))}
+        </Accordion>
+      </div>
+    </div>
   );
 }
