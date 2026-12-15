@@ -79,3 +79,70 @@ def test_admin_language_switcher_toggles_rtl_and_ltr() -> None:
     resp_fa = client.post("/i18n/setlang/", {"language": "fa", "next": "/admin/"}, follow=True)
     assert resp_fa.status_code == 200
     assert 'dir="rtl"' in resp_fa.content.decode("utf-8")
+
+
+def test_user_and_group_admin_use_unfold_forms_and_flows() -> None:
+    from django.contrib import admin
+    from django.contrib.auth.models import Group
+    from unfold.forms import AdminPasswordChangeForm
+    from unfold.forms import UserChangeForm as UnfoldUserChangeForm
+    from unfold.forms import UserCreationForm as UnfoldUserCreationForm
+    from unfold_farsi.admin import ModelAdmin
+
+    user_admin = admin.site._registry[User]
+    group_admin = admin.site._registry[Group]
+    assert isinstance(user_admin, ModelAdmin)
+    assert isinstance(group_admin, ModelAdmin)
+    assert issubclass(user_admin.form, UnfoldUserChangeForm)
+    assert issubclass(user_admin.add_form, UnfoldUserCreationForm)
+    assert issubclass(user_admin.change_password_form, AdminPasswordChangeForm)
+
+    superuser = User.objects.create_superuser(phone="09120009903", password="secret-password-1")
+    client = Client()
+    client.force_login(superuser)
+
+    # Add user form renders and creates a user with a hashed password
+    add_url = reverse("admin:accounts_user_add")
+    add_get = client.get(add_url)
+    assert add_get.status_code == 200
+
+    add_post = client.post(
+        add_url,
+        {
+            "phone": "09120009904",
+            "role": UserRole.VENUE_OWNER,
+            "usable_password": "true",
+            "password1": "StrongPass!2026",
+            "password2": "StrongPass!2026",
+        },
+    )
+    assert add_post.status_code == 302
+    created_user = User.objects.get(phone="09120009904")
+    assert created_user.role == UserRole.VENUE_OWNER
+    assert created_user.check_password("StrongPass!2026")
+
+    # Change user form renders with Unfold's password-change link
+    change_url = reverse("admin:accounts_user_change", args=[created_user.pk])
+    change_get = client.get(change_url)
+    assert change_get.status_code == 200
+    assert "../password/" in change_get.content.decode("utf-8")
+
+    # Change password form renders and updates the user's password
+    password_url = reverse("admin:auth_user_password_change", args=[created_user.pk])
+    pw_get = client.get(password_url)
+    assert pw_get.status_code == 200
+
+    pw_post = client.post(
+        password_url,
+        {
+            "password1": "NewStrongPass!2026",
+            "password2": "NewStrongPass!2026",
+        },
+    )
+    assert pw_post.status_code == 302
+    created_user.refresh_from_db()
+    assert created_user.check_password("NewStrongPass!2026")
+
+    # Group add view renders through Unfold
+    group_add_get = client.get(reverse("admin:auth_group_add"))
+    assert group_add_get.status_code == 200
