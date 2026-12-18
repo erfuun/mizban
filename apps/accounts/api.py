@@ -21,9 +21,11 @@ from apps.accounts.schemas import (
     OtpRequestOut,
     OtpVerifyIn,
     OtpVerifyOut,
+    ProfileUpdateIn,
 )
 
 router = Router(tags=["accounts"])
+profile_router = Router(tags=["accounts"])
 
 
 def _get_client_ip(request) -> str:
@@ -125,5 +127,26 @@ def logout_endpoint(request):
     include_in_schema=False,
 )
 def me_endpoint(request):
-    """Return {id, phone, role} for the currently authenticated session user."""
+    """Return {id, phone, role, first_name} for the currently authenticated session user."""
     return request.auth
+
+
+@profile_router.patch(
+    "/me/",
+    response={200: OtpVerifyOut},
+    auth=auth,
+    summary="Update the currently authenticated user's first name (T-047 m4)",
+)
+@profile_router.patch(
+    "/me",
+    response={200: OtpVerifyOut},
+    auth=auth,
+    summary="Update authenticated user's first name (trailing-slash alias)",
+    include_in_schema=False,
+)
+def update_me_endpoint(request, payload: ProfileUpdateIn):
+    """Update first_name for the authenticated session user."""
+    user = request.auth
+    user.first_name = payload.first_name
+    user.save(update_fields=["first_name"])
+    return user

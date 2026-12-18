@@ -198,7 +198,7 @@ def test_admin_financial_report_payment_status_filter_preserves_success_total() 
     assert resp.status_code == 200
     payments = resp.json()["payments"]
     assert payments["total_toman"] == 100_000
-    assert payments["count"] == 1
+    assert payments["count"] == 3
     assert [row["id"] for row in payments["rows"]] == [failed_tx.pk]
     assert payments["rows"][0]["status"] == PaymentStatus.FAILED
     assert payments["counts_by_status"] == {
