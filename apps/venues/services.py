@@ -669,12 +669,12 @@ def get_owner_venue_subscription(
     if active_now is not None:
         return {
             "is_active": True,
-            "plan_name": latest.plan.name,
+            "plan_name": active_now.plan.name,
             "starts_at": active_now.starts_at,
-            "expires_at": latest.expires_at,
-            "jalali_expires_at": format_jalali(latest.expires_at),
+            "expires_at": active_now.expires_at,
+            "jalali_expires_at": format_jalali(active_now.expires_at),
             "days_remaining": max(
-                0, math.ceil((latest.expires_at - current_time).total_seconds() / 86400)
+                0, math.ceil((active_now.expires_at - current_time).total_seconds() / 86400)
             ),
             "has_ever_subscribed": True,
         }

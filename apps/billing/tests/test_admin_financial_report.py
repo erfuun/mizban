@@ -433,7 +433,7 @@ def test_admin_financial_report_subscriptions_totals_and_filter() -> None:
     assert resp.status_code == 200
     subscriptions = resp.json()["subscriptions"]
     assert subscriptions["total_toman"] == 800_000
-    assert subscriptions["count"] == 1
+    assert subscriptions["count"] == 3
     assert len(subscriptions["rows"]) == 1
     row = subscriptions["rows"][0]
     assert row["id"] == failed_sub.pk

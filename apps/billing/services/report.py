@@ -159,7 +159,7 @@ def get_financial_report(
         if payment_status is not None
         else sub_range_qs
     )
-    sub_count = sub_list_qs.count()
+    sub_count = sub_range_qs.count()
     sub_rows = [
         {
             "id": r["id"],
