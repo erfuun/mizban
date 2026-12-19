@@ -39,7 +39,7 @@ export default function AdminDashboardPage() {
   const [reviews, setReviews] = useState<ReviewAdminOut[]>([]);
   const [report, setReport] = useState<FinancialReportOut | null>(null);
   const [loadingStats, setLoadingStats] = useState(false);
-  const [approvingId, setApprovingId] = useState<number | null>(null);
+  const [approvingIds, setApprovingIds] = useState<Set<number>>(() => new Set());
   const [actionMessage, setActionMessage] = useState<string | null>(null);
 
   useEffect(() => {
@@ -106,7 +106,8 @@ export default function AdminDashboardPage() {
   }
 
   async function handleQuickApprove(venue: VenueAdminItemOut) {
-    setApprovingId(venue.id);
+    if (approvingIds.has(venue.id)) return;
+    setApprovingIds((prev) => new Set(prev).add(venue.id));
     setActionMessage(null);
     try {
       const updated = await approveAdminVenue(venue.id);
@@ -119,7 +120,11 @@ export default function AdminDashboardPage() {
       );
       setActionMessage(`مجموعه «${venue.name}» با موفقیت تایید شد.`);
     } finally {
-      setApprovingId(null);
+      setApprovingIds((prev) => {
+        const next = new Set(prev);
+        next.delete(venue.id);
+        return next;
+      });
     }
   }
 
@@ -274,11 +279,11 @@ export default function AdminDashboardPage() {
                     <Button
                       type="button"
                       size="xs"
-                      disabled={approvingId === venue.id}
+                      disabled={approvingIds.has(venue.id)}
                       onClick={() => void handleQuickApprove(venue)}
                     >
                       <CheckCircle2 className="size-3.5" />
-                      {approvingId === venue.id ? "..." : "تایید فوری"}
+                      {approvingIds.has(venue.id) ? "..." : "تایید فوری"}
                     </Button>
                   </div>
                 </div>

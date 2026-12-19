@@ -120,7 +120,7 @@ function AdminSubscriptionsContent() {
   const [planPriceToman, setPlanPriceToman] = useState("");
   const [planIsActive, setPlanIsActive] = useState(true);
   const [planMutating, setPlanMutating] = useState(false);
-  const [togglingPlanId, setTogglingPlanId] = useState<number | null>(null);
+  const [togglingPlanIds, setTogglingPlanIds] = useState<Set<number>>(() => new Set());
   const [planError, setPlanError] = useState<string | null>(null);
   const [planSuccess, setPlanSuccess] = useState<string | null>(null);
 
@@ -330,7 +330,8 @@ function AdminSubscriptionsContent() {
   }
 
   async function handleTogglePlanActive(plan: SubscriptionPlanOut) {
-    setTogglingPlanId(plan.id);
+    if (togglingPlanIds.has(plan.id)) return;
+    setTogglingPlanIds((prev) => new Set(prev).add(plan.id));
     setPlanError(null);
     setPlanSuccess(null);
     try {
@@ -350,7 +351,11 @@ function AdminSubscriptionsContent() {
     } catch (err) {
       setPlanError(mapPlanErrorToPersian(err));
     } finally {
-      setTogglingPlanId(null);
+      setTogglingPlanIds((prev) => {
+        const next = new Set(prev);
+        next.delete(plan.id);
+        return next;
+      });
     }
   }
 
@@ -589,7 +594,7 @@ function AdminSubscriptionsContent() {
                           type="button"
                           variant="neutral"
                           size="xs"
-                          disabled={togglingPlanId === plan.id}
+                          disabled={togglingPlanIds.has(plan.id)}
                           onClick={() => void handleTogglePlanActive(plan)}
                         >
                           {plan.is_active ? "غیرفعال‌سازی" : "فعال‌سازی"}

@@ -69,7 +69,7 @@ export default function AdminVenuesPage() {
   const [forbidden, setForbidden] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
-  const [mutatingId, setMutatingId] = useState<number | null>(null);
+  const [mutatingIds, setMutatingIds] = useState<Set<number>>(() => new Set());
 
   const [rejectingVenueId, setRejectingVenueId] = useState<number | null>(null);
   const [rejectReason, setRejectReason] = useState("");
@@ -156,7 +156,8 @@ export default function AdminVenuesPage() {
   }, [venues, statusFilter, searchQuery]);
 
   async function handleApprove(venue: VenueAdminItemOut) {
-    setMutatingId(venue.id);
+    if (mutatingIds.has(venue.id)) return;
+    setMutatingIds((prev) => new Set(prev).add(venue.id));
     setErrorMessage(null);
     setSuccessMessage(null);
     try {
@@ -183,19 +184,24 @@ export default function AdminVenuesPage() {
       }
       setErrorMessage(mapAdminVenueErrorToPersian(err));
     } finally {
-      setMutatingId(null);
+      setMutatingIds((prev) => {
+        const next = new Set(prev);
+        next.delete(venue.id);
+        return next;
+      });
     }
   }
 
   async function handleRejectSubmit(e: React.FormEvent, venue: VenueAdminItemOut) {
     e.preventDefault();
+    if (mutatingIds.has(venue.id)) return;
     const cleaned = rejectReason.trim();
     if (!cleaned) {
       setErrorMessage("دلیل رد مجموعه نمی‌تواند خالی باشد.");
       return;
     }
 
-    setMutatingId(venue.id);
+    setMutatingIds((prev) => new Set(prev).add(venue.id));
     setErrorMessage(null);
     setSuccessMessage(null);
     try {
@@ -220,7 +226,11 @@ export default function AdminVenuesPage() {
       }
       setErrorMessage(mapAdminVenueErrorToPersian(err));
     } finally {
-      setMutatingId(null);
+      setMutatingIds((prev) => {
+        const next = new Set(prev);
+        next.delete(venue.id);
+        return next;
+      });
     }
   }
 
@@ -406,7 +416,7 @@ export default function AdminVenuesPage() {
                   {filteredVenues.map((venue) => {
                     const badge = getReviewStatusBadge(venue.review_status);
                     const isRejectOpen = rejectingVenueId === venue.id;
-                    const busy = mutatingId === venue.id;
+                    const busy = mutatingIds.has(venue.id);
                     return (
                       <React.Fragment key={venue.id}>
                         <TableRow className="bg-secondary-background">
