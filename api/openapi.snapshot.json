@@ -163,10 +163,48 @@
             }
           }
         },
-        "description": "Return {id, phone, role} for the currently authenticated session user.",
+        "description": "Return {id, phone, role, first_name} for the currently authenticated session user.",
         "tags": [
           "accounts"
         ],
+        "security": [
+          {
+            "ActiveSessionAuth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/accounts/me/": {
+      "patch": {
+        "operationId": "apps_accounts_api_update_me_endpoint",
+        "summary": "Update the currently authenticated user's first name (T-047 m4)",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OtpVerifyOut"
+                }
+              }
+            }
+          }
+        },
+        "description": "Update first_name for the authenticated session user.",
+        "tags": [
+          "accounts"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProfileUpdateIn"
+              }
+            }
+          },
+          "required": true
+        },
         "security": [
           {
             "ActiveSessionAuth": []
@@ -1822,6 +1860,96 @@
           }
         },
         "description": "Return owner panorama preview, processing status, and all table pins regardless of BR-005.",
+        "tags": [
+          "panoramas"
+        ],
+        "security": [
+          {
+            "ActiveSessionAuth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/panoramas/spaces/{space_id}/panoramas": {
+      "get": {
+        "operationId": "apps_panoramas_api_list_space_panoramas",
+        "summary": "List panoramas for an owned space (newest first)",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "space_id",
+            "schema": {
+              "title": "Space Id",
+              "type": "integer"
+            },
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/PanoramaListItemOut"
+                  },
+                  "title": "Response",
+                  "type": "array"
+                }
+              }
+            }
+          }
+        },
+        "description": "List panorama versions for an owned space with active status flag.",
+        "tags": [
+          "panoramas"
+        ],
+        "security": [
+          {
+            "ActiveSessionAuth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/panoramas/spaces/{space_id}/panoramas/{panorama_id}/publish": {
+      "post": {
+        "operationId": "apps_panoramas_api_publish_space_panorama",
+        "summary": "Explicitly publish a READY panorama for an owned space",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "space_id",
+            "schema": {
+              "title": "Space Id",
+              "type": "integer"
+            },
+            "required": true
+          },
+          {
+            "in": "path",
+            "name": "panorama_id",
+            "schema": {
+              "format": "uuid",
+              "title": "Panorama Id",
+              "type": "string"
+            },
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PanoramaListItemOut"
+                }
+              }
+            }
+          }
+        },
+        "description": "Set space.active_panorama to the specified READY panorama.",
         "tags": [
           "panoramas"
         ],
@@ -3500,6 +3628,11 @@
           "role": {
             "title": "Role",
             "type": "string"
+          },
+          "first_name": {
+            "default": "",
+            "title": "First Name",
+            "type": "string"
           }
         },
         "required": [
@@ -3547,6 +3680,22 @@
           "logged_out"
         ],
         "title": "LogoutOut",
+        "type": "object"
+      },
+      "ProfileUpdateIn": {
+        "additionalProperties": false,
+        "description": "Request payload for updating the authenticated user's first name (T-047 m4).",
+        "properties": {
+          "first_name": {
+            "description": "First name (max 100 chars; empty clears).",
+            "title": "First Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "first_name"
+        ],
+        "title": "ProfileUpdateIn",
         "type": "object"
       },
       "DesignAddonOut": {
@@ -5203,6 +5352,37 @@
           "pins"
         ],
         "title": "OwnerPanoramaPreviewOut",
+        "type": "object"
+      },
+      "PanoramaListItemOut": {
+        "description": "Owner panorama summary row for listing and explicit publishing (T-047 M3).",
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "is_active": {
+            "title": "Is Active",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "status",
+          "created_at",
+          "is_active"
+        ],
+        "title": "PanoramaListItemOut",
         "type": "object"
       },
       "PublicPanoramaOut": {
