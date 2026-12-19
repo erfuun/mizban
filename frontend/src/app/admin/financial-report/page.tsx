@@ -105,7 +105,7 @@ export default function AdminFinancialReportPage() {
   const [walletRows, setWalletRows] = useState<FinancialReportWalletRowOut[]>([]);
   const [subscriptionRows, setSubscriptionRows] = useState<FinancialReportSubscriptionRowOut[]>([]);
   const [settledKey, setSettledKey] = useState("");
-  const [loadingMore, setLoadingMore] = useState(false);
+  const [loadingMoreKey, setLoadingMoreKey] = useState<string | null>(null);
   const [hasMore, setHasMore] = useState(false);
   const [hasMorePayments, setHasMorePayments] = useState(false);
   const [hasMoreWallet, setHasMoreWallet] = useState(false);
@@ -121,6 +121,7 @@ export default function AdminFinancialReportPage() {
   const requestKey =
     !authLoading && user ? `${fromDate}|${toDate}|${paymentStatus}|${reloadNonce}` : "";
   const loading = Boolean(requestKey && settledKey !== requestKey);
+  const loadingMore = Boolean(requestKey && loadingMoreKey === requestKey);
   const errorMessage = errorState.key === requestKey ? errorState.message : null;
 
   useEffect(() => {
@@ -133,7 +134,6 @@ export default function AdminFinancialReportPage() {
     let active = true;
     const reqKey = requestKey;
     filterGenRef.current += 1;
-    setLoadingMore(false);
 
     getFinancialReport({
       ...(fromDate ? { from_date: fromDate } : {}),
@@ -183,7 +183,7 @@ export default function AdminFinancialReportPage() {
   async function handleShowMore() {
     const gen = filterGenRef.current;
     const reqKey = requestKey;
-    setLoadingMore(true);
+    setLoadingMoreKey(reqKey);
     setErrorState({ key: reqKey, message: null });
     try {
       const [payData, walletData, subData] = await Promise.all([
@@ -241,7 +241,7 @@ export default function AdminFinancialReportPage() {
       setErrorState({ key: reqKey, message: mapFinancialReportErrorToPersian(err) });
     } finally {
       if (filterGenRef.current === gen) {
-        setLoadingMore(false);
+        setLoadingMoreKey(null);
       }
     }
   }

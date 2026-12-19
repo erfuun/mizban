@@ -82,9 +82,6 @@ export default function AdminVenuesPage() {
       return;
     }
     if (user.role !== "ADMIN") {
-      setForbidden(true);
-      setErrorMessage("فقط مدیران پلتفرم به مدیریت مجموعه‌ها دسترسی دارند.");
-      setLoadingVenues(false);
       return;
     }
 

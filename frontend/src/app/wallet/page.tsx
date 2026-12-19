@@ -31,12 +31,15 @@ export default function WalletPage() {
     }
 
     let active = true;
-    setLoading(true);
-    setErrorMessage(null);
-
-    getMyWallet()
+    void Promise.resolve()
+      .then(() => {
+        if (!active) return null;
+        setLoading(true);
+        setErrorMessage(null);
+        return getMyWallet();
+      })
       .then((data) => {
-        if (active) setWallet(data);
+        if (active && data !== null) setWallet(data);
       })
       .catch((err) => {
         if (!active) return;
