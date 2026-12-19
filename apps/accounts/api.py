@@ -146,7 +146,4 @@ def me_endpoint(request):
 )
 def update_me_endpoint(request, payload: ProfileUpdateIn):
     """Update first_name for the authenticated session user."""
-    user = request.auth
-    user.first_name = payload.first_name
-    user.save(update_fields=["first_name"])
-    return user
+    return services.update_user_first_name(request.auth, payload.first_name)

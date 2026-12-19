@@ -1322,6 +1322,9 @@ export function OwnerVenueDashboard({ venueId }: OwnerVenueDashboardProps) {
 
       window.location.assign(res.redirect_url);
     } catch (err) {
+      if (err instanceof ApiError && err.errorCode === "PAYMENT_ALREADY_PROCESSED") {
+        purchaseIdempotencyRef.current = null;
+      }
       setPurchaseError(mapSubscriptionErrorToPersian(err));
     } finally {
       setPurchasingPlanId(null);
