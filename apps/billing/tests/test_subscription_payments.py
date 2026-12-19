@@ -569,13 +569,13 @@ def test_renewing_active_subscription_via_payment_keeps_owner_status_active_with
     sub2 = VenueSubscription.objects.get(pk=r_cb.json()["subscription_id"])
     assert sub2.starts_at == sub1.expires_at
 
-    # 3. Owner subscription read endpoint reports is_active=True with stacked expiry (~44 days)
+    # 3. Owner subscription read endpoint reports the active window (T-048 item 7)
     r_sub = client.get(f"/api/v1/venues/owner/venues/{venue.id}/subscription/")
     assert r_sub.status_code == 200
     sub_data = r_sub.json()
     assert sub_data["is_active"] is True
-    assert sub_data["plan_name"] == "Gold 30d"
+    assert sub_data["plan_name"] == "Trial 14d"
     assert sub_data["has_ever_subscribed"] is True
-    assert 43 <= sub_data["days_remaining"] <= 44
+    assert 13 <= sub_data["days_remaining"] <= 14
     assert abs((datetime.fromisoformat(sub_data["starts_at"]) - sub1.starts_at).total_seconds()) < 0.001
-    assert abs((datetime.fromisoformat(sub_data["expires_at"]) - sub2.expires_at).total_seconds()) < 0.001
+    assert abs((datetime.fromisoformat(sub_data["expires_at"]) - sub1.expires_at).total_seconds()) < 0.001

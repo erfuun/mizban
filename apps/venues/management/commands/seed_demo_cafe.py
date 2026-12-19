@@ -201,7 +201,13 @@ class Command(BaseCommand):
                     defaults={"duration_days": duration_days, "price_toman": price_toman, "is_active": True},
                 )
             if not venue.has_active_subscription():
-                activate_subscription(venue, plan=plan, activated_by=admin, note="Demo cafe seed")
+                activate_subscription(
+                    venue,
+                    plan=plan,
+                    activated_by=admin,
+                    note="Demo cafe seed",
+                    allow_inactive_plan=True,
+                )
 
             spaces_with_specs: list[tuple[Space, dict]] = []
             for spec in SPACE_SPECS:

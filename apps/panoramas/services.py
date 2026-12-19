@@ -39,6 +39,7 @@ from core.exceptions import (
     FileTooLargeError,
     ImageDecompressionBombError,
     InvalidImageError,
+    PanoramaNotReadyError,
     TableNumberAlreadyExistsError,
     TablePinProtectedError,
 )
@@ -431,11 +432,6 @@ def get_public_panorama_for_space(space_id: int) -> dict:
                 "table_pins",
                 queryset=TablePin.objects.filter(is_active=True).order_by("table_number"),
             ),
-            Prefetch(
-                "panorama_images",
-                queryset=PanoramaImage.objects.filter(status=PanoramaStatus.READY).order_by("-created_at"),
-                to_attr="ready_panoramas",
-            ),
         )
         .filter(id=space_id)
         .first()
@@ -450,8 +446,6 @@ def get_public_panorama_for_space(space_id: int) -> dict:
     ready_panorama = None
     if space.active_panorama and space.active_panorama.status == PanoramaStatus.READY:
         ready_panorama = space.active_panorama
-    elif getattr(space, "ready_panoramas", None):
-        ready_panorama = space.ready_panoramas[0]
 
     if not ready_panorama or not ready_panorama.webp_file:
         raise Http404("Space not found.")
@@ -483,6 +477,44 @@ def get_public_panorama_for_space(space_id: int) -> dict:
         "width": ready_panorama.width,
         "height": ready_panorama.height,
         "pins": active_pins,
+    }
+
+
+def list_panoramas_for_space(user: Any, space_id: int) -> list[dict[str, Any]]:
+    """List panoramas for an owned space, newest first (T-047 M3)."""
+    space = authorize_space_owner(user, space_id)
+    active_id = space.active_panorama_id
+    panoramas = PanoramaImage.objects.filter(space_id=space.id).order_by("-created_at")
+    return [
+        {
+            "id": p.id,
+            "status": p.status,
+            "created_at": p.created_at,
+            "is_active": p.id == active_id,
+        }
+        for p in panoramas
+    ]
+
+
+def publish_panorama_for_space(user: Any, space_id: int, panorama_id: uuid.UUID) -> dict[str, Any]:
+    """Explicitly publish a READY panorama as the space's active_panorama (T-047 M3)."""
+    space = authorize_space_owner(user, space_id)
+    with transaction.atomic():
+        locked_space = Space.objects.select_for_update().get(id=space.id)
+        panorama = PanoramaImage.objects.filter(id=panorama_id, space_id=locked_space.id).first()
+        if not panorama:
+            raise Http404("Panorama not found in this space.")
+        if panorama.status != PanoramaStatus.READY or not panorama.webp_file:
+            raise PanoramaNotReadyError(
+                details={"panorama_id": str(panorama.id), "status": panorama.status},
+            )
+        locked_space.active_panorama = panorama
+        locked_space.save(update_fields=["active_panorama", "updated_at"])
+    return {
+        "id": panorama.id,
+        "status": panorama.status,
+        "created_at": panorama.created_at,
+        "is_active": True,
     }
 
 

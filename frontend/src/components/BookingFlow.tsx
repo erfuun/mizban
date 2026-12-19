@@ -252,11 +252,20 @@ export function BookingFlow({
     const timer = window.setInterval(() => {
       const current = Date.now();
       setNowMs(current);
-      if (state.lockExpiresAt && computeLockRemainingSeconds(state.lockExpiresAt, current) <= 0) {
+      if (!state.lockExpiresAt || computeLockRemainingSeconds(state.lockExpiresAt, current) <= 0) {
         dispatch({ type: "LOCK_EXPIRED" });
       }
     }, 1000);
     return () => window.clearInterval(timer);
+  }, [state.step, state.lockExpiresAt]);
+
+  useEffect(() => {
+    if (
+      (state.step === "locked" || state.step === "paying" || state.step === "failed") &&
+      !state.lockExpiresAt
+    ) {
+      dispatch({ type: "LOCK_EXPIRED" });
+    }
   }, [state.step, state.lockExpiresAt]);
 
   const authoritativeOnlineToman = state.amountOnlineToman ?? selectedPin.reservation_fee_toman;

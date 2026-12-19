@@ -10,6 +10,8 @@ Never perform raw ORM writes or heavy processing directly in views.
 """
 from __future__ import annotations
 
+from uuid import UUID
+
 from ninja import File, Router, UploadedFile
 from ninja.errors import HttpError
 from ninja.responses import Status
@@ -18,6 +20,7 @@ from apps.accounts.auth import auth
 from apps.panoramas import services
 from apps.panoramas.schemas import (
     OwnerPanoramaPreviewOut,
+    PanoramaListItemOut,
     PanoramaUploadOut,
     PublicPanoramaOut,
     SpaceCreateIn,
@@ -196,6 +199,30 @@ def delete_table_pin(request, pin_id: int):
 def get_owner_panorama_preview(request, space_id: int):
     """Return owner panorama preview, processing status, and all table pins regardless of BR-005."""
     return services.get_owner_panorama_preview(user=request.auth, space_id=space_id)
+
+
+@router.get(
+    "/spaces/{space_id}/panoramas",
+    response={200: list[PanoramaListItemOut]},
+    auth=auth,
+    summary="List panoramas for an owned space (newest first)",
+)
+def list_space_panoramas(request, space_id: int):
+    """List panorama versions for an owned space with active status flag."""
+    return services.list_panoramas_for_space(user=request.auth, space_id=space_id)
+
+
+@router.post(
+    "/spaces/{space_id}/panoramas/{panorama_id}/publish",
+    response={200: PanoramaListItemOut},
+    auth=auth,
+    summary="Explicitly publish a READY panorama for an owned space",
+)
+def publish_space_panorama(request, space_id: int, panorama_id: UUID):
+    """Set space.active_panorama to the specified READY panorama."""
+    return services.publish_panorama_for_space(
+        user=request.auth, space_id=space_id, panorama_id=panorama_id
+    )
 
 
 # ==============================================================================

@@ -25,6 +25,15 @@ class PanoramaUploadOut(Schema):
     message: str = "Panorama image uploaded successfully and queued for processing."
 
 
+class PanoramaListItemOut(Schema):
+    """Owner panorama summary row for listing and explicit publishing (T-047 M3)."""
+
+    id: UUID
+    status: str
+    created_at: datetime
+    is_active: bool
+
+
 class TablePinCreateIn(Schema):
     """Payload to drop/create a new table pin in a space (Task T-018)."""
 

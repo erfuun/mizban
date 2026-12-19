@@ -8,6 +8,7 @@ from django.conf import settings
 from django.db import connection
 from ninja import NinjaAPI, Schema
 
+from apps.accounts.api import profile_router as accounts_profile_router
 from apps.accounts.api import router as accounts_router
 from apps.billing.api import router as billing_router
 from apps.bookings.api import router as bookings_router
@@ -66,6 +67,7 @@ def healthz(request):
 
 
 api.add_router("/auth", accounts_router)
+api.add_router("/accounts", accounts_profile_router)
 api.add_router("/venues", venues_router)
 api.add_router("/venues", venue_spaces_router)
 api.add_router("/panoramas", panoramas_router)

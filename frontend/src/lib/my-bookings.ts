@@ -89,6 +89,14 @@ export function getCancelConfirmationSummary(
     };
   }
 
+  if (booking.status === "CONFIRMED" && booking.is_cancellable && booking.cancel_refund_toman <= 0) {
+    return {
+      hasRefund: false,
+      refundText: "بدون بازپرداخت — با لغو این رزرو هیچ وجهی به کیف پول شما بازگردانده نمی‌شود.",
+      addonsNote,
+    };
+  }
+
   return {
     hasRefund: false,
     refundText: "لغو این رزرو امکان‌پذیر نیست یا مشمول بازپرداخت کیف پول نمی‌شود.",

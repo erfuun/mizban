@@ -231,9 +231,6 @@ function mapBlockSlotErrorToPersian(err: unknown): string {
     if (err.status === 404 || err.errorCode === "NOT_FOUND") {
       return "میز مورد نظر یافت نشد.";
     }
-    if (err.message) {
-      return err.message;
-    }
   }
   return "مسدودسازی اسلات با خطا مواجه شد.";
 }
@@ -1075,9 +1072,25 @@ export function OwnerVenueDashboard({ venueId }: OwnerVenueDashboardProps) {
 
   if (loadError || !venue) {
     return (
-      <Alert className="bg-red-100 p-6 text-red-950">
-        <AlertDescription>{loadError ?? "بارگذاری داشبورد ناموفق بود."}</AlertDescription>
-      </Alert>
+      <Card className="mx-auto max-w-lg bg-red-100 text-red-950">
+        <CardContent className="space-y-4 p-6">
+          <p className="text-sm font-heading">{loadError ?? "بارگذاری داشبورد ناموفق بود."}</p>
+          <div className="flex flex-wrap gap-3">
+            <Button
+              type="button"
+              onClick={() => {
+                setLoadError(null);
+                setLoadedVenueId(null);
+              }}
+            >
+              تلاش دوباره
+            </Button>
+            <Link href="/owner" className={buttonVariants({ variant: "neutral" })}>
+              بازگشت به پنل مالک
+            </Link>
+          </div>
+        </CardContent>
+      </Card>
     );
   }
 
@@ -1171,9 +1184,7 @@ export function OwnerVenueDashboard({ venueId }: OwnerVenueDashboardProps) {
       setEditingVenue(false);
       setVenueEditSuccess("مشخصات مجموعه با موفقیت به‌روزرسانی شد.");
     } catch (err) {
-      setVenueEditError(
-        err instanceof ApiError ? err.message : "ذخیره مشخصات مجموعه با خطا مواجه شد."
-      );
+      setVenueEditError("ذخیره مشخصات مجموعه با خطا مواجه شد.");
     } finally {
       setSavingVenue(false);
     }
@@ -1207,7 +1218,7 @@ export function OwnerVenueDashboard({ venueId }: OwnerVenueDashboardProps) {
       setNewSpaceOrder("0");
       setShowCreateSpace(false);
     } catch (err) {
-      setCreateSpaceError(err instanceof ApiError ? err.message : "ثبت فضا با خطا مواجه شد.");
+      setCreateSpaceError("ثبت فضا با خطا مواجه شد.");
     } finally {
       setCreatingSpace(false);
     }
@@ -1311,7 +1322,7 @@ export function OwnerVenueDashboard({ venueId }: OwnerVenueDashboardProps) {
 
       window.location.assign(res.redirect_url);
     } catch (err) {
-      if (err instanceof ApiError) {
+      if (err instanceof ApiError && err.errorCode === "PAYMENT_ALREADY_PROCESSED") {
         purchaseIdempotencyRef.current = null;
       }
       setPurchaseError(mapSubscriptionErrorToPersian(err));
@@ -1322,6 +1333,7 @@ export function OwnerVenueDashboard({ venueId }: OwnerVenueDashboardProps) {
   }
 
   const claimedPlanIds = new Set(subscriptionHistory.map((item) => item.plan_id));
+  const historyMayBeTruncated = subscriptionHistory.length >= 50;
 
   const reviewBadge = getReviewStatusBadge(venue.review_status);
   const hasReadyPanorama = spaces.some((s) => s.panorama_status === "READY");
@@ -1656,9 +1668,12 @@ export function OwnerVenueDashboard({ venueId }: OwnerVenueDashboardProps) {
               </div>
             </div>
             <div className="rounded-base border-2 border-border bg-background p-3">
-              <div className="text-xs text-foreground/75">جمع پرداخت حضوری (تایید و تکمیل)</div>
+              <div className="text-xs text-foreground/75">
+                جمع پرداخت حضوری (تایید و تکمیل){hasMoreBookings ? " — ۵۰ رزروی اول" : ""}
+              </div>
               <div className="mt-1 text-lg font-heading tabular-nums">
                 {formatToman(bookingsSummary.inPersonTotalToman)}
+                {hasMoreBookings ? "+" : ""}
               </div>
             </div>
           </div>
@@ -2018,18 +2033,27 @@ export function OwnerVenueDashboard({ venueId }: OwnerVenueDashboardProps) {
                 {subscriptionPlans.map((plan) => {
                   const isZeroPlan = plan.price_toman === 0;
                   const isZeroClaimed = isZeroPlan && claimedPlanIds.has(plan.id);
+                  const isZeroStatusUnknown =
+                    isZeroPlan && !isZeroClaimed && (historyError !== null || historyMayBeTruncated);
                   const isPurchasingThis = purchasingPlanId === plan.id;
                   const isDisabled =
-                    !venue.is_approved || isZeroClaimed || purchasingPlanId !== null;
+                    !venue.is_approved ||
+                    isZeroClaimed ||
+                    isZeroStatusUnknown ||
+                    purchasingPlanId !== null;
                   const actionLabel = isPurchasingThis
                     ? "در حال پردازش..."
                     : isZeroClaimed
                       ? "قبلاً استفاده شده"
-                      : isZeroPlan
-                        ? "فعال‌سازی رایگان"
-                        : subscription?.is_active
-                          ? "تمدید اشتراک"
-                          : "خرید اشتراک";
+                      : isZeroStatusUnknown
+                        ? historyError !== null
+                          ? "وضعیت سوابق نامشخص"
+                          : "در دسترس نیست (سوابق بیش از ۵۰ مورد)"
+                        : isZeroPlan
+                          ? "فعال‌سازی رایگان"
+                          : subscription?.is_active
+                            ? "تمدید اشتراک"
+                            : "خرید اشتراک";
 
                   return (
                     <div
@@ -2050,7 +2074,7 @@ export function OwnerVenueDashboard({ venueId }: OwnerVenueDashboardProps) {
                       <Button
                         type="button"
                         size="sm"
-                        variant={isZeroClaimed ? "neutral" : "default"}
+                        variant={isZeroClaimed || isZeroStatusUnknown ? "neutral" : "default"}
                         disabled={isDisabled}
                         onClick={() => void handlePurchasePlan(plan)}
                       >
@@ -2072,7 +2096,8 @@ export function OwnerVenueDashboard({ venueId }: OwnerVenueDashboardProps) {
                 variant={subscriptionTab === "history" ? "default" : "neutral"}
                 onClick={() => setSubscriptionTab("history")}
               >
-                سوابق اشتراک ({subscriptionHistory.length})
+                سوابق اشتراک ({subscriptionHistory.length}
+                {subscriptionHistory.length >= 50 ? " — ۵۰ مورد اخیر" : ""})
               </Button>
               <Button
                 type="button"
