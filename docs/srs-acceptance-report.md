@@ -1,0 +1,50 @@
+# گزارش آزمون پذیرش نیازمندی‌های SRS - میزبان (MIZBAN-73)
+
+این گزارش قوانین کسب‌وکار استاندارد (`BR-01` تا `BR-08`)، گاردریل‌های معماری (`ARCH-001` تا `ARCH-006`) و نیازمندی‌های کارکردی هسته سیستم را به مشخصات (`specs/001` تا `specs/022`)، تست‌های بک‌اند (`pytest`) و تست‌های فرانت‌اند (`Vitest`) نگاشت می‌دهد.
+
+## ۱. پوشش قوانین کسب‌وکار (SRS Chapter 4: BR-01..BR-08)
+
+| شناسه | قانون کسب‌وکار | مشخصات مرتبط | تست‌های بک‌اند (`pytest`) | تست‌های فرانت‌اند (`Vitest`) | وضعیت |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| `BR-01` | طول هر اسلات رزرو دقیقا ۹۰ دقیقه است | `specs/003-slot-generation` | `apps/scheduling/tests/test_slot_rules.py`, `apps/scheduling/tests/test_slots_t046.py`, `apps/bookings/tests/test_booking_models.py` | `frontend/src/lib/__tests__/booking.test.ts` | پوشش کامل |
+| `BR-02` | پس از هر اسلات دقیقا ۳۰ دقیقه بافر نظافت وجود دارد (چرخه ۱۲۰ دقیقه) | `specs/003-slot-generation` | `apps/scheduling/tests/test_slot_rules.py`, `apps/scheduling/tests/test_slots_t046.py` | `frontend/src/lib/__tests__/booking.test.ts` | پوشش کامل |
+| `BR-03` | رزرو فقط برای اسلات‌هایی مجاز است که حداقل ۲۴ ساعت تا شروع فاصله دارند | `specs/003-slot-generation`, `specs/001-booking-lock` | `apps/scheduling/tests/test_slot_rules.py`, `apps/bookings/tests/test_booking_api.py` | `frontend/src/lib/__tests__/BookingFlow.test.tsx`, `frontend/src/lib/__tests__/BookingJourneyF01.test.tsx` | پوشش کامل |
+| `BR-04` | پرداخت آنلاین صرفا برابر هزینه رزرو میز (۱۰۰ درصد سهم پلتفرم) است؛ آیتم‌های دیزاین در رسید به عنوان پرداخت حضوری در کافه درج می‌شوند | `specs/005-billing`, `specs/011-owner-addons` | `apps/bookings/tests/test_split_receipt.py`, `apps/billing/tests/test_payment_gateway.py`, `apps/billing/tests/test_payment_integrity_t045.py` | `frontend/src/lib/__tests__/BookingFlow.test.tsx`, `frontend/src/lib/__tests__/my-bookings.test.ts` | پوشش کامل |
+| `BR-05` | لغو رزرو فقط تا ۳۶ ساعت پیش از شروع اسلات مجاز است و بازپرداخت ۱۰۰ درصد هزینه میز است | `specs/005-billing`, `specs/001-booking-lock` | `apps/bookings/tests/test_cancellation.py`, `apps/bookings/tests/test_my_bookings_and_wallet_api.py` | `frontend/src/lib/__tests__/my-bookings.test.ts` | پوشش کامل |
+| `BR-06` | بازپرداخت لغو صرفا به کیف پول درون‌برنامه‌ای واریز می‌شود، غیرقابل برداشت نقدی است و برای رزروهای بعدی قابل خرج است | `specs/005-billing`, `specs/010-wallet-payment` | `apps/wallets/tests/test_wallet_ledger.py`, `apps/bookings/tests/test_cancellation.py`, `apps/billing/tests/test_wallet_payment.py` | `frontend/src/lib/__tests__/my-bookings.test.ts`, `frontend/src/lib/__tests__/BookingFlow.test.tsx` | پوشش کامل |
+| `BR-07` | مکان فقط زمانی در جستجوی عمومی دیده و رزرو می‌شود که هم تایید ادمین و هم اشتراک فعال داشته باشد | `specs/002-venue-catalogue`, `specs/012-venue-review` | `apps/venues/tests/test_models.py`, `apps/venues/tests/test_subscriptions.py`, `apps/venues/tests/test_venue_review.py`, `apps/panoramas/tests/test_spaces_api.py` | `frontend/src/lib/__tests__/LandingPage.test.tsx`, `frontend/src/lib/__tests__/AdminVenues.test.tsx` | پوشش کامل |
+| `BR-08` | با پایان اشتراک، پروفایل مکان از جستجو پنهان می‌شود اما رزروهای تاییدشده قبلی معتبر و قابل مشاهده می‌مانند | `specs/002-venue-catalogue`, `specs/008-hardening-coverage` | `apps/venues/tests/test_subscriptions.py`, `apps/venues/tests/test_owner_bookings_and_space_status.py` | `frontend/src/lib/__tests__/OwnerVenueDashboard.test.tsx`, `frontend/src/lib/__tests__/my-bookings.test.ts` | پوشش کامل |
+
+## ۲. پوشش گاردریل‌های معماری (ARCH-001..ARCH-006)
+
+| شناسه | گاردریل معماری | فایل‌های اجرایی اصلی | شواهد تست و ممیزی |
+| :--- | :--- | :--- | :--- |
+| `ARCH-001` | نبود منطق رزرو یا تماس مستقیم درگاه در نماهای Ninja (تفکیک در `services.py`) | `apps/bookings/api.py`, `apps/billing/api.py`, `apps/venues/api.py` | `apps/bookings/tests/test_booking_api.py`, `apps/billing/tests/test_billing_initiate_and_sandbox.py` |
+| `ARCH-002` | نبود SQL خام و انجام تمام نوشتن‌های موثر بر ظرفیت داخل `transaction.atomic()` با `select_for_update()` (قفل ۱۰ دقیقه‌ای دیتابیسی) | `apps/bookings/services.py`, `apps/scheduling/services.py`, `apps/wallets/services.py` | `apps/bookings/tests/test_booking_race.py`, `apps/bookings/tests/test_concurrency_spike.py`, `specs/001-booking-lock/spike-t014.md` |
+| `ARCH-003` | نبود پردازش سنگین تصویر در چرخه درخواست HTTP؛ تبدیل WebP و بندانگشتی در Celery | `apps/panoramas/services.py`, `apps/panoramas/tasks.py` | `apps/panoramas/tests/test_panorama_upload_api.py`, `apps/panoramas/tests/test_panorama_tasks.py` |
+| `ARCH-004` | وضعیت آزاد/اشغال اسلات و قفل رزرو هرگز کش نمی‌شود؛ PostgreSQL تنها مرجع معتبر است | `apps/scheduling/services.py`, `apps/bookings/services.py`, `config/settings/base.py` | `apps/scheduling/tests/test_slot_rules.py`, `apps/bookings/tests/test_booking_race.py` |
+| `ARCH-005` | درگاه آنلاین فقط هزینه رزرو میز را دریافت می‌کند؛ دیزاین روی رسید دوگانه می‌آید | `apps/billing/services/payment.py`, `apps/bookings/services.py` | `apps/billing/tests/test_payment_gateway.py`, `apps/bookings/tests/test_split_receipt.py` |
+| `ARCH-006` | تمام زمان‌ها به صورت UTC آگاه ذخیره می‌شوند؛ تاریخ جلالی فقط در لایه نمایش (`core/jalali.py`) | `core/jalali.py`, `apps/scheduling/services.py`, `apps/bookings/models.py` | `apps/scheduling/tests/test_slot_rules.py`, `apps/bookings/tests/test_booking_auto_complete.py`, `frontend/src/lib/__tests__/jalali.test.ts` |
+
+## ۳. ماتریس پذیرش نیازمندی‌های کارکردی
+
+| حوزه کارکردی | مشخصات (`specs/`) | تست‌های بک‌اند (`pytest`) | تست‌های فرانت‌اند (`Vitest`) |
+| :--- | :--- | :--- | :--- |
+| احراز هویت OTP، نشست و امنیت | `006-accounts-auth`, `008-hardening-coverage`, `018-hygiene-batch-2` | `apps/accounts/tests/test_user_model.py`, `test_otp.py`, `test_otp_race_t046.py`, `test_session_auth.py`, `test_security_audit_t030.py`, `test_observability_t031.py`, `test_release_t032.py`, `test_unfold_admin.py` | `frontend/src/lib/__tests__/api.test.ts`, `NavigationUx.test.tsx` |
+| کشف مکان، فیلتر شهر و تایید/رد ادمین | `002-venue-catalogue`, `012-venue-review`, `013-hygiene-followups`, `021-owner-admin-fixes`, `022-backend-minors-3` | `apps/venues/tests/test_models.py`, `test_owner_api.py`, `test_venue_review.py`, `test_coverage_hardening.py`, `test_minors_t046.py`, `test_seed_dev_commands.py` | `frontend/src/lib/__tests__/LandingPage.test.tsx`, `CityCombobox.test.tsx`, `AdminVenues.test.tsx`, `OwnerAdminF03.test.tsx` |
+| تصاویر ۳۶۰ درجه، فضاها و پین میزها | `004-panoramas`, `020-panorama-resume-fixes` | `apps/panoramas/tests/test_panorama_models.py`, `test_panorama_upload_api.py`, `test_panorama_tasks.py`, `test_spaces_api.py`, `test_table_pin_fields.py`, `test_table_pins_api.py` | `frontend/src/lib/__tests__/panorama.test.ts`, `PanoramaResumeF02.test.tsx`, `OwnerStudioPages.test.tsx` |
+| تولید اسلات ۹۰+۳۰ و مسدودسازی دستی مالک | `003-slot-generation`, `018-hygiene-batch-2` | `apps/scheduling/tests/test_slot_rules.py`, `test_slots_t046.py`, `test_blocked_slots.py` | `frontend/src/lib/__tests__/booking.test.ts`, `OwnerVenueDashboard.test.tsx` |
+| قفل اتمیک ۱۰ دقیقه‌ای، چرخه رزرو و تکمیل خودکار | `001-booking-lock`, `009-booking-auto-complete`, `019-booking-journey-fixes` | `apps/bookings/tests/test_booking_models.py`, `test_booking_api.py`, `test_booking_race.py`, `test_concurrency_spike.py`, `test_booking_integrity_t044.py`, `test_booking_auto_complete.py` | `frontend/src/lib/__tests__/BookingFlow.test.tsx`, `BookingJourneyF01.test.tsx` |
+| پرداخت آنلاین، رسید دوگانه و سیاست بازگشت دیرهنگام (ADR-006) | `005-billing`, `docs/adr/0006-late-payment-callback-policy.md` | `apps/billing/tests/test_payment_gateway.py`, `test_payment_callback.py`, `test_billing_initiate_and_sandbox.py`, `test_callback_url_t046.py`, `test_payment_integrity_t045.py`, `apps/bookings/tests/test_split_receipt.py` | `frontend/src/lib/__tests__/BookingFlow.test.tsx`, `my-bookings.test.ts` |
+| لغو ۳۶ ساعته به کیف پول و پرداخت با کیف پول | `005-billing`, `010-wallet-payment` | `apps/bookings/tests/test_cancellation.py`, `test_my_bookings_and_wallet_api.py`, `apps/wallets/tests/test_wallet_ledger.py`, `apps/billing/tests/test_wallet_payment.py` | `frontend/src/lib/__tests__/my-bookings.test.ts`, `BookingFlow.test.tsx` |
+| پلن‌های اشتراک، خرید آنلاین و فعال‌سازی ادمین | `002-venue-catalogue`, `005-billing`, `021-owner-admin-fixes` | `apps/venues/tests/test_subscriptions.py`, `test_subscription_management_api.py`, `apps/billing/tests/test_subscription_payment_model.py`, `test_subscription_payments.py` | `frontend/src/lib/__tests__/OwnerSubscriptionFlow.test.tsx`, `AdminSubscriptions.test.tsx` |
+| نظرات مشتریان و بازبینی/تایید ادمین (FR-24, FR-25, FR-41) | `014-reviews-backend`, `015-review-moderation` | `apps/reviews/tests/test_reviews.py` | `frontend/src/lib/__tests__/ReviewsFrontend.test.tsx`, `AdminReviews.test.tsx` |
+| اعلان‌های درون‌برنامه‌ای (FR-36) | `016-in-app-notifications` | `apps/notifications/tests/test_notifications.py` | `frontend/src/lib/__tests__/NotificationsBell.test.tsx` |
+| پنل مالک (افزونه‌های دیزاین، استودیو، فهرست رزروها) | `011-owner-addons`, `007-frontend-foundation`, `021-owner-admin-fixes` | `apps/venues/tests/test_owner_addons.py`, `test_owner_api.py`, `test_owner_bookings_and_space_status.py` | `frontend/src/lib/__tests__/owner.test.ts`, `OwnerVenueDashboard.test.tsx`, `OwnerStudioPages.test.tsx`, `OwnerAdminF03.test.tsx` |
+| گزارش مالی ادمین (FR-40 / UC-10) | `017-admin-financial-report` | `apps/billing/tests/test_admin_financial_report.py` | `frontend/src/lib/__tests__/AdminFinancialReport.test.tsx` |
+
+## ۴. خلاصه پوشش و نکات اجرایی
+
+- **تعداد فایل‌های تست نگاشت‌شده:** ۴۸ فایل `pytest` در `apps/` و ۲۲ فایل `Vitest` در `frontend/src/lib/__tests__/`.
+- **پوشش مشخصات:** تمام ۲۲ پوشه مشخصات (`specs/001-booking-lock` تا `specs/022-backend-minors-3`) به تست‌های متناظر متصل هستند.
+- **شرط اعتبار تست هم‌زمانی:** تست‌های رقابت رزرو (`apps/bookings/tests/test_booking_race.py` و `apps/bookings/tests/test_concurrency_spike.py`) فقط روی PostgreSQL معتبرند (گزارش اجرای واقعی ۲۵۰ تراکنش در `specs/001-booking-lock/spike-t014.md` ثبت شده است).
