@@ -305,6 +305,11 @@ def build_unfold_config() -> dict[str, Any]:
                             "badge_variant": "danger",
                         },
                         {
+                            "title": _("پرداخت‌های اشتراک"),
+                            "icon": "receipt",
+                            "link": reverse_lazy("admin:billing_subscriptionpayment_changelist"),
+                        },
+                        {
                             "title": _("کیف پول‌ها"),
                             "icon": "account_balance_wallet",
                             "link": reverse_lazy("admin:wallets_wallet_changelist"),
@@ -429,11 +434,16 @@ def build_unfold_config() -> dict[str, Any]:
                     "wallets.wallet",
                     "wallets.wallettransaction",
                     "billing.paymenttransaction",
+                    "billing.subscriptionpayment",
                 ],
                 "items": [
                     {
                         "title": _("تراکنش‌های درگاه"),
                         "link": reverse_lazy("admin:billing_paymenttransaction_changelist"),
+                    },
+                    {
+                        "title": _("پرداخت‌های اشتراک"),
+                        "link": reverse_lazy("admin:billing_subscriptionpayment_changelist"),
                     },
                     {
                         "title": _("کیف پول‌ها"),
