@@ -326,6 +326,58 @@
         ]
       }
     },
+    "/api/v1/venues/owner/{venue_id}/operating-hours/": {
+      "put": {
+        "operationId": "apps_venues_api_replace_my_venue_operating_hours",
+        "summary": "Replace owner venue operating hours (MIZBAN-65)",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "venue_id",
+            "schema": {
+              "title": "Venue Id",
+              "type": "integer"
+            },
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/OperatingHoursOut"
+                  },
+                  "title": "Response",
+                  "type": "array"
+                }
+              }
+            }
+          }
+        },
+        "description": "Replace weekly operating hours for the authenticated owner's venue.",
+        "tags": [
+          "venues"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OperatingHoursReplaceIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "security": [
+          {
+            "ActiveSessionAuth": []
+          }
+        ]
+      }
+    },
     "/api/v1/venues/owner/venues/{venue_id}/submit": {
       "post": {
         "operationId": "apps_venues_api_submit_my_venue",
@@ -3710,6 +3762,51 @@
         "title": "VenueUpdateIn",
         "type": "object"
       },
+      "OperatingHoursItemIn": {
+        "additionalProperties": false,
+        "description": "Single weekday operating-hours entry (MIZBAN-65).",
+        "properties": {
+          "weekday": {
+            "maximum": 6,
+            "minimum": 0,
+            "title": "Weekday",
+            "type": "integer"
+          },
+          "open_time": {
+            "format": "time",
+            "title": "Open Time",
+            "type": "string"
+          },
+          "close_time": {
+            "format": "time",
+            "title": "Close Time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "weekday",
+          "open_time",
+          "close_time"
+        ],
+        "title": "OperatingHoursItemIn",
+        "type": "object"
+      },
+      "OperatingHoursReplaceIn": {
+        "additionalProperties": false,
+        "description": "Owner payload for replacing a venue's weekly operating hours (MIZBAN-65).",
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/OperatingHoursItemIn"
+            },
+            "maxItems": 7,
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "title": "OperatingHoursReplaceIn",
+        "type": "object"
+      },
       "VenueSubscriptionOut": {
         "additionalProperties": false,
         "description": "Owner read-only subscription status payload (Decision 5 / Task T-025).",
@@ -4237,6 +4334,22 @@
           "description": {
             "title": "Description",
             "type": "string"
+          },
+          "average_rating": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Average Rating"
+          },
+          "review_count": {
+            "default": 0,
+            "title": "Review Count",
+            "type": "integer"
           }
         },
         "required": [
@@ -4281,6 +4394,22 @@
           "description": {
             "title": "Description",
             "type": "string"
+          },
+          "average_rating": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Average Rating"
+          },
+          "review_count": {
+            "default": 0,
+            "title": "Review Count",
+            "type": "integer"
           },
           "operating_hours": {
             "default": [],

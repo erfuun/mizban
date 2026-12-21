@@ -12,15 +12,16 @@ from __future__ import annotations
 import logging
 import math
 import re
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, time, timedelta
 from typing import Any
 
 from django.core.cache import cache
 from django.core.exceptions import PermissionDenied
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import IntegrityError, transaction
-from django.db.models import Exists, OuterRef
+from django.db.models import Avg, Count, Exists, FloatField, IntegerField, OuterRef, Subquery
 from django.db.models.deletion import ProtectedError
+from django.db.models.functions import Coalesce
 from django.http import Http404
 from django.utils import timezone
 from django.utils.text import slugify
@@ -28,6 +29,7 @@ from django.utils.text import slugify
 from apps.accounts.models import UserRole
 from apps.venues.models import (
     DesignAddon,
+    OperatingHours,
     SubscriptionPlan,
     Venue,
     VenueReviewStatus,
@@ -76,14 +78,47 @@ def list_public_venues(
     offset: int = 0,
 ) -> list[Venue]:
     """Return publicly listed venues (BR-005: approved + active subscription)."""
+    from apps.reviews.models import Review
+
     clamped_limit = max(1, min(int(limit), 100))
     clamped_offset = max(0, int(offset))
-    qs = Venue.objects.public().order_by("name", "id")
+
+    visible_reviews_sub = Review.objects.filter(
+        booking__venue_id=OuterRef("pk"),
+        is_visible=True,
+    ).values("booking__venue_id")
+
+    qs = (
+        Venue.objects.public()
+        .annotate(
+            _avg_rating=Subquery(
+                visible_reviews_sub.annotate(avg=Avg("rating")).values("avg")[:1],
+                output_field=FloatField(),
+            ),
+            review_count=Coalesce(
+                Subquery(
+                    visible_reviews_sub.annotate(cnt=Count("id")).values("cnt")[:1],
+                    output_field=IntegerField(),
+                ),
+                0,
+            ),
+        )
+        .order_by("name", "id")
+    )
     if city:
         qs = qs.filter(city__iexact=city.strip())
     if venue_type:
         qs = qs.filter(venue_type=venue_type.strip().upper())
-    return list(qs[clamped_offset : clamped_offset + clamped_limit])
+
+    venues = list(qs[clamped_offset : clamped_offset + clamped_limit])
+    for venue in venues:
+        avg_raw = getattr(venue, "_avg_rating", None)
+        count_val = int(getattr(venue, "review_count", 0) or 0)
+        venue.review_count = count_val
+        venue.average_rating = (
+            round(float(avg_raw), 1) if avg_raw is not None and count_val > 0 else None
+        )
+    return venues
 
 
 def get_public_venue_by_slug(slug: str) -> dict[str, Any]:
@@ -287,6 +322,78 @@ def update_venue_for_owner(
         transaction.on_commit(lambda: invalidate_venue_cache(vid, vslug))
 
     return venue
+
+
+def replace_owner_operating_hours(
+    user: Any,
+    venue_id: int,
+    items: list[dict[str, Any]],
+) -> list[OperatingHours]:
+    """Replace a venue's weekly operating hours atomically (MIZBAN-65).
+
+    Invariants:
+    - Role/IDOR check: caller must be the venue owner or an admin.
+    - Each item must have weekday in 0..6 (no duplicates), open_time and close_time
+      (cross-midnight windows where close_time <= open_time are valid).
+    - Runs inside transaction.atomic() with select_for_update() on Venue.
+    - Invalidates venue metadata cache via transaction.on_commit().
+    """
+    if not (user.is_staff or user.role in (UserRole.VENUE_OWNER, UserRole.ADMIN)):
+        raise PermissionDenied("Only venue owners or admins can update operating hours.")
+
+    seen_weekdays: set[int] = set()
+    normalized: list[tuple[int, time, time]] = []
+    for entry in items:
+        weekday = entry.get("weekday")
+        open_time_val = entry.get("open_time")
+        close_time_val = entry.get("close_time")
+
+        if isinstance(weekday, bool) or not isinstance(weekday, int) or not (0 <= weekday <= 6):
+            raise DjangoValidationError({"weekday": "Weekday must be an integer between 0 and 6."})
+        if weekday in seen_weekdays:
+            raise DjangoValidationError({"weekday": f"Duplicate weekday {weekday} is not allowed."})
+        if not isinstance(open_time_val, time) or not isinstance(close_time_val, time):
+            raise DjangoValidationError(
+                {"open_time": "open_time and close_time must be valid time values."}
+            )
+        seen_weekdays.add(weekday)
+        normalized.append((weekday, open_time_val, close_time_val))
+
+    normalized.sort(key=lambda row: row[0])
+
+    with transaction.atomic():
+        venue = Venue.objects.select_for_update().filter(id=venue_id).first()
+        if not venue:
+            raise Http404("Venue not found.")
+
+        if venue.owner_id != user.id and not (user.is_staff or user.role == UserRole.ADMIN):
+            raise PermissionDenied("You do not own this venue.")
+
+        OperatingHours.objects.filter(venue=venue).delete()
+        if normalized:
+            OperatingHours.objects.bulk_create(
+                [
+                    OperatingHours(
+                        venue=venue,
+                        weekday=weekday,
+                        open_time=open_time_val,
+                        close_time=close_time_val,
+                    )
+                    for weekday, open_time_val, close_time_val in normalized
+                ]
+            )
+
+        result = list(OperatingHours.objects.filter(venue=venue).order_by("weekday"))
+        vid, vslug = venue.id, venue.slug
+        transaction.on_commit(lambda: invalidate_venue_cache(vid, vslug))
+
+    logger.info(
+        "Updated operating hours for venue id=%s (%s open days) by user id=%s",
+        vid,
+        len(result),
+        user.id,
+    )
+    return result
 
 
 def submit_venue_for_review(user: Any, venue_id: int) -> Venue:
