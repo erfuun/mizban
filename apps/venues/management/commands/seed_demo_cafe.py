@@ -7,7 +7,7 @@ subscription plans, and realistic completed-booking customer reviews.
 """
 from __future__ import annotations
 
-from datetime import datetime, time, timedelta, timezone as dt_timezone
+from datetime import UTC, datetime, time, timedelta
 from pathlib import Path
 
 from django.conf import settings
@@ -67,7 +67,10 @@ DEMO_REVIEWS = [
         "میز ۱ (پنجره جلو)",
         14,
         5,
-        "فضای سالن اصلی با کاشی‌های فیروزه‌ای فوق‌العاده دلنشین بود. نور طبیعی کنار پنجره و انتخاب دقیق میز از روی تور ۳۶۰ درجه خیلی تجربه خوبی ساخت.",
+        (
+            "فضای سالن اصلی با کاشی‌های فیروزه‌ای فوق‌العاده دلنشین بود. "
+            "نور طبیعی کنار پنجره و انتخاب دقیق میز از روی تور ۳۶۰ درجه خیلی تجربه خوبی ساخت."
+        ),
         "گل‌آرایی میز",
     ),
     (
@@ -83,7 +86,10 @@ DEMO_REVIEWS = [
         "میز ۱۲ (غرفه VIP)",
         7,
         5,
-        "برای جشن تولد غرفه VIP را رزرو کردیم؛ کیک و چیدمان میز دقیقاً سر ساعت آماده بود و فضای نیمه‌خصوصی آرامش خیلی خوبی داشت.",
+        (
+            "برای جشن تولد غرفه VIP را رزرو کردیم؛ کیک و چیدمان میز دقیقاً سر ساعت آماده بود "
+            "و فضای نیمه‌خصوصی آرامش خیلی خوبی داشت."
+        ),
         "کیک کوچک تولد",
     ),
     (
@@ -287,7 +293,7 @@ class Command(BaseCommand):
                 addons_by_title[title] = addon
 
             # Seed realistic completed bookings + reviews (idempotent per customer+table)
-            now_utc = datetime.now(dt_timezone.utc)
+            now_utc = datetime.now(UTC)
             for cust_phone, table_number, days_ago, rating, comment_text, addon_title in DEMO_REVIEWS:
                 customer, _ = User.objects.get_or_create(
                     phone=cust_phone,

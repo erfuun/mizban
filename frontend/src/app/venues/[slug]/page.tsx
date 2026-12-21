@@ -41,7 +41,6 @@ export default async function VenueDetailPage({
     ? Math.min(100, Math.max(20, parsedLimit))
     : 20;
 
-  let venue;
   let spaces: SpaceOut[] = [];
   let spacesError = false;
 
@@ -57,7 +56,7 @@ export default async function VenueDetailPage({
     }
     throw err;
   }
-  venue = venueResult.value;
+  const venue = venueResult.value;
 
   if (spacesResult.status === "fulfilled") {
     spaces = spacesResult.value;

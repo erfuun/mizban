@@ -121,26 +121,32 @@ export default function MyBookingsPage() {
     let active = true;
     const targetUserId = user.id;
     receiptRequestIdRef.current += 1;
-    setBookings([]);
-    setWallet(null);
-    setReviewsByBookingId({});
-    setHasMoreBookings(false);
-    setReviewsOffset(0);
-    setHasMoreReviews(false);
-    setSelectedBookingId(null);
-    setReceipt(null);
-    setReceiptError(null);
-    setRefreshError(null);
-    setLoadError(null);
-    setLoadedUserId(null);
 
-    Promise.all([
-      listMyBookings({ limit: BOOKINGS_PAGE_SIZE, offset: 0 }),
-      getMyWallet(),
-      listMyReviews({ limit: REVIEWS_PAGE_SIZE, offset: 0 }).catch(() => [] as ReviewMineOut[]),
-    ])
-      .then(([bookingList, walletData, myReviews]) => {
-        if (!active) return;
+    void Promise.resolve()
+      .then(() => {
+        if (!active) return null;
+        setBookings([]);
+        setWallet(null);
+        setReviewsByBookingId({});
+        setHasMoreBookings(false);
+        setReviewsOffset(0);
+        setHasMoreReviews(false);
+        setSelectedBookingId(null);
+        setReceipt(null);
+        setReceiptError(null);
+        setRefreshError(null);
+        setLoadError(null);
+        setLoadedUserId(null);
+
+        return Promise.all([
+          listMyBookings({ limit: BOOKINGS_PAGE_SIZE, offset: 0 }),
+          getMyWallet(),
+          listMyReviews({ limit: REVIEWS_PAGE_SIZE, offset: 0 }).catch(() => [] as ReviewMineOut[]),
+        ]);
+      })
+      .then((results) => {
+        if (!active || results === null) return;
+        const [bookingList, walletData, myReviews] = results;
         const reviewMap: Record<number, ReviewMineOut> = {};
         for (const r of myReviews) {
           reviewMap[r.booking_id] = r;
