@@ -8,6 +8,7 @@ import hashlib
 import json
 import logging
 import re
+import time
 
 import pytest
 from django.contrib.auth import get_user_model
@@ -267,7 +268,12 @@ def test_otp_expired_code_returns_otp_expired_without_sleeping(client):
     assert req.status_code == 200
     code = get_sms_sender().last_code_for(phone)
 
-    # Verify runs after the 1ms Redis PX TTL expires (no sleep() needed)
+    # Wait briefly for the 1ms Redis PX TTL to expire on fast CI runners
+    redis_client = get_redis_client()
+    deadline = time.monotonic() + 0.5
+    while redis_client.exists(otp_redis_key(phone)) and time.monotonic() < deadline:
+        time.sleep(0.005)
+
     verify = client.post(
         "/api/v1/auth/otp/verify/",
         data=json.dumps({"phone": phone, "code": code}),
