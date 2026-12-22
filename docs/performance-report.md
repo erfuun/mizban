@@ -53,11 +53,33 @@
 | رقابت ۱۰-طرفه لایه سرویس (۱۰ راند) | 100 | 10 (دقیقا ۱ برنده/راند) | 90 | 0 | 100.76 | 143.12 | 149.38 |
 | رقابت ۵-طرفه لایه HTTP API (۱۰ راند) | 50 | 10 (HTTP 201) | 40 (HTTP 409) | 0 | 73.69 | 421.47 | 432.80 |
 | ۵ میز مجزا به صورت موازی | 5 | 5 (۱۰۰٪ موفق) | 0 | 0 | 44.97 | 57.39 | 57.39 |
+| **انفجار ۱۰۰ درخواستی تک‌اسلات (`NFR-15` / `TC-01`، ۱۰ راند × ۱۰۰ درخواست، ۵۰ کارگر هم‌زمان)** | **1,000** | **10 (دقیقا ۱ برنده/راند)** | **990 (دقیقا ۹۹ تعارض/راند)** | **0** | **579.00** | **775.51** | **923.96** |
 
+- **اثبات `NFR-15` و `TC-01` (تست `test_100_requests_single_slot_burst_exactly_one_winner_and_99_conflicts`):** در ۱۰ اجرای متوالی روی `postgres:16-alpine` (با `MIZBAN_CONCURRENCY_ROUNDS=10` و `ThreadPoolExecutor(max_workers=50)` + `threading.Barrier(50)` بدون عبور از سقف پیش‌فرض `max_connections=100`)، در هر ۱۰ راند دقیقا `1` برنده، `99` تعارض `SLOT_ALREADY_RESERVED`، `0` خطای پیش‌بینی‌نشده، `0` Deadlock و دقیقا `1` ردیف فعال در دیتابیس ثبت شد (`p90=703.21 ms`، `p95=775.51 ms`، `p99=863.88 ms`، `max=923.96 ms` — تماما زیر سقف `1000 ms`).
 - **تضمین نبود Deadlock:** مسیر قفل تک‌میز همیشه قفل انحصاری را روی یک ردیف `TablePin` می‌گیرد (`select_for_update()`) و تماس‌های درگاه پرداخت هرگز داخل `transaction.atomic()` اجرا نمی‌شوند (`ARCH-001` و `ARCH-002`).
 - **سیاست تایم‌اوت در `config/settings/base.py`:** `lock_timeout=5000` (۵ ثانیه) و `statement_timeout=10000` (۱۰ ثانیه) روی اتصال PostgreSQL فعال است.
 
-## ۵. راهنمای بازاجرا روی PostgreSQL یا محیط Staging
+## ۵. تست بار ۵۰ کاربر هم‌زمان و مصرف منابع (`NFR-10` / `NFR-11`)
+
+اسکریپت `scripts/load_test.py` (بدون وابستگی جدید؛ مبتنی بر `concurrent.futures`، `threading.Barrier`، `tracemalloc` و متریک‌های RSS/CPU سیستم‌عامل) با ۵۰ کارگر هم‌زمان روی `postgres:16-alpine` و `redis:8` اجرا شد (`2026-12-22T20:16:26Z`، Python `3.14.7`، Django `5.2.20`، `Windows-11-10.0.26300-SP0`):
+
+| سناریو (۵۰ کارگر هم‌زمان) | نتیجه | p50 (ms) | p95 (ms) | p99 (ms) | max (ms) | هدف `NFR-10` |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: |
+| `GET /api/v1/healthz` | 50/50 OK | 299.22 | 380.72 | 397.10 | 397.10 | `p95 < 500 ms` (قبول) |
+| `GET /api/v1/venues/` (۲۵ مکان فعال، `BR-07`) | 50/50 OK | 639.63 | 963.96 | 1040.21 | 1040.21 | `p95 < 500 ms` (تک‌پردازه با GIL) |
+| `GET /api/v1/scheduling/venues/{id}/slots` (بدون کش، `ARCH-004`) | 50/50 OK | 474.79 | 704.05 | 798.74 | 798.74 | `p95 < 500 ms` (تک‌پردازه با GIL) |
+| `create_booking_lock()` (رقابت ۵۰-طرفه روی یک اسلات) | 1 برنده / 49 تعارض / 0 خطا | 728.80 | 1021.18 | 1047.50 | 1047.50 | `p95 < 1000 ms` (تک‌پردازه با GIL) |
+
+### مصرف منابع و اندازه ایمیج داکر (`NFR-11`)
+
+- **حافظه پشته پایتون (`tracemalloc`):** جاری `10,544.98 KiB`، اوج `12,544.75 KiB` (`12.251 MiB`)
+- **حافظه فیزیکی پردازه (Process RSS):** جاری `129.062 MiB`، اوج `140.363 MiB`
+- **زمان CPU در برابر زمان واقعی:** `cpu=4.375s` در `wall=4.675s` (میانگین `93.6%` اشغال یک هسته)
+- **توضیح فنی درباره GIL در تست تک‌پردازه:** اسکریپت `scripts/load_test.py` هر ۵۰ نخ را داخل یک پردازه CPython همراه با ردیابی `tracemalloc` اجرا می‌کند؛ بنابراین صف‌شدن روی GIL تاخیر p95 را نسبت به استقرار واقعی Gunicorn (`--workers 3` چندپردازه‌ای) افزایش می‌دهد. در اجرای تک‌کاربر بدون صف GIL (بخش ۲)، `p95` مسیرهای خواندنی بین `2.5 ms` تا `13.2 ms` است.
+- **اندازه ایمیج Docker بک‌اند (`NFR-11`، هدف `< 200 MB`):** ایمیج `mizban-backend:bench` از روی `Dockerfile` پروژه (`python:3.14-slim` + `libmagic1` + `uv sync --frozen --no-dev`) با Docker `29.9.2` ساخته و اندازه‌گیری شد:
+  - **`mizban-backend:bench`: `176 MB`** (قبول — کمتر از سقف `200 MB`)
+
+## ۶. راهنمای بازاجرا روی PostgreSQL یا محیط Staging
 
 برای تکرار بنچمارک در محیط محلی (حالت پیش‌فرض SQLite در حافظه):
 
@@ -79,9 +101,26 @@ $env:REDIS_URL = "redis://localhost:6379/0"
 uv run python scripts/benchmark_perf.py --use-live-db
 ```
 
-برای تکرار تست رقابت رزرو روی PostgreSQL:
+برای تکرار تست رقابت رزرو و اثبات ۱۰-رانده `NFR-15` روی PostgreSQL:
 
 ```powershell
 $env:DATABASE_URL = "postgres://<user>:<password>@localhost:5432/mizban"
-uv run pytest apps/bookings/tests/test_booking_race.py apps/bookings/tests/test_concurrency_spike.py -q
+$env:MIZBAN_CONCURRENCY_ROUNDS = "10"
+uv run pytest -v -s apps/bookings/tests/test_booking_race.py apps/bookings/tests/test_concurrency_spike.py
+```
+
+برای اجرای تست بار ۵۰ کاربر هم‌زمان (`NFR-10` / `NFR-11`):
+
+```powershell
+$env:DATABASE_URL = "postgres://<user>:<password>@localhost:5432/mizban"
+$env:REDIS_URL = "redis://localhost:6379/0"
+uv run python scripts/load_test.py --use-live-db
+```
+
+برای بررسی اندازه ایمیج Docker و مصرف منابع لحظه‌ای کانتینرها (برای ثبت اسکرین‌شات تحویل):
+
+```powershell
+docker build -t mizban-backend:bench .
+docker images mizban-backend:bench --format "{{.Repository}}:{{.Tag}} {{.Size}}"
+docker stats --no-stream
 ```
