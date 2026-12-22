@@ -48,6 +48,13 @@ import {
 } from "@/lib/jalali";
 import { formatToman } from "@/lib/panorama";
 
+export interface PreselectedSlotParams {
+  slotDate: string;
+  slotStartIso: string;
+  slotEndIso: string;
+  slotLabel: string;
+}
+
 export interface BookingFlowProps {
   venueId: number;
   venueName: string;
@@ -61,6 +68,8 @@ export interface BookingFlowProps {
   onChangeTable?: () => void;
   onStepChange?: (step: BookingStep) => void;
   initialResume?: BookingResumeParams | null;
+  preselectedDate?: string | null;
+  preselectedSlot?: PreselectedSlotParams | null;
 }
 
 function getTehranTimeHhMm(isoUtc: string): string {
@@ -96,13 +105,15 @@ export function BookingFlow({
   onChangeTable,
   onStepChange,
   initialResume = null,
+  preselectedDate = null,
+  preselectedSlot = null,
 }: BookingFlowProps) {
   const router = useRouter();
   const { user, loading: authLoading } = useAuth();
   const [state, dispatch] = useReducer(
     bookingReducer,
-    { pinId: selectedPin.id, resume: initialResume },
-    ({ pinId, resume }) => {
+    { pinId: selectedPin.id, resume: initialResume, preselected: preselectedSlot },
+    ({ pinId, resume, preselected }) => {
       let next = bookingReducer(INITIAL_BOOKING_STATE, { type: "START" });
       next = bookingReducer(next, { type: "SELECT_TABLE", tablePinId: pinId });
       if (resume && resume.pinId === pinId) {
@@ -118,6 +129,13 @@ export function BookingFlow({
         if (resume.step === "review") {
           next = bookingReducer(next, { type: "PROCEED_TO_REVIEW" });
         }
+      } else if (preselected) {
+        next = bookingReducer(next, {
+          type: "SELECT_SLOT",
+          slotDate: preselected.slotDate,
+          slotStartIso: preselected.slotStartIso,
+          slotEndIso: preselected.slotEndIso,
+        });
       }
       return next;
     }
@@ -129,7 +147,7 @@ export function BookingFlow({
   );
 
   const [activeDate, setActiveDate] = useState<string>(
-    () => initialResume?.slotDate ?? getTehranDateIso(1)
+    () => initialResume?.slotDate ?? preselectedSlot?.slotDate ?? preselectedDate ?? getTehranDateIso(1)
   );
   const [slotsRefreshNonce, setSlotsRefreshNonce] = useState(0);
   const currentRequestKey = `${activeDate}:${selectedPin.id}:${slotsRefreshNonce}`;
@@ -144,7 +162,7 @@ export function BookingFlow({
   });
   const [slotConflictNotice, setSlotConflictNotice] = useState<string | null>(null);
   const [selectedSlotLabel, setSelectedSlotLabel] = useState<string | null>(
-    () => initialResume?.slotLabel ?? null
+    () => initialResume?.slotLabel ?? preselectedSlot?.slotLabel ?? null
   );
 
   const [submittingLock, setSubmittingLock] = useState(false);
