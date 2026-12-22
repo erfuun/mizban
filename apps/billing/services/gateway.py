@@ -8,6 +8,10 @@ Task T-020 (PH-05 / WS-BILLING-WALLET / ARCH-005):
 """
 from __future__ import annotations
 
+import json
+import logging
+import urllib.error
+import urllib.request
 import uuid
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
@@ -16,7 +20,9 @@ from urllib.parse import urlencode
 
 from django.conf import settings
 
-from core.exceptions import PaymentGatewayTimeoutError
+from core.exceptions import PaymentGatewayError, PaymentGatewayTimeoutError
+
+logger = logging.getLogger(__name__)
 
 
 @dataclass(frozen=True)
@@ -258,8 +264,261 @@ class SandboxGatewayAdapter(PaymentGatewayAdapter):
         return ""
 
 
+def _mask_card_pan(raw_pan: Any) -> str:
+    """Return a safely masked card PAN string without exposing full card numbers."""
+    pan = str(raw_pan or "").strip()
+    if not pan:
+        return ""
+    if "*" in pan:
+        return pan
+    digits = "".join(ch for ch in pan if ch.isdigit())
+    if len(digits) >= 10:
+        return f"{digits[:6]}******{digits[-4:]}"
+    return "****"
+
+
+def _extract_zarinpal_error(payload: dict[str, Any]) -> tuple[str, str]:
+    """Extract (code, message) from a Zarinpal v4 response without leaking sensitive fields."""
+    errors = payload.get("errors")
+    if isinstance(errors, dict) and errors:
+        code = str(errors.get("code", ""))
+        message = str(errors.get("message") or "Zarinpal gateway rejected the request.")
+        return code, message
+    data = payload.get("data")
+    if isinstance(data, dict) and data:
+        code = str(data.get("code", ""))
+        message = str(data.get("message") or "Zarinpal gateway rejected the request.")
+        return code, message
+    return "", "Zarinpal gateway returned an unexpected response."
+
+
+class ZarinpalGatewayAdapter(PaymentGatewayAdapter):
+    """Zarinpal REST v4 Iranian payment gateway adapter (T-020 / ARCH-005).
+
+    Supports both Zarinpal sandbox and production endpoints controlled by
+    ``settings.ZARINPAL_SANDBOX``. Amounts are sent as integer Toman with
+    ``currency="IRT"`` (never floats, never mutated).
+    """
+
+    PRODUCTION_API_BASE = "https://payment.zarinpal.com/pg/v4/payment"
+    PRODUCTION_STARTPAY_BASE = "https://payment.zarinpal.com/pg/StartPay"
+    SANDBOX_API_BASE = "https://sandbox.zarinpal.com/pg/v4/payment"
+    SANDBOX_STARTPAY_BASE = "https://sandbox.zarinpal.com/pg/StartPay"
+    DEFAULT_TIMEOUT_SECONDS = 10.0
+
+    def __init__(
+        self,
+        *,
+        merchant_id: str | None = None,
+        sandbox: bool | None = None,
+        timeout: float | None = None,
+    ) -> None:
+        self._merchant_id = merchant_id
+        self._sandbox = sandbox
+        self._timeout = timeout
+
+    def _get_merchant_id(self) -> str:
+        raw = self._merchant_id if self._merchant_id is not None else getattr(settings, "ZARINPAL_MERCHANT_ID", "")
+        merchant_id = str(raw or "").strip()
+        if not merchant_id:
+            raise PaymentGatewayError("Zarinpal merchant ID is not configured (ZARINPAL_MERCHANT_ID is missing).")
+        return merchant_id
+
+    def _is_sandbox(self) -> bool:
+        if self._sandbox is not None:
+            return bool(self._sandbox)
+        return bool(getattr(settings, "ZARINPAL_SANDBOX", True))
+
+    def _get_timeout(self) -> float:
+        if self._timeout is not None:
+            return float(self._timeout)
+        configured = getattr(settings, "PAYMENT_GATEWAY_TIMEOUT_SECONDS", self.DEFAULT_TIMEOUT_SECONDS)
+        return float(configured or self.DEFAULT_TIMEOUT_SECONDS)
+
+    def _api_base(self) -> str:
+        return self.SANDBOX_API_BASE if self._is_sandbox() else self.PRODUCTION_API_BASE
+
+    def _startpay_base(self) -> str:
+        return self.SANDBOX_STARTPAY_BASE if self._is_sandbox() else self.PRODUCTION_STARTPAY_BASE
+
+    @staticmethod
+    def _validate_amount_toman(amount_toman: int) -> int:
+        if isinstance(amount_toman, bool) or not isinstance(amount_toman, int) or amount_toman <= 0:
+            raise ValueError("amount_toman must be a positive integer.")
+        return amount_toman
+
+    def _post_json(self, endpoint: str, payload: dict[str, Any], *, operation: str) -> dict[str, Any]:
+        url = f"{self._api_base()}/{endpoint}"
+        body_bytes = json.dumps(payload).encode("utf-8")
+        req = urllib.request.Request(
+            url,
+            data=body_bytes,
+            method="POST",
+            headers={
+                "Content-Type": "application/json",
+                "Accept": "application/json",
+            },
+        )
+        timeout = self._get_timeout()
+        try:
+            with urllib.request.urlopen(req, timeout=timeout) as resp:
+                raw_body = resp.read().decode("utf-8", errors="replace")
+        except urllib.error.HTTPError as exc:
+            err_body = exc.read().decode("utf-8", errors="replace")
+            if exc.code < 500:
+                try:
+                    parsed_err = json.loads(err_body)
+                    if isinstance(parsed_err, dict) and ("errors" in parsed_err or "data" in parsed_err):
+                        return parsed_err
+                except json.JSONDecodeError:
+                    pass
+            logger.warning("Zarinpal gateway %s HTTP error status=%s", operation, exc.code)
+            raise PaymentGatewayError(f"Zarinpal gateway {operation} failed with HTTP {exc.code}.") from exc
+        except TimeoutError as exc:
+            logger.warning("Zarinpal gateway %s timed out after %ss", operation, timeout)
+            raise PaymentGatewayTimeoutError(f"Zarinpal gateway {operation} timed out.") from exc
+        except urllib.error.URLError as exc:
+            if isinstance(exc.reason, TimeoutError):
+                logger.warning("Zarinpal gateway %s timed out after %ss", operation, timeout)
+                raise PaymentGatewayTimeoutError(f"Zarinpal gateway {operation} timed out.") from exc
+            logger.warning("Zarinpal gateway %s network error: %s", operation, type(exc).__name__)
+            raise PaymentGatewayError(f"Zarinpal gateway {operation} network error.") from exc
+        except OSError as exc:
+            logger.warning("Zarinpal gateway %s transport error: %s", operation, type(exc).__name__)
+            raise PaymentGatewayError(f"Zarinpal gateway {operation} transport error.") from exc
+
+        try:
+            parsed = json.loads(raw_body)
+        except json.JSONDecodeError as exc:
+            logger.warning("Zarinpal gateway %s returned invalid JSON", operation)
+            raise PaymentGatewayError(f"Zarinpal gateway {operation} returned invalid JSON.") from exc
+
+        if not isinstance(parsed, dict):
+            logger.warning("Zarinpal gateway %s returned non-object JSON", operation)
+            raise PaymentGatewayError(f"Zarinpal gateway {operation} returned unexpected JSON structure.")
+        return parsed
+
+    def initiate(self, request: PaymentInitiateRequest) -> PaymentInitiateResult:
+        """Initiate a Zarinpal v4 payment session in IRT (Toman)."""
+        merchant_id = self._get_merchant_id()
+        amount_toman = self._validate_amount_toman(request.amount_toman)
+
+        payload: dict[str, Any] = {
+            "merchant_id": merchant_id,
+            "amount": amount_toman,
+            "currency": "IRT",
+            "callback_url": request.callback_url,
+            "description": request.description or f"Miz Ban payment #{request.order_id}",
+        }
+        metadata: dict[str, str] = {}
+        if request.customer_phone:
+            metadata["mobile"] = request.customer_phone
+        if request.customer_email:
+            metadata["email"] = request.customer_email
+        if request.order_id:
+            metadata["order_id"] = str(request.order_id)
+        if metadata:
+            payload["metadata"] = metadata
+
+        response = self._post_json("request.json", payload, operation="initiate")
+        data = response.get("data")
+        if isinstance(data, dict) and data.get("code") == 100:
+            authority = str(data.get("authority") or "").strip()
+            if not authority:
+                return PaymentInitiateResult(
+                    success=False,
+                    authority="",
+                    redirect_url="",
+                    raw_status="100",
+                    error_message="Zarinpal gateway returned code 100 without an authority token.",
+                )
+            return PaymentInitiateResult(
+                success=True,
+                authority=authority,
+                redirect_url=f"{self._startpay_base()}/{authority}",
+                raw_status="100",
+                error_message="",
+            )
+
+        err_code, err_msg = _extract_zarinpal_error(response)
+        logger.warning("Zarinpal initiate rejected with code=%s", err_code or "unknown")
+        return PaymentInitiateResult(
+            success=False,
+            authority="",
+            redirect_url="",
+            raw_status=err_code,
+            error_message=err_msg,
+        )
+
+    def verify(self, request: PaymentVerifyRequest) -> PaymentVerifyResult:
+        """Verify a Zarinpal v4 transaction server-to-server using stored amount_toman."""
+        merchant_id = self._get_merchant_id()
+        amount_toman = self._validate_amount_toman(request.amount_toman)
+        authority = str(request.authority or "").strip()
+        if not authority:
+            return PaymentVerifyResult(
+                success=False,
+                status="FAILED",
+                raw_status="",
+                error_message="Missing payment authority.",
+            )
+
+        payload = {
+            "merchant_id": merchant_id,
+            "amount": amount_toman,
+            "authority": authority,
+        }
+        response = self._post_json("verify.json", payload, operation="verify")
+        data = response.get("data")
+        if isinstance(data, dict):
+            code = data.get("code")
+            if code in (100, 101):
+                tracking_code = str(data.get("ref_id") or "").strip()
+                card_pan_masked = _mask_card_pan(data.get("card_pan"))
+                return PaymentVerifyResult(
+                    success=True,
+                    status="SUCCESS" if code == 100 else "ALREADY_VERIFIED",
+                    tracking_code=tracking_code,
+                    card_pan_masked=card_pan_masked,
+                    amount_toman=amount_toman,
+                    raw_status=str(code),
+                    error_message="",
+                )
+
+        err_code, err_msg = _extract_zarinpal_error(response)
+        logger.warning("Zarinpal verify rejected with code=%s", err_code or "unknown")
+        return PaymentVerifyResult(
+            success=False,
+            status="FAILED",
+            raw_status=err_code,
+            error_message=err_msg,
+        )
+
+    def get_status(self, authority: str) -> PaymentStatusResult:
+        """Query transaction status from Zarinpal v4 inquiry endpoint."""
+        merchant_id = self._get_merchant_id()
+        response = self._post_json(
+            "inquiry.json",
+            {"merchant_id": merchant_id, "authority": str(authority or "").strip()},
+            operation="inquiry",
+        )
+        data = response.get("data")
+        if isinstance(data, dict) and data.get("code") == 100:
+            return PaymentStatusResult(status=str(data.get("status") or "UNKNOWN"))
+        return PaymentStatusResult(status="UNKNOWN")
+
+    def extract_reference(self, callback_params: dict[str, Any]) -> str:
+        """Extract Zarinpal Authority token from incoming callback parameters."""
+        for key in ("Authority", "authority", "provider_reference", "reference"):
+            val = callback_params.get(key)
+            if val is not None and str(val).strip():
+                return str(val).strip()
+        return ""
+
+
 _GATEWAY_REGISTRY: dict[str, type[PaymentGatewayAdapter]] = {
     "sandbox": SandboxGatewayAdapter,
+    "zarinpal": ZarinpalGatewayAdapter,
 }
 
 _GATEWAY_INSTANCES: dict[str, PaymentGatewayAdapter] = {}
