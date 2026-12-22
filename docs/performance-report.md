@@ -124,3 +124,27 @@ docker build -t mizban-backend:bench .
 docker images mizban-backend:bench --format "{{.Repository}}:{{.Tag}} {{.Size}}"
 docker stats --no-stream
 ```
+
+## ۷. تصویر مصرف منابع کانتینر (Docker Stats)
+
+برای ثبت مصرف منابع واقعی در زمان اجرا (`NFR-11`)، ایمیج بک‌اند با تگ `mizban-backend:stats` از روی `Dockerfile` پروژه روی Docker Engine `28.0.0` ساخته شد و سه کانتینر `web` (Gunicorn با ۳ ورکر)، `db` (`postgres:16-alpine`) و `redis` (`redis:8`) روی شبکه ایزوله بالا آمدند. پس از تایید سلامت سرویس (`GET /api/v1/healthz` با پاسخ `200 {"status": "ok", "db": true, "redis": true}`)، خروجی زیر مستقیما ثبت شد و سپس کانتینرها و ایمیج موقت پاک‌سازی شدند.
+
+خروجی واقعی `docker stats --no-stream --format "table {{.Name}}\t{{.CPUPerc}}\t{{.MemUsage}}\t{{.MemPerc}}\t{{.PIDs}}"`:
+
+```text
+NAME                 CPU %     MEM USAGE / LIMIT     MEM %     PIDS
+mizban-stats-web     0.02%     229.1MiB / 7.391GiB   3.03%     5
+mizban-stats-db      0.05%     32.78MiB / 7.391GiB   0.43%     7
+mizban-stats-redis   0.20%     7.539MiB / 7.391GiB   0.10%     6
+```
+
+خروجی واقعی `docker images mizban-backend:stats`:
+
+```text
+IMAGE                  ID             DISK USAGE   CONTENT SIZE   EXTRA
+mizban-backend:stats   124e9618d701        173MB             0B
+```
+
+- **مجموع حافظه سه کانتینر در حالت آماده به کار:** حدود `269.4 MiB` (`229.1 MiB` برای بک‌اند با ۳ ورکر Gunicorn، `32.78 MiB` برای PostgreSQL 16 و `7.539 MiB` برای Redis 8).
+- **حجم ایمیج بک‌اند:** `173 MB` (کمتر از سقف `200 MB` تعریف‌شده در `NFR-11`).
+
