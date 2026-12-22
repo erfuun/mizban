@@ -124,16 +124,20 @@ export function VenuePanoramaExplorer({
   const effectiveResume = initialResume ?? resolvedResume;
 
   useEffect(() => {
+    let active = true;
     if (rawResumePinId === null || initialResume !== null) {
-      setResolvedResume(null);
-      setResumeNotFoundError(null);
-      return;
+      void Promise.resolve().then(() => {
+        if (!active) return;
+        setResolvedResume(null);
+        setResumeNotFoundError(null);
+      });
+      return () => {
+        active = false;
+      };
     }
     if (spacesLoadError) {
       return;
     }
-
-    let active = true;
     const otherSpaces = spacesList.filter((s) => s.id !== initialSpaceId);
 
     async function searchSpacesForResumePin() {
@@ -210,17 +214,21 @@ export function VenuePanoramaExplorer({
     if (!activeDetailsPin) return;
     const pinId = activeDetailsPin.id;
     let active = true;
-    setTableReviewsState({
-      pinId,
-      data: null,
-      loading: true,
-      loadingMore: false,
-      error: null,
-    });
 
-    listTableReviews(pinId, { limit: TABLE_REVIEWS_PAGE_SIZE, offset: 0 })
+    void Promise.resolve()
+      .then(() => {
+        if (!active) return null;
+        setTableReviewsState({
+          pinId,
+          data: null,
+          loading: true,
+          loadingMore: false,
+          error: null,
+        });
+        return listTableReviews(pinId, { limit: TABLE_REVIEWS_PAGE_SIZE, offset: 0 });
+      })
       .then((data) => {
-        if (!active) return;
+        if (!active || data === null) return;
         setTableReviewsState({
           pinId,
           data,

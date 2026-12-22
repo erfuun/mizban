@@ -1,4 +1,6 @@
 """Root URL configuration: Django Admin plus the versioned Ninja API."""
+import mimetypes
+
 from django.conf import settings
 from django.conf.urls.static import static
 from django.contrib import admin
@@ -6,12 +8,10 @@ from django.core.files.storage import default_storage
 from django.http import FileResponse, Http404
 from django.urls import include, path, re_path
 from django.views.static import serve
-import mimetypes
 
 from apps.billing.views import sandbox_pay_view
 
 from .api import api
-
 
 _MEDIA_CONTENT_TYPES = {
     ".webp": "image/webp",

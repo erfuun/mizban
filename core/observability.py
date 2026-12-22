@@ -201,7 +201,7 @@ def init_sentry(
             "queues": False,
         },
         "before_send": scrub_sentry_event,
-        "before_send_transaction": scrub_sentry_event,
+        "before_send_span": scrub_sentry_event,
     }
     if transport is not None:
         kwargs["transport"] = transport
