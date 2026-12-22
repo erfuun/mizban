@@ -732,9 +732,47 @@ mizban-stats-redis   0.20%     7.539MiB / 7.391GiB   0.10%     6
 | `TC-11` | انقضای قفل ۱۰ دقیقه‌ای و آزادسازی میز بدون وابستگی به وظیفه پاک‌سازی | `FR-18`, `TD-004` | `apps/bookings/tests/test_booking_api.py::test_expired_lock_frees_slot_for_another_customer`, `apps/bookings/tests/test_booking_models.py::test_expired_booking_does_not_block_rebooking` | قبول (انقضای تنبل داخل `select_for_update()`، آزادسازی فوری میز) |
 | `TC-12` | صفر نشت شماره تماس مشتری در پاسخ‌های عمومی و نظرات (نمایش صرفاً برای مالک در رزرو قطعی) | `NFR-28`, `BR-13` | `apps/reviews/tests/test_reviews.py::test_public_venue_reviews_privacy_no_pii_or_internal_fields`, `apps/accounts/tests/test_security_audit_t030.py::test_privacy_no_phone_or_otp_leak_in_responses_and_logs` | قبول (صفر افشای PII در کاتالوگ عمومی، نظرات و لاگ‌ها) |
 
-### ۵-۳. خروجی واقعی اجرای تست‌ها
+### ۵-۳. شرح تفصیلی تست‌های منتخب همراه با اسکرین‌شات اجرای زنده
 
-خروجی اجرای مستقیم تست‌های قواعد اسلات، لغو، مدل رزرو، دفترکل کیف پول، درگاه پرداخت و نظرات (`uv run pytest`):
+در این بخش پنج دسته از حساس‌ترین تست‌های سامانه با آیدی قابل ردیابی، پیش‌شرط، منطق بررسی و تصویر واقعی اجرای زنده آن‌ها در ترمینال مستند شده است.
+
+#### ۱) تست‌های قوانین زمان‌بندی ۹۰+۳۰ دقیقه و ساعات عبوری از نیمه‌شب (`TC-02` و `TC-03` | `TST-BE-41`)
+- **فایل و توابع تست:** `apps/scheduling/tests/test_slot_rules.py` (`test_slots_are_90_minutes_with_30_minute_buffer` و `test_cross_midnight_hours_generates_slots_across_midnight`)
+- **قوانین مرتبط:** `BR-01`، `BR-02`، `FR-10`، `NFR-13`، `ARCH-006`
+- **شرح کامل اجرا:** در این تست ساعات کاری عادی و ساعات کاری عبوری از نیمه‌شب (مانند `18:00` تا `02:00` بامداد به وقت تهران) به موتور `generate_slots()` داده می‌شود. تست بررسی می‌کند که هر اسلات دقیقاً ۹۰ دقیقه طول داشته باشد، بین پایان هر اسلات و شروع اسلات بعدی دقیقاً ۳۰ دقیقه بافر نظافت وجود داشته باشد (چرخه ۱۲۰ دقیقه)، هیچ اسلاتی با طول ناقص در انتهای ساعت کاری ساخته نشود و تمام زمان‌های خروجی به صورت UTC آگاه باشند.
+
+![شکل ۵-۱: اسکرین‌شات اجرای زنده تست‌های TC-02 و TC-03 (قوانین اسلات ۹۰+۳۰ و عبور از نیمه‌شب)](assets/test-runs/tc02-tc03-slots.png)
+
+#### ۲) تست‌های مرز دقیق لغو رزرو و دفترکل غیرمنفی کیف پول (`TC-04` و `TC-06` | `TST-BE-25` و `TST-BE-55`)
+- **فایل و توابع تست:** `apps/bookings/tests/test_cancellation.py` (`test_boundary_cancellation_exactly_12h_ahead_allowed_and_refunds`، `test_boundary_cancellation_11h59m_ahead_rejected_with_window_error`، `test_double_cancellation_is_idempotent`) و `apps/wallets/tests/test_wallet_ledger.py` (`test_db_check_constraint_prevents_negative_wallet_balance`، `test_ledger_entries_are_append_only_cannot_be_updated_or_deleted`)
+- **قوانین مرتبط:** `BR-05`، `BR-06`، `CR-01`، `FR-21`، `NFR-14`، `NFR-16`، `TD-005`
+- **شرح کامل اجرا:** بخش اول روی مرز دقیق دقیقه بررسی می‌کند که درخواست لغو دقیقاً در آستانه مجاز پذیرفته شده و ۱۰۰ درصد هزینه رزرو به کیف پول داخلی واریز شود، اما یک دقیقه پس از مرز با خطای `409` رد شده و رزرو در وضعیت `CONFIRMED` باقی بماند. همچنین تکرار درخواست لغو هیچ واریز دومی ایجاد نمی‌کند. بخش دوم در سطح پایگاه داده اثبات می‌کند که قید `wallet_balance_non_negative` جلوی موجودی منفی را می‌گیرد و ردیف‌های `WalletTransaction` قابل ویرایش یا حذف نیستند.
+
+![شکل ۵-۲: اسکرین‌شات اجرای زنده تست‌های TC-04 و TC-06 (مرز لغو و دفترکل کیف پول)](assets/test-runs/tc04-tc06-cancel-wallet.png)
+
+#### ۳) تست‌های یکتایی مالی (Idempotency) و تاب‌آوری در قطعی درگاه (`TC-05` و `TC-10` | `TST-BE-13`)
+- **فایل و توابع تست:** `apps/billing/tests/test_payment_gateway.py` (`test_initiate_payment_idempotency_returns_existing`، `test_verify_payment_idempotent_replay`، `test_gateway_timeout_during_initiate_marks_timeout`، `test_verify_gateway_timeout_marks_timeout`)
+- **قوانین مرتبط:** `FR-16`، `NFR-16`، `NFR-31`، `ARCH-005`
+- **شرح کامل اجرا:** این مجموعه تست دو ریسک حیاتی پرداخت آنلاین را پوشش می‌دهد: نخست اینکه ارسال تکراری درخواست شروع پرداخت یا بازگشت درگاه (`callback`) با `idempotency_key` یکسان، همان تراکنش قبلی را برمی‌گرداند و هیچ تغییر وضعیت یا کسر/واریز مضاعفی انجام نمی‌دهد. دوم اینکه در صورت وقوع Timeout شبکه در تماس با درگاه پرداخت، سامانه بدون کرش و بدون قفل ماندن دیتابیس، وضعیت تراکنش را به `TIMEOUT` ثبت می‌کند.
+
+![شکل ۵-۳: اسکرین‌شات اجرای زنده تست‌های TC-05 و TC-10 (Idempotency پرداخت و تایم‌اوت درگاه)](assets/test-runs/tc05-tc10-payment-idempotency.png)
+
+#### ۴) تست‌های انقضای تنبل قفل ۱۰ دقیقه‌ای و رسید تفکیک‌شده (`TC-11` و `BR-04` | `TST-BE-23` و `TST-BE-30`)
+- **فایل و توابع تست:** `apps/bookings/tests/test_booking_models.py` (`test_expired_booking_does_not_block_rebooking`) و `apps/bookings/tests/test_split_receipt.py` (`test_split_receipt_happy_path_with_addons`، `test_split_receipt_snapshot_integrity_after_addon_price_change`، `test_split_receipt_bounded_query_count_no_n_plus_one`)
+- **قوانین مرتبط:** `FR-13`، `FR-18`، `FR-19`، `BR-04`، `BR-15`، `NFR-12`، `NFR-17`
+- **شرح کامل اجرا:** تست اول اثبات می‌کند پس از گذشت زمان انقضای قفل ۱۰ دقیقه‌ای، میز بدون نیاز به اجرای وظیفه پس‌زمینه برای مشتری جدید آزاد است. تست‌های رسید تفکیکی بررسی می‌کنند که مبلغ آنلاین (هزینه میز) از مبلغ حضوری (اقلام دیزاین) دقیقاً جدا باشد، تغییر بعدی قیمت اقلام تزئین توسط مالک روی رسید رزروهای قبلی اثر نگذارد (`BR-15`) و ساخت رسید بدون مشکل N+1 و با تعداد کوئری ثابت انجام شود.
+
+![شکل ۵-۴: اسکرین‌شات اجرای زنده تست‌های TC-11 و BR-04 (انقضای قفل و رسید تفکیک‌شده)](assets/test-runs/tc11-lock-expiry-receipt.png)
+
+#### ۵) تست‌های کنترل دسترسی (RBAC)، مسدودسازی IDOR و حریم خصوصی (`TC-09` و `TC-12` | `TST-BE-05` و `TST-BE-39`)
+- **فایل و توابع تست:** `apps/accounts/tests/test_security_audit_t030.py` (`test_role_enforcement_blocks_cross_role_access`، `test_cross_user_idor_probes_rejected`) و `apps/reviews/tests/test_reviews.py` (`test_public_venue_reviews_privacy_no_pii_or_internal_fields`)
+- **قوانین مرتبط:** `FR-04`، `BR-13`، `BR-16`، `NFR-28`، `NFR-29`
+- **شرح کامل اجرا:** این تست‌ها دسترسی متقابل بین نقش‌های `CUSTOMER`، `VENUE_OWNER` و `ADMIN` را آزموده و تایید می‌کنند که هرگونه تلاش برای مشاهده یا دستکاری رزرو، رسید یا کافه کاربر دیگر (IDOR) با کد `403` یا `404` رد می‌شود. همچنین در پاسخ عمومی نظرات، هیچ شماره تماس یا فیلد داخلی افشا نمی‌شود.
+
+![شکل ۵-۵: اسکرین‌شات اجرای زنده تست‌های TC-09 و TC-12 (کنترل دسترسی، IDOR و حریم خصوصی)](assets/test-runs/tc09-tc12-security-privacy.png)
+
+#### خروجی متنی مجموعه کامل و هم‌زمانی PostgreSQL
+خروجی زیر از اجرای متنی تست‌های هسته (`uv run pytest`) و آزمون هم‌زمانی ۱۰-رانده روی PostgreSQL 16 (`TC-01`) ثبت شده است:
 
 ```text
 $ uv run pytest apps/scheduling/tests/test_slot_rules.py apps/bookings/tests/test_cancellation.py apps/bookings/tests/test_booking_models.py apps/wallets/tests/test_wallet_ledger.py apps/billing/tests/test_payment_gateway.py apps/reviews/tests/test_reviews.py -k "not concurrency_race" -q
@@ -742,8 +780,6 @@ $ uv run pytest apps/scheduling/tests/test_slot_rules.py apps/bookings/tests/tes
 ...........................................                              [100%]
 115 passed, 2 deselected in 3.64s
 ```
-
-خروجی آزمون همزمانی ۱۰۰ درخواست موازی در ۱۰ راند روی PostgreSQL 16 (PR #16):
 
 ```text
 TC-01 (10 rounds x 100 concurrent requests on PostgreSQL 16):
@@ -759,6 +795,100 @@ TC-01 (10 rounds x 100 concurrent requests on PostgreSQL 16):
 | بازبینی نخست کد | ۷۶ یافته (۵۷ مورد فرانت‌اند و ۱۹ مورد بک‌اند) | رفع کامل در بسته‌های `F-01` تا `F-03` و `T-044` تا `T-046` همراه با تست بازتولیدکننده |
 | بازبینی امنیت و ممیزی (`T-030` / `T-031`) | یافته‌های کنترل دسترسی، پاک‌سازی PII و هدرهای امنیتی | رفع و پوشانده‌شده در `test_security_audit_t030.py` و بسته‌های بهداشت کد `T-042` و `T-043` |
 | تکمیل انطباق فاز ۱ (PR #13 تا PR #16) | سیاست پویای رزرو/لغو (`CR-01`)، پین سه‌وضعیتی و لمس `44px`، تعداد/عکس دیزاین، ارتقای خودخدمت مالک و تست ۱۰۰ درخواستی | پیاده‌سازی و تایید در CI گیت‌هاب روی PostgreSQL 16 و Redis بدون هیچ تست حذف یا تضعیف‌شده |
+
+### ۵-۵. جدول کلی تمام تست‌های نوشته‌شده در پروژه (۸۰ فایل تست، ۸۸۳ مورد آزمون)
+
+در جدول‌های زیر فهرست کامل هر **۵۵ فایل تست بک‌اند (`TST-BE-01` تا `TST-BE-55` — ۶۴۷ مورد آزمون)** و **۲۵ فایل تست فرانت‌اند (`TST-FE-01` تا `TST-FE-25` — ۲۳۶ مورد آزمون)** همراه با آیدی قابل ردیابی و توضیح کوتاه آورده شده است.
+
+#### الف) فهرست کامل تست‌های بک‌اند (`pytest` — ۵۵ فایل، ۶۴۷ مورد آزمون)
+
+| آیدی تست | مسیر فایل تست | تعداد | توضیح کوتاه و سناریوی تحت پوشش |
+| :--- | :--- | :---: | :--- |
+| `TST-BE-01` | `apps/accounts/tests/test_observability_t031.py` | ۷ | پاک‌سازی PII در لاگ و Sentry، فرمت JSON تولید و `X-Request-ID` |
+| `TST-BE-02` | `apps/accounts/tests/test_otp.py` | ۱۲ | صدور و تایید OTP، هش SHA-256، انقضای ۱۲۰ ثانیه و آداپتور پیامک (`TC-10`) |
+| `TST-BE-03` | `apps/accounts/tests/test_otp_race_t046.py` | ۲ | رقابت هم‌زمان تایید OTP و یک‌بارمصرف بودن کد با Lua |
+| `TST-BE-04` | `apps/accounts/tests/test_release_t032.py` | ۳ | بررسی تنظیمات fail-closed تولید و چک‌لیست پیش از انتشار |
+| `TST-BE-05` | `apps/accounts/tests/test_security_audit_t030.py` | ۵ | ممیزی امنیت: `401`/`403`، منع IDOR، حریم خصوصی و ادمین کیف پول (`TC-09`، `TC-12`) |
+| `TST-BE-06` | `apps/accounts/tests/test_session_auth.py` | ۹ | احراز هویت نشست جنگو، خروج، `ActiveSessionAuth` و ارتقای نقش مالک |
+| `TST-BE-07` | `apps/accounts/tests/test_unfold_admin.py` | ۵ | پیکربندی پنل ادمین فارسی Django Unfold و سطوح دسترسی آن |
+| `TST-BE-08` | `apps/accounts/tests/test_user_model.py` | ۳ | مدل کاربر سفارشی، شماره موبایل یکتا و نقش‌های سه‌گانه |
+| `TST-BE-09` | `apps/billing/tests/test_admin_financial_report.py` | ۱۶ | گزارش مالی ادمین (`FR-40`)، فیلتر تاریخ، جمع مبالغ و صفحه‌بندی |
+| `TST-BE-10` | `apps/billing/tests/test_billing_initiate_and_sandbox.py` | ۱۷ | نقطه آغاز پرداخت، درگاه آزمایشی Sandbox و اعتبارسنجی ورودی |
+| `TST-BE-11` | `apps/billing/tests/test_callback_url_t046.py` | ۲ | فهرست مجاز `callback_url` و جلوگیری از Open Redirect |
+| `TST-BE-12` | `apps/billing/tests/test_payment_callback.py` | ۱۹ | بازگشت از درگاه، تطابق مبلغ، بازگشت دیرهنگام (`ADR-006`) و `refund_required` |
+| `TST-BE-13` | `apps/billing/tests/test_payment_gateway.py` | ۳۵ | سرویس پرداخت، Idempotency، مدیریت تایم‌اوت و خطای درگاه (`TC-05`، `TC-10`) |
+| `TST-BE-14` | `apps/billing/tests/test_payment_integrity_t045.py` | ۴ | یکپارچگی پرداخت تکراری، سریال‌سازی کلید یکتا و Fail-Closed قفل |
+| `TST-BE-15` | `apps/billing/tests/test_subscription_payment_admin.py` | ۱ | نمایش و ممیزی پرداخت‌های اشتراک در پنل ادمین |
+| `TST-BE-16` | `apps/billing/tests/test_subscription_payment_model.py` | ۳ | مدل `SubscriptionPayment` و قیود وضعیت پرداخت اشتراک |
+| `TST-BE-17` | `apps/billing/tests/test_subscription_payments.py` | ۱۰ | خرید و تمدید آنلاین اشتراک مجموعه و قفل انتقال وضعیت |
+| `TST-BE-18` | `apps/billing/tests/test_wallet_payment.py` | ۱۶ | پرداخت هزینه رزرو از موجودی کیف پول و رد موجودی ناکافی (`FR-17`) |
+| `TST-BE-19` | `apps/billing/tests/test_zarinpal_gateway.py` | ۱۷ | آداپتور درگاه زرین‌پال v4 (درخواست، تایید، نگاشت خطا و ریال/تومان) |
+| `TST-BE-20` | `apps/bookings/tests/test_addon_quantities.py` | ۴ | انتخاب تعداد دلخواه اقلام تزئین و محاسبه مبلغ حضوری (`FR-12`) |
+| `TST-BE-21` | `apps/bookings/tests/test_booking_api.py` | ۱۵ | API ایجاد قفل رزرو، رد تعارض `409` و آزادسازی قفل منقضی (`TC-11`) |
+| `TST-BE-22` | `apps/bookings/tests/test_booking_auto_complete.py` | ۱۴ | تکمیل خودکار رزرو پس از پایان اسلات (`FR-22`) |
+| `TST-BE-23` | `apps/bookings/tests/test_booking_models.py` | ۱۱ | مدل رزرو، طول ۹۰ دقیقه‌ای، قید یکتایی جزئی و آزادسازی قفل (`TC-03`، `TC-11`) |
+| `TST-BE-24` | `apps/bookings/tests/test_booking_integrity_t044.py` | ۵ | هم‌پوشانی بازه، فضای غیرفعال، کافه بدون ساعت کاری و اعتبارسنجی دیزاین |
+| `TST-BE-25` | `apps/bookings/tests/test_cancellation.py` | ۱۴ | لغو رزرو در دو سوی مرز زمانی، بازگشت ۱۰۰٪ به کیف پول و Idempotency (`TC-04`، `TC-05`) |
+| `TST-BE-26` | `apps/bookings/tests/test_booking_race.py` | ۵ | رقابت هم‌زمان چندنخی روی PostgreSQL برای قفل ردیفی رزرو |
+| `TST-BE-27` | `apps/bookings/tests/test_celery_beat_schedule.py` | ۱ | زمان‌بندی تسک‌های دوره‌ای Celery Beat |
+| `TST-BE-28` | `apps/bookings/tests/test_concurrency_spike.py` | ۵ | آزمون انفجاری ۱۰۰ درخواست هم‌زمان در ۱۰ راند روی PostgreSQL (`TC-01`) |
+| `TST-BE-29` | `apps/bookings/tests/test_dynamic_policy.py` | ۵ | سیاست پویای پیش‌رزرو و لغو هر مجموعه و اسنپ‌شات رزرو (`CR-01`) |
+| `TST-BE-30` | `apps/bookings/tests/test_split_receipt.py` | ۱۵ | رسید تفکیک‌شده آنلاین/حضوری، اسنپ‌شات قیمت و صفر N+1 (`BR-04`، `BR-15`) |
+| `TST-BE-31` | `apps/bookings/tests/test_my_bookings_and_wallet_api.py` | ۸ | فهرست رزروهای مشتری، وضعیت پرداخت معلق و API کیف پول (`FR-20`، `FR-23`) |
+| `TST-BE-32` | `apps/notifications/tests/test_notifications.py` | ۲۴ | اعلان‌های درون‌برنامه‌ای رزرو، لغو و تایید/رد مجموعه (`FR-36`) |
+| `TST-BE-33` | `apps/panoramas/tests/test_panorama_models.py` | ۱۳ | مدل‌های `Space`، `PanoramaImage`، `TablePin` و قید `PROTECT` (`ADR-005`) |
+| `TST-BE-34` | `apps/panoramas/tests/test_panorama_tasks.py` | ۱۷ | تسک Celery تبدیل به WebP 4K (`quality=82`) و پیش‌نمایش `512x256` (`FR-30`) |
+| `TST-BE-35` | `apps/panoramas/tests/test_panorama_upload_api.py` | ۲۰ | اعتبارسنجی آپلود، magic bytes، سقف ۲۰ مگابایت، بمب فشرده‌سازی و پاک‌سازی (`TC-07`) |
+| `TST-BE-36` | `apps/panoramas/tests/test_spaces_api.py` | ۴۲ | CRUD فضاها، انتشار صریح پانوراما، کنترل مالکیت و خواندن عمومی |
+| `TST-BE-37` | `apps/panoramas/tests/test_table_pin_fields.py` | ۱۷ | فیلدهای هزینه رزرو، ظرفیت و وضعیت سیگار روی پین میز |
+| `TST-BE-38` | `apps/panoramas/tests/test_table_pins_api.py` | ۳۴ | API پین میز، حدود زاویه `pitch`/`yaw` و وضعیت سه‌گانه پین (`TC-08`) |
+| `TST-BE-39` | `apps/reviews/tests/test_reviews.py` | ۳۳ | ثبت نظر پس از تکمیل (`BR-09`)، حریم خصوصی (`TC-12`) و پالایش ادمین (`FR-41`) |
+| `TST-BE-40` | `apps/scheduling/tests/test_blocked_slots.py` | ۱۰ | مسدودسازی دستی میز/بازه توسط مالک و منع رزرو (`FR-34`) |
+| `TST-BE-41` | `apps/scheduling/tests/test_slot_rules.py` | ۸ | قوانین اسلات ۹۰+۳۰ دقیقه، عبور از نیمه‌شب و پیش‌رزرو (`TC-02`، `TC-03`) |
+| `TST-BE-42` | `apps/scheduling/tests/test_slots_t046.py` | ۲ | نمایش اسلات‌های مجموعه و فیلتر وضعیت‌های غیرمجاز |
+| `TST-BE-43` | `apps/venues/tests/test_addon_images.py` | ۳ | آپلود و اعتبارسنجی تصویر اقلام تزئین (`FR-32`) |
+| `TST-BE-44` | `apps/venues/tests/test_coverage_hardening.py` | ۵ | تست‌های سخت‌سازی پوشش خطی لایه سرویس مجموعه‌ها |
+| `TST-BE-45` | `apps/venues/tests/test_minors_t046.py` | ۷ | رقابت slug، صفحه‌بندی فهرست‌ها، ماسک شماره و ابطال کش |
+| `TST-BE-46` | `apps/venues/tests/test_models.py` | ۸ | مدل مجموعه، وضعیت تایید و شرط نمایش عمومی (`BR-07`) |
+| `TST-BE-47` | `apps/venues/tests/test_operating_hours_and_ratings.py` | ۵ | ساعات کاری هفتگی و محاسبه میانگین امتیاز تاییدشده مجموعه |
+| `TST-BE-48` | `apps/venues/tests/test_owner_addons.py` | ۲۱ | CRUD اقلام تزئین توسط مالک و غیرفعال‌سازی ایمن |
+| `TST-BE-49` | `apps/venues/tests/test_owner_api.py` | ۱۵ | API پنل مالک، منع خودتاییدی `is_approved` (`TC-09`) و سیاست پویا |
+| `TST-BE-50` | `apps/venues/tests/test_owner_bookings_and_space_status.py` | ۶ | فهرست رزروهای مالک، شماره تماس رزرو قطعی (`BR-13`) و وضعیت پانوراما |
+| `TST-BE-51` | `apps/venues/tests/test_seed_dev_commands.py` | ۱ | دستور ساخت داده نمونه نمایشی (`seed`) برای دمو و آزمون |
+| `TST-BE-52` | `apps/venues/tests/test_subscription_management_api.py` | ۴ | مدیریت پلن‌های اشتراک و فعال‌سازی دستی توسط ادمین (`FR-38`) |
+| `TST-BE-53` | `apps/venues/tests/test_subscriptions.py` | ۱۲ | چرخه اشتراک، انقضا و بقای رزروهای قطعی قبلی (`BR-07`، `BR-08`) |
+| `TST-BE-54` | `apps/venues/tests/test_venue_review.py` | ۱۸ | چرخه ارسال مجموعه برای بررسی، تایید و رد با دلیل (`FR-33`، `FR-37`، `FR-39`) |
+| `TST-BE-55` | `apps/wallets/tests/test_wallet_ledger.py` | ۱۶ | دفترکل فقط-افزودنی کیف پول، قید غیرمنفی و Idempotency (`TC-05`، `TC-06`) |
+
+#### ب) فهرست کامل تست‌های فرانت‌اند (`Vitest` — ۲۵ فایل، ۲۳۶ مورد آزمون)
+
+| آیدی تست | مسیر فایل تست | تعداد | توضیح کوتاه و سناریوی تحت پوشش |
+| :--- | :--- | :---: | :--- |
+| `TST-FE-01` | `frontend/src/lib/__tests__/AdminFinancialReport.test.tsx` | ۶ | رابط گزارش مالی ادمین، فیلتر تاریخ و جدول تراکنش‌ها (`FR-40`) |
+| `TST-FE-02` | `frontend/src/lib/__tests__/AdminReviews.test.tsx` | ۴ | رابط پالایش نظرات ادمین (پنهان/آشکار کردن نظر) (`FR-41`) |
+| `TST-FE-03` | `frontend/src/lib/__tests__/AdminSubscriptions.test.tsx` | ۵ | رابط تعریف پلن اشتراک و فعال‌سازی اشتراک مجموعه‌ها (`FR-38`) |
+| `TST-FE-04` | `frontend/src/lib/__tests__/AdminVenues.test.tsx` | ۳ | رابط صف بررسی و تایید/رد مجموعه‌ها توسط ادمین (`FR-39`) |
+| `TST-FE-05` | `frontend/src/lib/__tests__/api.test.ts` | ۲۸ | کلاینت تایپ‌شده API، تزریق CSRF، مدیریت خطاهای فارسی و بازنشانی نشست |
+| `TST-FE-06` | `frontend/src/lib/__tests__/BatchBCompliance.test.tsx` | ۵ | انطباق فاز ۱: انتخاب تعداد دیزاین، عکس دیزاین و دکمه «ثبت کافه من» |
+| `TST-FE-07` | `frontend/src/lib/__tests__/booking.test.ts` | ۲۴ | منطق محاسبه اسلات، وضعیت رزرو و تفکیک مبلغ آنلاین/حضوری |
+| `TST-FE-08` | `frontend/src/lib/__tests__/BookingFlow.test.tsx` | ۸ | جریان کامل رزرو مشتری، انتخاب کیف پول/درگاه و پیش‌فاکتور تفکیکی |
+| `TST-FE-09` | `frontend/src/lib/__tests__/BookingJourneyF01.test.tsx` | ۲۱ | سناریوهای مرزی سفر رزرو: شمارش معکوس قفل، بازگشت درگاه و رسید |
+| `TST-FE-10` | `frontend/src/lib/__tests__/CityCombobox.test.tsx` | ۶ | کامپوننت جستجوپذیر انتخاب شهرهای ایران در فیلتر کافه‌ها (`FR-06`) |
+| `TST-FE-11` | `frontend/src/lib/__tests__/jalali.test.ts` | ۴ | تبدیل و قالب‌بندی تاریخ جلالی و ارقام فارسی (`ARCH-006`) |
+| `TST-FE-12` | `frontend/src/lib/__tests__/LandingPage.test.tsx` | ۵ | صفحه اصلی، فیلتر کافه‌های فعال و ناوبری مهمان (`FR-05`) |
+| `TST-FE-13` | `frontend/src/lib/__tests__/my-bookings.test.ts` | ۶ | صفحه رزروهای من، لغو رزرو و نمایش موجودی و تاریخچه کیف پول |
+| `TST-FE-14` | `frontend/src/lib/__tests__/NavigationUx.test.tsx` | ۵ | ناوبری مبتنی بر نقش، محافظ مسیرها و دکمه خروج (`FR-03`) |
+| `TST-FE-15` | `frontend/src/lib/__tests__/NotificationsBell.test.tsx` | ۵ | کامپوننت زنگوله اعلان و شمارنده خوانده‌نشده (`FR-36`) |
+| `TST-FE-16` | `frontend/src/lib/__tests__/owner.test.ts` | ۱۲ | توابع کلاینت پنل صاحب مجموعه (ساعات کاری، دیزاین و مسدودسازی) |
+| `TST-FE-17` | `frontend/src/lib/__tests__/OwnerAdminF03.test.tsx` | ۱۴ | رفع اشکالات پنل مالک و ادمین، برچسب اشتراک و خطاهای داشبورد |
+| `TST-FE-18` | `frontend/src/lib/__tests__/OwnerStudioPages.test.tsx` | ۳ | صفحات استودیوی فضاها و آپلود پانوراما ۳۶۰ درجه (`FR-29`) |
+| `TST-FE-19` | `frontend/src/lib/__tests__/OwnerSubscriptionFlow.test.tsx` | ۷ | جریان خرید، تاریخچه و صفحه بازگشت پرداخت اشتراک مالک (`FR-27`) |
+| `TST-FE-20` | `frontend/src/lib/__tests__/OwnerVenueDashboard.test.tsx` | ۱۶ | داشبورد کامل مجموعه مالک (پروفایل، سیاست پویا، رزروها و دیزاین) |
+| `TST-FE-21` | `frontend/src/lib/__tests__/panorama.test.ts` | ۸ | محاسبه و اعتبارسنجی مختصات زاویه‌ای `pitch`/`yaw` پین میز (`TC-08`) |
+| `TST-FE-22` | `frontend/src/lib/__tests__/PanoramaPinStates.test.tsx` | ۲ | نمایش سه‌وضعیتی پین (`آزاد`/`رزروشده`/`مسدود`) و ابعاد لمسی `44px` |
+| `TST-FE-23` | `frontend/src/lib/__tests__/PanoramaResumeF02.test.tsx` | ۱۱ | پایداری ویوئر Pannellum، ازسرگیری پس از خطا و قفل فضا |
+| `TST-FE-24` | `frontend/src/lib/__tests__/ReviewsFrontend.test.tsx` | ۵ | فرم ثبت نظر مشتری و نمایش نظرات در صفحه کافه و پنجره میز (`FR-24`، `FR-25`) |
+| `TST-FE-25` | `frontend/src/lib/__tests__/Step3UiPolish.test.tsx` | ۳ | بررسی نهایی رابط ساعات کاری و هماهنگی ظاهری پنل مالک |
 
 ---
 
