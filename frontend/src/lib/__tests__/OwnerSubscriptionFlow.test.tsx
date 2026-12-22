@@ -457,6 +457,56 @@ describe("Owner subscription purchase, history & callback flow (Task 5)", () => 
     expect(key4).not.toBe(key3);
   });
 
+  it("rotates idempotency_key after PAYMENT_ALREADY_PROCESSED so retry succeeds with a fresh key", async () => {
+    const user = userEvent.setup();
+    mockedGetOwnerVenue.mockResolvedValueOnce(APPROVED_VENUE);
+    mockedGetOwnerVenueSubscription.mockResolvedValueOnce(INACTIVE_SUB);
+    mockedListOwnerVenueSpaces.mockResolvedValueOnce([]);
+    mockedListOwnerVenueBookings.mockResolvedValueOnce([]);
+    mockedListVenueAddons.mockResolvedValueOnce([]);
+    mockedListSubscriptionPlans.mockResolvedValueOnce([PAID_PLAN]);
+    mockedListVenueSubscriptionHistory.mockResolvedValueOnce([]);
+    mockedListVenueSubscriptionPayments.mockResolvedValueOnce([]);
+
+    mockedInitiateSubscriptionPayment
+      .mockRejectedValueOnce(
+        new ApiError(
+          409,
+          "PAYMENT_ALREADY_PROCESSED",
+          "Subscription payment attempt already failed. Use a new idempotency_key to retry.",
+          {}
+        )
+      )
+      .mockResolvedValueOnce({
+        transaction_id: 72,
+        venue_id: 9,
+        plan_id: 2,
+        amount_toman: 250_000,
+        currency: "TOMAN",
+        status: "PENDING",
+        provider_name: "sandbox",
+        provider_reference: "SUB-AUTH-72",
+        redirect_url: "https://sandbox.example.test/pay/SUB-AUTH-72",
+        activated_immediately: false,
+        subscription_id: null,
+      });
+
+    render(React.createElement(OwnerVenueDashboard, { venueId: 9 }));
+
+    const buyBtn = await screen.findByRole("button", { name: "خرید اشتراک" });
+    await user.click(buyBtn);
+    await waitFor(() => expect(mockedInitiateSubscriptionPayment).toHaveBeenCalledTimes(1));
+    expect(assignSpy).not.toHaveBeenCalled();
+
+    await user.click(screen.getByRole("button", { name: "خرید اشتراک" }));
+    await waitFor(() => expect(mockedInitiateSubscriptionPayment).toHaveBeenCalledTimes(2));
+    expect(assignSpy).toHaveBeenCalledWith("https://sandbox.example.test/pay/SUB-AUTH-72");
+
+    const key1 = mockedInitiateSubscriptionPayment.mock.calls[0]![0].idempotency_key;
+    const key2 = mockedInitiateSubscriptionPayment.mock.calls[1]![0].idempotency_key;
+    expect(key2).not.toBe(key1);
+  });
+
   it("OwnerSubscriptionCallbackPage displays active expiry on success and retry guidance on FAILED/TIMEOUT", async () => {
     mockSearchParams = new URLSearchParams(
       "venue_id=9&subscription_payment_id=55&payment_status=SUCCESS&subscription_id=101&tracking_code=TRK-7788"
