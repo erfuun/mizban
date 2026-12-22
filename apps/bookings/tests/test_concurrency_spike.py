@@ -15,12 +15,13 @@ Success criteria (from project doc & TD-004):
 from __future__ import annotations
 
 import json
+import os
 import statistics
 import threading
 import time as pytime
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
-from datetime import date, time, timedelta
+from datetime import UTC, date, datetime, time, timedelta
 from typing import Any
 
 import pytest
@@ -34,6 +35,7 @@ from apps.bookings.services import create_booking_lock
 from apps.panoramas.tests.factories import TablePinFactory
 from apps.venues.tests.factories import UserFactory, VenueFactory, activate_test_subscription
 from core.exceptions import SlotAlreadyReservedError
+from core.jalali import TEHRAN
 
 pytestmark = [
     pytest.mark.django_db(transaction=True),
@@ -83,18 +85,19 @@ def compute_percentiles(durations: list[float]) -> dict:
 
 def _run_contention_attempt(
     worker_id: int,
-    barrier: threading.Barrier,
+    barrier: threading.Barrier | None,
     user_id: int,
     pin_id: int,
     slot_date: date,
     slot_start_time: time,
 ) -> AttemptResult:
-    """Worker task executing create_booking_lock with synchronized start."""
+    """Worker task executing create_booking_lock with optional synchronized start."""
     from apps.accounts.models import User
     from apps.panoramas.models import TablePin
 
-    # Synchronize all threads at the barrier so they strike the DB at the exact same moment
-    barrier.wait()
+    # Synchronize threads at the barrier so they strike the DB at the exact same moment
+    if barrier is not None:
+        barrier.wait(timeout=30)
 
     t_start = pytime.perf_counter()
     outcome = "error"
@@ -506,4 +509,109 @@ def test_spike_independent_slots_concurrency_no_cross_blocking():
     print("=" * 80)
     print("5 Concurrent distinct table reservations: 5/5 succeeded in parallel.")
     print(f"Non-contending Latency: p50={p['p50']:.2f}ms | p95={p['p95']:.2f}ms | max={p['max']:.2f}ms")
+    print("=" * 80 + "\n")
+
+
+def test_100_requests_single_slot_burst_exactly_one_winner_and_99_conflicts() -> None:
+    """NFR-15 / TC-01: 100 competing requests for the SAME table & slot in one burst.
+
+    Uses ThreadPoolExecutor(max_workers=50) + threading.Barrier(50) so CI's default
+    PostgreSQL max_connections=100 is never exceeded while still firing 50 simultaneous
+    DB connections and 100 total competing requests per burst.
+
+    Set MIZBAN_CONCURRENCY_ROUNDS=10 to run the full 10-consecutive-runs NFR-15 proof
+    (defaults to 1 in CI for speed).
+    """
+    total_requests = 100
+    max_workers = 50
+    rounds = max(1, int(os.environ.get("MIZBAN_CONCURRENCY_ROUNDS", "1")))
+
+    owner: Any = UserFactory(role=UserRole.VENUE_OWNER)
+    venue: Any = VenueFactory(owner=owner, is_approved=True)
+    activate_test_subscription(venue)
+    pin: Any = TablePinFactory(venue=venue)
+
+    base_date = (dj_timezone.now() + timedelta(days=10)).date()
+    all_durations: list[float] = []
+    round_stats_list: list[RoundStats] = []
+
+    for r in range(rounds):
+        slot_date = base_date + timedelta(days=r)
+        slot_time = time(13, 0)
+        slot_start = datetime.combine(slot_date, slot_time, tzinfo=TEHRAN).astimezone(UTC)
+
+        users: list[Any] = [UserFactory(role=UserRole.CUSTOMER) for _ in range(total_requests)]
+        barrier = threading.Barrier(max_workers)
+
+        with ThreadPoolExecutor(max_workers=max_workers) as executor:
+            futures = [
+                executor.submit(
+                    _run_contention_attempt,
+                    worker_id=i,
+                    barrier=barrier if i < max_workers else None,
+                    user_id=users[i].pk,
+                    pin_id=pin.pk,
+                    slot_date=slot_date,
+                    slot_start_time=slot_time,
+                )
+                for i in range(total_requests)
+            ]
+            results = [f.result() for f in futures]
+
+        winners = [res for res in results if res.outcome == "winner"]
+        conflicts = [res for res in results if res.outcome == "conflict"]
+        deadlocks = [res for res in results if res.outcome == "deadlock"]
+        unexpected_errors = [res for res in results if res.outcome == "error"]
+
+        assert len(winners) == 1, f"Burst Round {r + 1}: Expected 1 winner, got {len(winners)}"
+        assert len(conflicts) == total_requests - 1, (
+            f"Burst Round {r + 1}: Expected {total_requests - 1} conflicts, got {len(conflicts)}"
+        )
+        assert len(deadlocks) == 0, f"Burst Round {r + 1}: Deadlocks detected: {[d.error_message for d in deadlocks]}"
+        assert len(unexpected_errors) == 0, (
+            f"Burst Round {r + 1}: Unexpected errors: {[e.error_message for e in unexpected_errors]}"
+        )
+
+        active_rows = Booking.objects.filter(
+            table_pin=pin,
+            start_at=slot_start,
+            status__in=[BookingStatus.CONFIRMED, BookingStatus.PENDING_PAYMENT],
+        ).count()
+        assert active_rows == 1, f"Burst Round {r + 1}: Expected 1 active Booking row in DB, got {active_rows}"
+
+        durations = [res.duration_ms for res in results]
+        all_durations.extend(durations)
+        p = compute_percentiles(durations)
+        round_stats_list.append(
+            RoundStats(
+                round_num=r + 1,
+                concurrency=total_requests,
+                winners=len(winners),
+                conflicts=len(conflicts),
+                deadlocks=len(deadlocks),
+                errors=len(unexpected_errors),
+                p50_ms=p["p50"],
+                p95_ms=p["p95"],
+                p99_ms=p["p99"],
+                min_ms=p["min"],
+                max_ms=p["max"],
+                mean_ms=p["mean"],
+            )
+        )
+
+    overall_p = compute_percentiles(all_durations)
+    print("\n" + "=" * 80)
+    print(f"NFR-15 / TC-01 BURST TEST ({total_requests} REQUESTS, {max_workers} WORKERS, {rounds} ROUND(S))")
+    print("=" * 80)
+    print(
+        f"Total Requests: {rounds * total_requests} | "
+        f"Winners: {sum(s.winners for s in round_stats_list)} | "
+        f"Conflicts: {sum(s.conflicts for s in round_stats_list)} | "
+        f"Deadlocks: {sum(s.deadlocks for s in round_stats_list)} | "
+        f"Errors: {sum(s.errors for s in round_stats_list)}"
+    )
+    print(
+        f"Overall Latency: p50={overall_p['p50']:.2f}ms | p90={overall_p['p90']:.2f}ms | "
+        f"p95={overall_p['p95']:.2f}ms | p99={overall_p['p99']:.2f}ms | max={overall_p['max']:.2f}ms"
+    )
     print("=" * 80 + "\n")
