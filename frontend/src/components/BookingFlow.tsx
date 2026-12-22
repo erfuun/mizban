@@ -18,6 +18,7 @@ import {
   type DesignAddonOut,
   type PaymentTransactionOut,
   type PublicTablePinOut,
+  type ReservationPolicyMode,
   type SlotOut,
   type WalletMeOut,
 } from "@/lib/api";
@@ -29,6 +30,7 @@ import {
   computeLockRemainingSeconds,
   computeSlotEndIso,
   formatCountdownMmSs,
+  formatReservationPolicyFa,
   getOrCreateBookingIdempotencyKey,
   INITIAL_BOOKING_STATE,
   isInsufficientWalletBalanceError,
@@ -43,7 +45,6 @@ import {
   formatJalaliFromIsoDate,
   formatPersianDigits,
   getTehranDateIso,
-  isSlotAtLeast24HoursAhead,
 } from "@/lib/jalali";
 import { formatToman } from "@/lib/panorama";
 
@@ -53,6 +54,10 @@ export interface BookingFlowProps {
   venueSlug: string;
   designAddons: DesignAddonOut[];
   selectedPin: PublicTablePinOut;
+  bookingLeadPolicy?: ReservationPolicyMode;
+  bookingLeadHours?: number;
+  cancellationPolicy?: ReservationPolicyMode;
+  cancellationHours?: number;
   onChangeTable?: () => void;
   onStepChange?: (step: BookingStep) => void;
   initialResume?: BookingResumeParams | null;
@@ -84,6 +89,10 @@ export function BookingFlow({
   venueSlug,
   designAddons,
   selectedPin,
+  bookingLeadPolicy = "HOURS_BEFORE",
+  bookingLeadHours = 12,
+  cancellationPolicy = "HOURS_BEFORE",
+  cancellationHours = 12,
   onChangeTable,
   onStepChange,
   initialResume = null,
@@ -581,10 +590,15 @@ export function BookingFlow({
                   در این تاریخ زمانی برای رزرو یافت نشد.
                 </div>
               ) : (
-                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 md:grid-cols-3">
+                <div className="space-y-3">
+                  <p className="text-xs text-foreground/75">
+                    مهلت ثبت رزرو: {formatReservationPolicyFa(bookingLeadPolicy, bookingLeadHours)} ·
+                    لغو رایگان: {formatReservationPolicyFa(cancellationPolicy, cancellationHours)}
+                  </p>
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 md:grid-cols-3">
                   {slots.map((slot) => {
-                    const meetsLeadTime = isSlotAtLeast24HoursAhead(slot.start);
-                    const selectable = slot.is_bookable && meetsLeadTime;
+                    const selectable = slot.is_bookable;
+                    const isLeadTimeBlocked = slot.disabled_reason === "LEAD_TIME_VIOLATION";
                     const isSelected = state.slotStartIso === slot.start;
                     const jalaliDateLabel = formatJalaliFromIsoDate(activeDate);
                     const timeRangeLabel = `${slot.start_jalali} تا ${slot.end_jalali}`;
@@ -617,12 +631,13 @@ export function BookingFlow({
                         <span className="text-[13px]">{jalaliDateLabel}</span>
                         {!selectable ? (
                           <span className="text-[13px] font-heading">
-                            {!meetsLeadTime ? "کمتر از ۲۴ ساعت تا شروع" : "غیرقابل رزرو"}
+                            {isLeadTimeBlocked ? "خارج از مهلت رزرو" : "غیرقابل رزرو"}
                           </span>
                         ) : null}
                       </button>
                     );
                   })}
+                  </div>
                 </div>
               )}
             </div>

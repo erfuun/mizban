@@ -1,5 +1,5 @@
 import { ApiError, type BookingCancelOut, type CustomerBookingOut } from "@/lib/api";
-import { mapBookingErrorToPersian } from "@/lib/booking";
+import { formatReservationPolicyFa, mapBookingErrorToPersian } from "@/lib/booking";
 import { formatToman } from "@/lib/panorama";
 
 export const WALLET_NON_WITHDRAWABLE_NOTE =
@@ -99,8 +99,20 @@ export function getCancelConfirmationSummary(
 export function mapMyBookingsErrorToPersian(err: unknown): string {
   if (err instanceof ApiError) {
     switch (err.errorCode) {
-      case "CANCELLATION_WINDOW_CLOSED":
-        return "لغو رزرو با بازپرداخت فقط تا ۳۶ ساعت پیش از زمان شروع اسلات امکان‌پذیر است.";
+      case "CANCELLATION_WINDOW_CLOSED": {
+        const policy =
+          typeof err.details?.cancellation_policy === "string"
+            ? err.details.cancellation_policy
+            : undefined;
+        const hours =
+          typeof err.details?.cancellation_hours === "number"
+            ? err.details.cancellation_hours
+            : undefined;
+        if (policy) {
+          return `لغو رزرو با بازپرداخت فقط ${formatReservationPolicyFa(policy, hours ?? 12)} امکان‌پذیر است.`;
+        }
+        return "مهلت لغو رزرو با بازپرداخت برای این نوبت به پایان رسیده است.";
+      }
       case "BOOKING_NOT_CANCELLABLE":
         return "این رزرو در وضعیت فعلی قابل لغو نیست.";
       case "RECEIPT_NOT_AVAILABLE":

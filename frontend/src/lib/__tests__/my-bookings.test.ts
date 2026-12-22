@@ -67,10 +67,13 @@ describe("cancel state machine (PH-06-03)", () => {
     s = cancelReducer(s, { type: "START_CANCEL" });
     s = cancelReducer(s, {
       type: "CANCEL_FAILED",
-      error: new ApiError(400, "CANCELLATION_WINDOW_CLOSED", "Window closed"),
+      error: new ApiError(400, "CANCELLATION_WINDOW_CLOSED", "Window closed", {
+        cancellation_policy: "HOURS_BEFORE",
+        cancellation_hours: 12,
+      }),
     });
     expect(s.step).toBe("failed");
-    expect(s.errorMessage).toContain("۳۶ ساعت");
+    expect(s.errorMessage).toContain("۱۲ ساعت");
     expect(s.errorMessage).not.toContain("CANCELLATION_WINDOW_CLOSED");
   });
 });
@@ -98,11 +101,27 @@ describe("cancel confirmation copy (BR-004)", () => {
 
 describe("error mapping & wallet helpers (PH-06-03)", () => {
   it("maps CANCELLATION_WINDOW_CLOSED, 409 BOOKING_NOT_CANCELLABLE, and RECEIPT_NOT_AVAILABLE without leaking codes", () => {
-    const m36 = mapMyBookingsErrorToPersian(
-      new ApiError(400, "CANCELLATION_WINDOW_CLOSED", "Under 36h")
+    const m12 = mapMyBookingsErrorToPersian(
+      new ApiError(400, "CANCELLATION_WINDOW_CLOSED", "Under 12h", {
+        cancellation_policy: "HOURS_BEFORE",
+        cancellation_hours: 12,
+      })
     );
-    expect(m36).toContain("۳۶ ساعت");
-    expect(m36).not.toContain("CANCELLATION_WINDOW_CLOSED");
+    expect(m12).toContain("۱۲ ساعت");
+    expect(m12).not.toContain("CANCELLATION_WINDOW_CLOSED");
+
+    const mMidnight = mapMyBookingsErrorToPersian(
+      new ApiError(400, "CANCELLATION_WINDOW_CLOSED", "After midnight", {
+        cancellation_policy: "PREVIOUS_MIDNIGHT",
+        cancellation_hours: 12,
+      })
+    );
+    expect(mMidnight).toContain("نیمه‌شب روز قبل");
+
+    const mGeneric = mapMyBookingsErrorToPersian(
+      new ApiError(400, "CANCELLATION_WINDOW_CLOSED", "Closed")
+    );
+    expect(mGeneric).toContain("مهلت لغو رزرو");
 
     const m409 = mapMyBookingsErrorToPersian(
       new ApiError(409, "BOOKING_NOT_CANCELLABLE", "Expired")

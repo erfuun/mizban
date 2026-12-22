@@ -96,7 +96,7 @@ class TestCustomerMyBookingsEndpoint:
 
         cases = [
             (BookingStatus.CONFIRMED, now + timedelta(hours=40), True, 80_000),
-            (BookingStatus.CONFIRMED, now + timedelta(hours=20), False, 0),
+            (BookingStatus.CONFIRMED, now + timedelta(hours=6), False, 0),
             (BookingStatus.PENDING_PAYMENT, now + timedelta(hours=48), True, 0),
             (BookingStatus.CANCELLED, now + timedelta(hours=48), False, 0),
             (BookingStatus.EXPIRED, now + timedelta(hours=48), False, 0),

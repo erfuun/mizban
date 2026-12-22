@@ -3575,6 +3575,22 @@
             "title": "Description",
             "type": "string"
           },
+          "booking_lead_policy": {
+            "title": "Booking Lead Policy",
+            "type": "string"
+          },
+          "booking_lead_hours": {
+            "title": "Booking Lead Hours",
+            "type": "integer"
+          },
+          "cancellation_policy": {
+            "title": "Cancellation Policy",
+            "type": "string"
+          },
+          "cancellation_hours": {
+            "title": "Cancellation Hours",
+            "type": "integer"
+          },
           "is_approved": {
             "title": "Is Approved",
             "type": "boolean"
@@ -3642,6 +3658,10 @@
           "venue_type",
           "address",
           "description",
+          "booking_lead_policy",
+          "booking_lead_hours",
+          "cancellation_policy",
+          "cancellation_hours",
           "is_approved",
           "review_status",
           "rejection_reason",
@@ -3757,6 +3777,62 @@
               }
             ],
             "title": "Description"
+          },
+          "booking_lead_policy": {
+            "anyOf": [
+              {
+                "enum": [
+                  "HOURS_BEFORE",
+                  "PREVIOUS_MIDNIGHT"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Booking Lead Policy"
+          },
+          "booking_lead_hours": {
+            "anyOf": [
+              {
+                "maximum": 168,
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Booking Lead Hours"
+          },
+          "cancellation_policy": {
+            "anyOf": [
+              {
+                "enum": [
+                  "HOURS_BEFORE",
+                  "PREVIOUS_MIDNIGHT"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cancellation Policy"
+          },
+          "cancellation_hours": {
+            "anyOf": [
+              {
+                "maximum": 168,
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cancellation Hours"
           }
         },
         "title": "VenueUpdateIn",
@@ -4411,6 +4487,22 @@
             "title": "Review Count",
             "type": "integer"
           },
+          "booking_lead_policy": {
+            "title": "Booking Lead Policy",
+            "type": "string"
+          },
+          "booking_lead_hours": {
+            "title": "Booking Lead Hours",
+            "type": "integer"
+          },
+          "cancellation_policy": {
+            "title": "Cancellation Policy",
+            "type": "string"
+          },
+          "cancellation_hours": {
+            "title": "Cancellation Hours",
+            "type": "integer"
+          },
           "operating_hours": {
             "default": [],
             "items": {
@@ -4435,7 +4527,11 @@
           "city",
           "venue_type",
           "address",
-          "description"
+          "description",
+          "booking_lead_policy",
+          "booking_lead_hours",
+          "cancellation_policy",
+          "cancellation_hours"
         ],
         "title": "VenuePublicDetailOut",
         "type": "object"
@@ -5400,6 +5496,14 @@
             "title": "Cancel Refund Toman",
             "type": "integer"
           },
+          "cancellation_policy": {
+            "title": "Cancellation Policy",
+            "type": "string"
+          },
+          "cancellation_hours": {
+            "title": "Cancellation Hours",
+            "type": "integer"
+          },
           "lock_expires_at": {
             "anyOf": [
               {
@@ -5435,6 +5539,8 @@
           "amount_in_person_toman",
           "is_cancellable",
           "cancel_refund_toman",
+          "cancellation_policy",
+          "cancellation_hours",
           "created_at"
         ],
         "title": "CustomerBookingOut",

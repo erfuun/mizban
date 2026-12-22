@@ -136,6 +136,8 @@ class CustomerBookingOut(Schema):
     amount_in_person_toman: int
     is_cancellable: bool
     cancel_refund_toman: int
+    cancellation_policy: str
+    cancellation_hours: int
     lock_expires_at: datetime | None = None
     created_at: datetime
 
