@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import React, { useMemo, useState } from "react";
-import { ArrowLeft, MapPin, Search, X } from "lucide-react";
+import { ArrowLeft, MapPin, Search, Star, X } from "lucide-react";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -16,6 +16,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import type { VenuePublicItemOut } from "@/lib/api";
+import { formatPersianDigits } from "@/lib/jalali";
 import { getVenueTypeLabel } from "@/lib/owner";
 
 export interface VenueDirectoryClientProps {
@@ -170,6 +171,22 @@ export function VenueDirectoryClient({ venues }: VenueDirectoryClientProps) {
                       {venue.city}، {venue.address}
                     </span>
                   </p>
+                  {typeof venue.review_count === "number" &&
+                  venue.review_count > 0 &&
+                  typeof venue.average_rating === "number" ? (
+                    <div className="flex items-center gap-1.5">
+                      <Badge
+                        variant="default"
+                        className="bg-amber-300 font-heading text-foreground tabular-nums"
+                      >
+                        <Star className="size-3.5 fill-current" strokeWidth={1.5} />
+                        <span>{formatPersianDigits(venue.average_rating.toFixed(1))}</span>
+                      </Badge>
+                      <span className="text-xs text-foreground/70 tabular-nums">
+                        ({formatPersianDigits(venue.review_count)} نظر)
+                      </span>
+                    </div>
+                  ) : null}
                 </CardHeader>
                 {venue.description ? (
                   <CardContent>

@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { CalendarCheck, FilterX, RefreshCw } from "lucide-react";
+import { CalendarCheck, Clock, FilterX, RefreshCw } from "lucide-react";
 
 import { CityCombobox } from "@/components/CityCombobox";
 import { JalaliDatePicker } from "@/components/JalaliDatePicker";
@@ -50,12 +50,15 @@ import {
   listVenueSubscriptionHistory,
   listVenueSubscriptionPayments,
   submitVenueForReview,
+  updateOwnerOperatingHours,
   updateOwnerVenue,
   updateTablePin,
   updateVenueAddon,
   type BlockedSlotOut,
   type DesignAddonOut,
   type ListOwnerVenueBookingsParams,
+  type OperatingHoursItemIn,
+  type OperatingHoursOut,
   type OwnerBookingOut,
   type SlotOut,
   type SpaceOut,
@@ -121,6 +124,54 @@ const BOOKING_STATUS_OPTIONS = [
   "CANCELLED",
   "EXPIRED",
 ] as const;
+
+const WEEKDAYS_IR: ReadonlyArray<{ weekday: number; label: string }> = [
+  { weekday: 5, label: "شنبه" },
+  { weekday: 6, label: "یکشنبه" },
+  { weekday: 0, label: "دوشنبه" },
+  { weekday: 1, label: "سه‌شنبه" },
+  { weekday: 2, label: "چهارشنبه" },
+  { weekday: 3, label: "پنج‌شنبه" },
+  { weekday: 4, label: "جمعه" },
+];
+
+interface OperatingHoursDayDraft {
+  isOpen: boolean;
+  openTime: string;
+  closeTime: string;
+}
+
+function normalizeTimeToHHMM(value: string): string {
+  const match = /^(\d{2}:\d{2})/.exec(value.trim());
+  return match ? match[1]! : "09:00";
+}
+
+function buildOperatingHoursDraft(
+  hours: OperatingHoursOut[]
+): Record<number, OperatingHoursDayDraft> {
+  const byWeekday = new Map<number, OperatingHoursOut>();
+  for (const row of hours) {
+    byWeekday.set(row.weekday, row);
+  }
+  const draft: Record<number, OperatingHoursDayDraft> = {};
+  for (const { weekday } of WEEKDAYS_IR) {
+    const existing = byWeekday.get(weekday);
+    if (existing) {
+      draft[weekday] = {
+        isOpen: true,
+        openTime: normalizeTimeToHHMM(existing.open_time),
+        closeTime: normalizeTimeToHHMM(existing.close_time),
+      };
+    } else {
+      draft[weekday] = {
+        isOpen: false,
+        openTime: "09:00",
+        closeTime: "23:00",
+      };
+    }
+  }
+  return draft;
+}
 
 function generateSubscriptionIdempotencyKey(venueId: number, planId: number): string {
   if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
@@ -290,6 +341,14 @@ export function OwnerVenueDashboard({ venueId }: OwnerVenueDashboardProps) {
   const [newSpaceOrder, setNewSpaceOrder] = useState("0");
   const [creatingSpace, setCreatingSpace] = useState(false);
   const [createSpaceError, setCreateSpaceError] = useState<string | null>(null);
+
+  // Operating hours editor state (MIZBAN-65)
+  const [hoursDraft, setHoursDraft] = useState<Record<number, OperatingHoursDayDraft>>(() =>
+    buildOperatingHoursDraft([])
+  );
+  const [savingHours, setSavingHours] = useState(false);
+  const [hoursError, setHoursError] = useState<string | null>(null);
+  const [hoursSuccess, setHoursSuccess] = useState<string | null>(null);
 
   const bookingsSummary = useMemo(() => {
     let confirmed = 0;
@@ -606,6 +665,7 @@ export function OwnerVenueDashboard({ venueId }: OwnerVenueDashboardProps) {
 
       if (!active) return;
       setVenue(venueData);
+      setHoursDraft(buildOperatingHoursDraft(venueData.operating_hours ?? []));
       setLoadError(null);
       setForbidden(false);
       setNotFoundError(false);
@@ -1074,6 +1134,63 @@ export function OwnerVenueDashboard({ venueId }: OwnerVenueDashboardProps) {
     }
   }
 
+  function updateOperatingHourDay(
+    weekday: number,
+    patch: Partial<OperatingHoursDayDraft>
+  ) {
+    setHoursDraft((prev) => {
+      const current = prev[weekday] ?? { isOpen: false, openTime: "09:00", closeTime: "23:00" };
+      return {
+        ...prev,
+        [weekday]: { ...current, ...patch },
+      };
+    });
+    setHoursError(null);
+    setHoursSuccess(null);
+  }
+
+  async function handleSaveOperatingHours(e: React.FormEvent) {
+    e.preventDefault();
+    if (!venue) return;
+    setHoursError(null);
+    setHoursSuccess(null);
+
+    const timePattern = /^([01]\d|2[0-3]):[0-5]\d$/;
+    const items: OperatingHoursItemIn[] = [];
+    for (const { weekday, label } of WEEKDAYS_IR) {
+      const day = hoursDraft[weekday];
+      if (!day || !day.isOpen) continue;
+      if (!timePattern.test(day.openTime) || !timePattern.test(day.closeTime)) {
+        setHoursError(`ساعت شروع یا پایان روز ${label} معتبر نیست (قالب HH:MM).`);
+        return;
+      }
+      items.push({
+        weekday,
+        open_time: day.openTime,
+        close_time: day.closeTime,
+      });
+    }
+
+    setSavingHours(true);
+    try {
+      const saved = await updateOwnerOperatingHours(venue.id, items);
+      setVenue((prev) => (prev ? { ...prev, operating_hours: saved } : prev));
+      setHoursDraft(buildOperatingHoursDraft(saved));
+      setScheduleRefreshNonce((n) => n + 1);
+      setHoursSuccess("ساعات کاری مجموعه با موفقیت ذخیره شد.");
+    } catch (err) {
+      if (err instanceof ApiError && (err.status === 403 || err.errorCode === "FORBIDDEN")) {
+        setHoursError("شما دسترسی لازم برای ویرایش ساعات کاری این مجموعه را ندارید.");
+      } else if (err instanceof ApiError && err.status === 422) {
+        setHoursError("اطلاعات ساعات کاری واردشده معتبر نیست؛ لطفاً زمان‌ها را بررسی کنید.");
+      } else {
+        setHoursError("ذخیره ساعات کاری با خطا مواجه شد.");
+      }
+    } finally {
+      setSavingHours(false);
+    }
+  }
+
   async function handlePurchasePlan(plan: SubscriptionPlanOut) {
     if (!venue || !venue.is_approved || purchaseInFlightRef.current) return;
     purchaseInFlightRef.current = true;
@@ -1164,6 +1281,9 @@ export function OwnerVenueDashboard({ venueId }: OwnerVenueDashboardProps) {
           </a>
           <a href="#section-addons" className="rounded-base border border-border bg-background px-2.5 py-1 hover:bg-main">
             افزودنی‌ها ({addons.length})
+          </a>
+          <a href="#section-hours" className="rounded-base border border-border bg-background px-2.5 py-1 hover:bg-main">
+            ساعات کاری
           </a>
           <a href="#section-blocks" className="rounded-base border border-border bg-background px-2.5 py-1 hover:bg-main">
             مسدودیت‌ها
@@ -2528,6 +2648,124 @@ export function OwnerVenueDashboard({ venueId }: OwnerVenueDashboardProps) {
               </TableBody>
             </Table>
           )}
+        </CardContent>
+      </Card>
+
+      {/* (b3) Operating Hours Editor (MIZBAN-65) */}
+      <Card id="section-hours" className="bg-secondary-background">
+        <CardHeader className="space-y-1">
+          <div className="flex flex-wrap items-center gap-2">
+            <Clock className="size-5 text-foreground" strokeWidth={1.75} />
+            <CardTitle className="text-lg">ساعات کاری هفتگی</CardTitle>
+          </div>
+          <CardDescription>
+            ساعت شروع و پایان فعالیت مجموعه را برای هر روز هفته مشخص کنید. اگر ساعت پایان کمتر یا
+            مساوی ساعت شروع باشد (مثلاً ۱۸:۰۰ تا ۰۲:۰۰)، بازه کاری به‌صورت خودکار تا بامداد روز بعد
+            ادامه می‌یابد.
+          </CardDescription>
+        </CardHeader>
+
+        <CardContent>
+          <form onSubmit={(e) => void handleSaveOperatingHours(e)} className="space-y-4">
+            <div className="space-y-2.5">
+              {WEEKDAYS_IR.map(({ weekday, label }) => {
+                const day = hoursDraft[weekday] ?? {
+                  isOpen: false,
+                  openTime: "09:00",
+                  closeTime: "23:00",
+                };
+                const crossesMidnight = day.isOpen && day.closeTime <= day.openTime;
+                return (
+                  <div
+                    key={weekday}
+                    className="flex flex-wrap items-center justify-between gap-3 rounded-base border-2 border-border bg-background p-3"
+                  >
+                    <div className="flex items-center gap-3">
+                      <span className="w-20 text-sm font-heading">{label}</span>
+                      <label className="inline-flex cursor-pointer items-center gap-2 text-xs font-heading">
+                        <input
+                          type="checkbox"
+                          checked={day.isOpen}
+                          aria-label={`وضعیت فعالیت ${label}`}
+                          onChange={(e) =>
+                            updateOperatingHourDay(weekday, { isOpen: e.target.checked })
+                          }
+                          className="size-4 accent-black"
+                        />
+                        <span>{day.isOpen ? "باز" : "تعطیل"}</span>
+                      </label>
+                    </div>
+
+                    {day.isOpen ? (
+                      <div className="flex flex-wrap items-center gap-3">
+                        <div className="flex items-center gap-1.5">
+                          <Label htmlFor={`hours-open-${weekday}`} className="text-xs">
+                            از
+                          </Label>
+                          <Input
+                            id={`hours-open-${weekday}`}
+                            type="time"
+                            dir="ltr"
+                            aria-label={`ساعت شروع ${label}`}
+                            value={day.openTime}
+                            onChange={(e) =>
+                              updateOperatingHourDay(weekday, { openTime: e.target.value })
+                            }
+                            className="w-32 tabular-nums"
+                            required
+                          />
+                        </div>
+                        <div className="flex items-center gap-1.5">
+                          <Label htmlFor={`hours-close-${weekday}`} className="text-xs">
+                            تا
+                          </Label>
+                          <Input
+                            id={`hours-close-${weekday}`}
+                            type="time"
+                            dir="ltr"
+                            aria-label={`ساعت پایان ${label}`}
+                            value={day.closeTime}
+                            onChange={(e) =>
+                              updateOperatingHourDay(weekday, { closeTime: e.target.value })
+                            }
+                            className="w-32 tabular-nums"
+                            required
+                          />
+                        </div>
+                        {crossesMidnight ? (
+                          <Badge
+                            variant="default"
+                            className="bg-amber-200 text-xs font-heading text-amber-950"
+                          >
+                            تا بامداد روز بعد
+                          </Badge>
+                        ) : null}
+                      </div>
+                    ) : (
+                      <span className="text-xs text-foreground/60">در این روز پذیرش رزرو غیرفعال است</span>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+
+            {hoursError ? (
+              <Alert className="bg-red-100 p-3 text-xs text-red-950">
+                <AlertDescription>{hoursError}</AlertDescription>
+              </Alert>
+            ) : null}
+            {hoursSuccess ? (
+              <Alert role="status" className="bg-main/30 p-3 text-xs">
+                <AlertDescription>{hoursSuccess}</AlertDescription>
+              </Alert>
+            ) : null}
+
+            <div className="flex items-center justify-end">
+              <Button type="submit" size="sm" disabled={savingHours}>
+                {savingHours ? "در حال ذخیره..." : "ذخیره ساعات کاری"}
+              </Button>
+            </div>
+          </form>
         </CardContent>
       </Card>
 

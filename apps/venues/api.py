@@ -19,6 +19,8 @@ from apps.venues.schemas import (
     DesignAddonCreateIn,
     DesignAddonOut,
     DesignAddonUpdateIn,
+    OperatingHoursOut,
+    OperatingHoursReplaceIn,
     OwnerBookingOut,
     SubscriptionPlanCreateIn,
     SubscriptionPlanOut,
@@ -84,6 +86,32 @@ def update_my_venue(request, venue_id: int, payload: VenueUpdateIn):
         description=payload.description,
     )
     return venue
+
+
+@router.put(
+    "/owner/{venue_id}/operating-hours/",
+    response=list[OperatingHoursOut],
+    auth=auth,
+    summary="Replace owner venue operating hours (MIZBAN-65)",
+)
+@router.put(
+    "/owner/{venue_id}/operating-hours",
+    response=list[OperatingHoursOut],
+    auth=auth,
+    summary="Replace owner venue operating hours (no-trailing-slash alias)",
+    include_in_schema=False,
+)
+def replace_my_venue_operating_hours(
+    request,
+    venue_id: int,
+    payload: OperatingHoursReplaceIn,
+):
+    """Replace weekly operating hours for the authenticated owner's venue."""
+    return services.replace_owner_operating_hours(
+        request.auth,
+        venue_id,
+        [item.model_dump() for item in payload.items],
+    )
 
 
 @router.post(

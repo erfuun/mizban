@@ -7,6 +7,7 @@ import {
   AlertCircle,
   BarChart3,
   CheckCircle2,
+  CreditCard,
   MessageSquare,
   ShieldCheck,
   Store,
@@ -136,6 +137,13 @@ export default function AdminDashboardPage() {
       description: "مشاهده نظرهای مشتریان به تفکیک مجموعه و پنهان یا نمایان کردن نظرات.",
       icon: MessageSquare,
       cta: "مدیریت نظرها",
+    },
+    {
+      href: "/admin/subscriptions",
+      title: "مدیریت طرح‌ها و اشتراک‌ها",
+      description: "تعریف و ویرایش طرح‌های اشتراک و فعال‌سازی یا تمدید دستی اشتراک مجموعه‌ها.",
+      icon: CreditCard,
+      cta: "مدیریت اشتراک‌ها",
     },
     {
       href: "/admin/financial-report",
@@ -280,7 +288,7 @@ export default function AdminDashboardPage() {
         </Card>
       ) : null}
 
-      <div className="grid gap-4 md:grid-cols-3">
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         {sections.map((section) => {
           const Icon = section.icon;
           return (

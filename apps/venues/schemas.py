@@ -20,6 +20,36 @@ class OperatingHoursOut(Schema):
     crosses_midnight: bool
 
 
+class OperatingHoursItemIn(Schema):
+    """Single weekday operating-hours entry (MIZBAN-65)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    weekday: StrictInt = Field(ge=0, le=6)
+    open_time: time
+    close_time: time
+
+
+class OperatingHoursReplaceIn(Schema):
+    """Owner payload for replacing a venue's weekly operating hours (MIZBAN-65)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    items: list[OperatingHoursItemIn] = Field(default_factory=list, max_length=7)
+
+    @field_validator("items")
+    @classmethod
+    def _validate_unique_weekdays(
+        cls, value: list[OperatingHoursItemIn]
+    ) -> list[OperatingHoursItemIn]:
+        seen: set[int] = set()
+        for item in value:
+            if item.weekday in seen:
+                raise ValueError(f"Duplicate weekday {item.weekday} in operating hours.")
+            seen.add(item.weekday)
+        return value
+
+
 class DesignAddonOut(Schema):
     id: int
     title: str
@@ -68,6 +98,8 @@ class VenuePublicItemOut(Schema):
     venue_type: str
     address: str
     description: str
+    average_rating: float | None = None
+    review_count: int = 0
 
 
 class VenuePublicDetailOut(VenuePublicItemOut):
