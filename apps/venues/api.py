@@ -84,6 +84,10 @@ def update_my_venue(request, venue_id: int, payload: VenueUpdateIn):
         venue_type=payload.venue_type,
         address=payload.address,
         description=payload.description,
+        booking_lead_policy=payload.booking_lead_policy,
+        booking_lead_hours=payload.booking_lead_hours,
+        cancellation_policy=payload.cancellation_policy,
+        cancellation_hours=payload.cancellation_hours,
     )
     return venue
 

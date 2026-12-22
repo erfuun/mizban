@@ -25,7 +25,7 @@ const MARQUEE_ITEMS = [
   "انتخاب دقیق میز روی تصویر",
   "اسلات‌های ۹۰ دقیقه‌ای منظم",
   "قفل ۱۰ دقیقه‌ای حین پرداخت",
-  "لغو رایگان تا ۳۶ ساعت قبل",
+  "لغو رایگان طبق قوانین کافه",
   "بازگشت ۱۰۰٪ به کیف پول",
   "رسید شفاف آنلاین و حضوری",
   "پنل اختصاصی کافه‌داران",
@@ -78,9 +78,9 @@ const EDITORIAL_FEATURES = [
   },
   {
     index: "۰۵",
-    title: "لغو تا ۳۶ ساعت قبل با بازگشت کامل",
+    title: "لغو منعطف با بازگشت کامل به کیف پول",
     description:
-      "اگر برنامه‌تان تغییر کرد، تا ۳۶ ساعت قبل از نوبت لغو کنید و ۱۰۰٪ هزینه رزرو میز را در کیف پول میزبان پس بگیرید.",
+      "اگر برنامه‌تان تغییر کرد، در مهلت تعیین‌شده کافه (پیش‌فرض تا ۱۲ ساعت قبل از نوبت) لغو کنید و ۱۰۰٪ هزینه رزرو میز را در کیف پول میزبان پس بگیرید.",
     icon: RefreshCw,
     cellClass: "bg-background text-foreground",
     iconClass: "bg-main text-main-foreground",
@@ -162,7 +162,7 @@ export default function HomePage() {
               </div>
               <div className="border-s-2 border-border/20 ps-4">
                 <dt className="text-xs text-foreground/70">لغو رایگان</dt>
-                <dd className="mt-0.5 text-lg font-heading tabular-nums">تا ۳۶ ساعت</dd>
+                <dd className="mt-0.5 text-lg font-heading tabular-nums">تا ۱۲ ساعت</dd>
               </div>
             </dl>
           </div>

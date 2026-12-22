@@ -134,6 +134,10 @@ export default async function VenueDetailPage({
           venueName={venue.name}
           venueSlug={venue.slug}
           designAddons={venue.design_addons}
+          bookingLeadPolicy={venue.booking_lead_policy}
+          bookingLeadHours={venue.booking_lead_hours}
+          cancellationPolicy={venue.cancellation_policy}
+          cancellationHours={venue.cancellation_hours}
           spaces={spaces}
           initialSpaceId={firstSpaceId}
           initialPanorama={initialPanorama}

@@ -73,29 +73,29 @@ def test_cross_midnight_hours_generates_slots_across_midnight():
     assert slot2_local_start.minute == 0
 
 
-def test_exact_24h_boundary_bookability():
-    """Exact 24h boundary test: exactly 24h00m is bookable; 23h59m59s is not."""
+def test_exact_12h_default_boundary_bookability():
+    """Exact default 12h boundary test: 12h00m is bookable; 11h59m59s is not."""
     # Let open_time = 10:00 Tehran. 10:00 Tehran = 06:30 UTC.
     target_date = date(2026, 1, 2)
     open_t = time(10, 0)
     close_t = time(14, 0)
 
     # Slot 0 starts at 2026-01-02 06:30:00 UTC.
-    # Case 1: now is exactly 24h before slot start (2026-01-01 06:30:00 UTC) -> bookable (>= 24h)
-    now_exact_24h = datetime(2026, 1, 1, 6, 30, 0, tzinfo=UTC)
-    slots = generate_slots(open_time=open_t, close_time=close_t, on_date=target_date, now=now_exact_24h)
+    # Case 1: now is exactly 12h before slot start (2026-01-01 18:30:00 UTC) -> bookable (>= 12h)
+    now_exact_12h = datetime(2026, 1, 1, 18, 30, 0, tzinfo=UTC)
+    slots = generate_slots(open_time=open_t, close_time=close_t, on_date=target_date, now=now_exact_12h)
     assert slots[0].is_bookable is True
     assert slots[0].disabled_reason is None
 
-    # Case 2: now is 1 second later (2026-01-01 06:30:01 UTC) -> 23h 59m 59s -> NOT bookable
-    now_23h_59m_59s = datetime(2026, 1, 1, 6, 30, 1, tzinfo=UTC)
-    slots = generate_slots(open_time=open_t, close_time=close_t, on_date=target_date, now=now_23h_59m_59s)
+    # Case 2: now is 1 second later (2026-01-01 18:30:01 UTC) -> 11h 59m 59s -> NOT bookable
+    now_11h_59m_59s = datetime(2026, 1, 1, 18, 30, 1, tzinfo=UTC)
+    slots = generate_slots(open_time=open_t, close_time=close_t, on_date=target_date, now=now_11h_59m_59s)
     assert slots[0].is_bookable is False
     assert slots[0].disabled_reason == "LEAD_TIME_VIOLATION"
 
-    # Case 3: now is 1 second earlier (2026-01-01 06:29:59 UTC) -> 24h 00m 01s -> bookable
-    now_24h_01s = datetime(2026, 1, 1, 6, 29, 59, tzinfo=UTC)
-    slots = generate_slots(open_time=open_t, close_time=close_t, on_date=target_date, now=now_24h_01s)
+    # Case 3: now is 1 second earlier (2026-01-01 18:29:59 UTC) -> 12h 00m 01s -> bookable
+    now_12h_01s = datetime(2026, 1, 1, 18, 29, 59, tzinfo=UTC)
+    slots = generate_slots(open_time=open_t, close_time=close_t, on_date=target_date, now=now_12h_01s)
     assert slots[0].is_bookable is True
     assert slots[0].disabled_reason is None
 

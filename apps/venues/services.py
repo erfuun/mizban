@@ -152,6 +152,10 @@ def get_public_venue_by_slug(slug: str) -> dict[str, Any]:
         "venue_type": venue.venue_type,
         "address": venue.address,
         "description": venue.description,
+        "booking_lead_policy": venue.booking_lead_policy,
+        "booking_lead_hours": venue.booking_lead_hours,
+        "cancellation_policy": venue.cancellation_policy,
+        "cancellation_hours": venue.cancellation_hours,
         "operating_hours": [
             {
                 "id": oh.id,
@@ -288,6 +292,10 @@ def update_venue_for_owner(
     venue_type: str | None = None,
     address: str | None = None,
     description: str | None = None,
+    booking_lead_policy: str | None = None,
+    booking_lead_hours: int | None = None,
+    cancellation_policy: str | None = None,
+    cancellation_hours: int | None = None,
 ) -> Venue:
     """Update a venue owned by the caller.
 
@@ -314,6 +322,14 @@ def update_venue_for_owner(
             venue.address = address.strip()
         if description is not None:
             venue.description = description.strip()
+        if booking_lead_policy is not None:
+            venue.booking_lead_policy = booking_lead_policy
+        if booking_lead_hours is not None:
+            venue.booking_lead_hours = booking_lead_hours
+        if cancellation_policy is not None:
+            venue.cancellation_policy = cancellation_policy
+        if cancellation_hours is not None:
+            venue.cancellation_hours = cancellation_hours
 
         venue.save()
 

@@ -1,4 +1,5 @@
-import { ApiError, type DesignAddonOut } from "./api";
+import { ApiError, type DesignAddonOut, type ReservationPolicyMode } from "./api";
+import { formatPersianDigits } from "./jalali";
 
 export type BookingStep =
   | "idle"
@@ -297,6 +298,20 @@ function extractErrorCode(err: unknown): string | null {
   return null;
 }
 
+export function formatReservationPolicyFa(
+  policy: ReservationPolicyMode | string = "HOURS_BEFORE",
+  hours = 12
+): string {
+  if (policy === "PREVIOUS_MIDNIGHT") {
+    return "تا نیمه‌شب روز قبل از رزرو (۰۰:۰۰)";
+  }
+  const safeHours = Number.isFinite(hours) ? Math.max(0, Math.floor(hours)) : 12;
+  if (safeHours === 0) {
+    return "تا زمان شروع اسلات";
+  }
+  return `تا ${formatPersianDigits(safeHours)} ساعت پیش از زمان شروع اسلات`;
+}
+
 /**
  * Map backend booking/payment errors to safe, user-friendly Persian messages.
  * Never exposes raw error_code values or stack traces.
@@ -309,7 +324,20 @@ export function mapBookingErrorToPersian(err: unknown): string {
   }
 
   if (code === "LEAD_TIME_VIOLATION") {
-    return "رزرو میز فقط تا ۲۴ ساعت پیش از زمان شروع اسلات امکان‌پذیر است.";
+    if (err instanceof ApiError && err.details) {
+      const policy =
+        typeof err.details.booking_lead_policy === "string"
+          ? err.details.booking_lead_policy
+          : undefined;
+      const hours =
+        typeof err.details.booking_lead_hours === "number"
+          ? err.details.booking_lead_hours
+          : undefined;
+      if (policy) {
+        return `رزرو میز فقط ${formatReservationPolicyFa(policy, hours ?? 12)} امکان‌پذیر است.`;
+      }
+    }
+    return "مهلت ثبت رزرو برای این اسلات به پایان رسیده است.";
   }
 
   if (code === "BOOKING_LOCK_EXPIRED" || code === "LOCK_EXPIRED") {

@@ -15,11 +15,19 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from django.conf import settings
+from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
 
 from apps.bookings.managers import BookingQuerySet
 from core.exceptions import InvalidStatusTransitionError
 from core.jalali import TEHRAN, format_jalali
+from core.policy import (
+    DEFAULT_CANCELLATION_HOURS,
+    DEFAULT_CANCELLATION_POLICY,
+    MAX_POLICY_HOURS,
+    MIN_POLICY_HOURS,
+    ReservationPolicyMode,
+)
 
 
 class BookingStatus(models.TextChoices):
@@ -108,6 +116,19 @@ class Booking(models.Model):
         help_text="Addon fees payable to the venue in person (in Toman).",
     )
 
+    # Cancellation policy snapshot captured at booking creation time
+    cancellation_policy_snapshot = models.CharField(
+        max_length=24,
+        choices=ReservationPolicyMode.choices,
+        default=DEFAULT_CANCELLATION_POLICY,
+        help_text="Venue cancellation policy mode snapshotted when the booking was created.",
+    )
+    cancellation_hours_snapshot = models.PositiveSmallIntegerField(
+        default=DEFAULT_CANCELLATION_HOURS,
+        validators=[MinValueValidator(MIN_POLICY_HOURS), MaxValueValidator(MAX_POLICY_HOURS)],
+        help_text="Venue cancellation hours snapshotted when the booking was created.",
+    )
+
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
@@ -134,6 +155,11 @@ class Booking(models.Model):
             models.CheckConstraint(
                 condition=models.Q(amount_online_toman__gte=0) & models.Q(amount_in_person_toman__gte=0),
                 name="booking_amounts_non_negative",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(cancellation_hours_snapshot__gte=MIN_POLICY_HOURS)
+                & models.Q(cancellation_hours_snapshot__lte=MAX_POLICY_HOURS),
+                name="booking_cancellation_hours_range",
             ),
         ]
         indexes = [

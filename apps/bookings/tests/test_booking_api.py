@@ -246,8 +246,8 @@ def test_second_customer_cannot_initiate_on_locked_slot(
 
 
 @pytest.mark.django_db
-def test_initiate_inside_24h_lead_time_returns_400(api, customer_user, table_pin):
-    """Initiating a slot starting less than 24 hours from now returns 400 LEAD_TIME_VIOLATION (BR-002)."""
+def test_initiate_inside_default_lead_time_returns_400(api, customer_user, table_pin):
+    """Initiating a slot starting less than the default 12 hours from now returns 400 LEAD_TIME_VIOLATION."""
     # Slot 6 hours from now
     target_dt = dj_timezone.now() + timedelta(hours=6)
     target_date = target_dt.astimezone(dj_timezone.get_current_timezone()).date()
@@ -263,7 +263,7 @@ def test_initiate_inside_24h_lead_time_returns_400(api, customer_user, table_pin
     assert resp.status_code == 400
     err = resp.json()
     assert err["error_code"] == "LEAD_TIME_VIOLATION"
-    assert "24 hours" in err["message"].lower()
+    assert "12 hours" in err["message"].lower()
 
     # Verify no booking was persisted
     assert not Booking.objects.filter(
