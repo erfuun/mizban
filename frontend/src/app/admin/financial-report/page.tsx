@@ -105,8 +105,11 @@ export default function AdminFinancialReportPage() {
   const [walletRows, setWalletRows] = useState<FinancialReportWalletRowOut[]>([]);
   const [subscriptionRows, setSubscriptionRows] = useState<FinancialReportSubscriptionRowOut[]>([]);
   const [settledKey, setSettledKey] = useState("");
-  const [loadingMore, setLoadingMore] = useState(false);
+  const [loadingMoreKey, setLoadingMoreKey] = useState<string | null>(null);
   const [hasMore, setHasMore] = useState(false);
+  const [hasMorePayments, setHasMorePayments] = useState(false);
+  const [hasMoreWallet, setHasMoreWallet] = useState(false);
+  const [hasMoreSubscriptions, setHasMoreSubscriptions] = useState(false);
   const [forbidden, setForbidden] = useState(false);
   const [errorState, setErrorState] = useState<{ key: string; message: string | null }>({
     key: "",
@@ -118,6 +121,7 @@ export default function AdminFinancialReportPage() {
   const requestKey =
     !authLoading && user ? `${fromDate}|${toDate}|${paymentStatus}|${reloadNonce}` : "";
   const loading = Boolean(requestKey && settledKey !== requestKey);
+  const loadingMore = Boolean(requestKey && loadingMoreKey === requestKey);
   const errorMessage = errorState.key === requestKey ? errorState.message : null;
 
   useEffect(() => {
@@ -144,11 +148,13 @@ export default function AdminFinancialReportPage() {
         setPaymentRows(data.payments.rows);
         setWalletRows(data.wallet.rows);
         setSubscriptionRows(data.subscriptions.rows);
-        setHasMore(
-          data.payments.rows.length === PAGE_SIZE ||
-            data.wallet.rows.length === PAGE_SIZE ||
-            data.subscriptions.rows.length === PAGE_SIZE
-        );
+        const nextPayMore = data.payments.rows.length === PAGE_SIZE;
+        const nextWalletMore = data.wallet.rows.length === PAGE_SIZE;
+        const nextSubMore = data.subscriptions.rows.length === PAGE_SIZE;
+        setHasMorePayments(nextPayMore);
+        setHasMoreWallet(nextWalletMore);
+        setHasMoreSubscriptions(nextSubMore);
+        setHasMore(nextPayMore || nextWalletMore || nextSubMore);
         setForbidden(false);
         setErrorState({ key: reqKey, message: null });
       })
@@ -177,37 +183,65 @@ export default function AdminFinancialReportPage() {
   async function handleShowMore() {
     const gen = filterGenRef.current;
     const reqKey = requestKey;
-    setLoadingMore(true);
+    setLoadingMoreKey(reqKey);
     setErrorState({ key: reqKey, message: null });
     try {
-      const nextOffset = Math.max(
-        paymentRows.length,
-        walletRows.length,
-        subscriptionRows.length
-      );
-      const data = await getFinancialReport({
-        ...(fromDate ? { from_date: fromDate } : {}),
-        ...(toDate ? { to_date: toDate } : {}),
-        ...(paymentStatus ? { payment_status: paymentStatus } : {}),
-        limit: PAGE_SIZE,
-        offset: nextOffset,
-      });
+      const [payData, walletData, subData] = await Promise.all([
+        hasMorePayments
+          ? getFinancialReport({
+              ...(fromDate ? { from_date: fromDate } : {}),
+              ...(toDate ? { to_date: toDate } : {}),
+              ...(paymentStatus ? { payment_status: paymentStatus } : {}),
+              limit: PAGE_SIZE,
+              offset: paymentRows.length,
+            })
+          : Promise.resolve(null),
+        hasMoreWallet
+          ? getFinancialReport({
+              ...(fromDate ? { from_date: fromDate } : {}),
+              ...(toDate ? { to_date: toDate } : {}),
+              ...(paymentStatus ? { payment_status: paymentStatus } : {}),
+              limit: PAGE_SIZE,
+              offset: walletRows.length,
+            })
+          : Promise.resolve(null),
+        hasMoreSubscriptions
+          ? getFinancialReport({
+              ...(fromDate ? { from_date: fromDate } : {}),
+              ...(toDate ? { to_date: toDate } : {}),
+              ...(paymentStatus ? { payment_status: paymentStatus } : {}),
+              limit: PAGE_SIZE,
+              offset: subscriptionRows.length,
+            })
+          : Promise.resolve(null),
+      ]);
       if (filterGenRef.current !== gen) return;
-      setReport(data);
-      setPaymentRows((prev) => [...prev, ...data.payments.rows]);
-      setWalletRows((prev) => [...prev, ...data.wallet.rows]);
-      setSubscriptionRows((prev) => [...prev, ...data.subscriptions.rows]);
-      setHasMore(
-        data.payments.rows.length === PAGE_SIZE ||
-          data.wallet.rows.length === PAGE_SIZE ||
-          data.subscriptions.rows.length === PAGE_SIZE
-      );
+      const latest = payData ?? walletData ?? subData;
+      if (latest) setReport(latest);
+      if (payData) {
+        setPaymentRows((prev) => [...prev, ...payData.payments.rows]);
+      }
+      if (walletData) {
+        setWalletRows((prev) => [...prev, ...walletData.wallet.rows]);
+      }
+      if (subData) {
+        setSubscriptionRows((prev) => [...prev, ...subData.subscriptions.rows]);
+      }
+      const nextPayMore = payData ? payData.payments.rows.length === PAGE_SIZE : hasMorePayments;
+      const nextWalletMore = walletData ? walletData.wallet.rows.length === PAGE_SIZE : hasMoreWallet;
+      const nextSubMore = subData
+        ? subData.subscriptions.rows.length === PAGE_SIZE
+        : hasMoreSubscriptions;
+      setHasMorePayments(nextPayMore);
+      setHasMoreWallet(nextWalletMore);
+      setHasMoreSubscriptions(nextSubMore);
+      setHasMore(nextPayMore || nextWalletMore || nextSubMore);
     } catch (err) {
       if (filterGenRef.current !== gen) return;
       setErrorState({ key: reqKey, message: mapFinancialReportErrorToPersian(err) });
     } finally {
       if (filterGenRef.current === gen) {
-        setLoadingMore(false);
+        setLoadingMoreKey(null);
       }
     }
   }
@@ -310,17 +344,17 @@ export default function AdminFinancialReportPage() {
 
       {errorMessage ? (
         <Alert className="flex flex-wrap items-center justify-between gap-3 bg-red-100 text-red-950">
-          <AlertDescription>{errorMessage}</AlertDescription>
-          {!report ? (
-            <Button
-              type="button"
-              variant="neutral"
-              size="xs"
-              onClick={() => setReloadNonce((prev) => prev + 1)}
-            >
-              تلاش مجدد
-            </Button>
-          ) : null}
+          <AlertDescription>
+            {report ? `دادهٔ قدیمی نمایش داده می‌شود — ${errorMessage}` : errorMessage}
+          </AlertDescription>
+          <Button
+            type="button"
+            variant="neutral"
+            size="xs"
+            onClick={() => setReloadNonce((prev) => prev + 1)}
+          >
+            تلاش مجدد
+          </Button>
         </Alert>
       ) : null}
 

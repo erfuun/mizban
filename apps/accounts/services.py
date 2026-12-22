@@ -223,3 +223,10 @@ def login_session(request: Any, user: Any) -> None:
 def logout_session(request: Any) -> None:
     """Flush the active Django session and expire the session cookie (Task T-007)."""
     django_logout(request)
+
+
+def update_user_first_name(user: Any, first_name: str) -> Any:
+    """Persist a validated first_name update for the given user (T-047 m4)."""
+    user.first_name = first_name
+    user.save(update_fields=["first_name"])
+    return user

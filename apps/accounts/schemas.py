@@ -61,6 +61,23 @@ class OtpVerifyOut(Schema):
     id: int
     phone: str
     role: str
+    first_name: str = ""
+
+
+class ProfileUpdateIn(Schema):
+    """Request payload for updating the authenticated user's first name (T-047 m4)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    first_name: str = Field(..., description="First name (max 100 chars; empty clears).")
+
+    @field_validator("first_name")
+    @classmethod
+    def validate_first_name(cls, v: str) -> str:
+        cleaned = v.strip()
+        if len(cleaned) > 100:
+            raise ValueError("first_name must be at most 100 characters.")
+        return cleaned
 
 
 class LogoutOut(Schema):

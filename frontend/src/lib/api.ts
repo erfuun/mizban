@@ -227,6 +227,7 @@ export interface OtpVerifyOut {
   id: number;
   phone: string;
   role: string;
+  first_name?: string;
 }
 
 export interface CsrfOut {
@@ -543,6 +544,13 @@ export async function getMe(): Promise<OtpVerifyOut> {
   return apiFetch<OtpVerifyOut>("/auth/me/", {
     method: "GET",
     cache: "no-store",
+  });
+}
+
+export async function updateMyProfile(firstName: string): Promise<OtpVerifyOut> {
+  return apiFetch<OtpVerifyOut>("/accounts/me/", {
+    method: "PATCH",
+    body: JSON.stringify({ first_name: firstName }),
   });
 }
 

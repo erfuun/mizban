@@ -655,14 +655,14 @@ class TestPublicPanoramaReadEndpoint:
         for i in range(10):
             TablePinFactory(venue=space.venue, space=space, table_number=f"T-P{i}", is_active=True)
 
-        # Query count must stay bounded (space/venue + active subscription EXISTS + active_pano + pins)
-        with django_assert_num_queries(4):
+        # Query count must stay bounded (space/venue/active_pano + active subscription EXISTS + pins)
+        with django_assert_num_queries(3):
             resp = client.get(f"/api/v1/spaces/{space.id}/panorama")
             assert resp.status_code == 200
             assert len(resp.json()["pins"]) == 10
 
-    def test_public_panorama_fallback_to_latest_ready_if_active_panorama_none(self, client: Client, space):
-        """When space.active_panorama is None, endpoint falls back to the latest READY panorama."""
+    def test_public_panorama_returns_404_if_active_panorama_none(self, client: Client, space):
+        """T-047 M3: when space.active_panorama is None, endpoint returns 404 (no fallback)."""
         space.active_panorama = None
         space.save(update_fields=["active_panorama"])
 
@@ -675,10 +675,7 @@ class TestPublicPanoramaReadEndpoint:
         pano.webp_file.save("fallback.webp", ContentFile(b"fake_webp"), save=True)
 
         resp = client.get(f"/api/v1/spaces/{space.id}/panorama")
-        assert resp.status_code == 200
-        data = resp.json()
-        assert data["panorama_image_id"] == str(pano.id)
-        assert data["image_url"].endswith(".webp")
+        assert resp.status_code == 404
 
     def test_public_panorama_filters_pins_by_panorama_image_id(self, client: Client, space, ready_panorama):
         """Pins assigned to a specific panorama are only returned when that panorama is viewed."""

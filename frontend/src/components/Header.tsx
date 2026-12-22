@@ -120,6 +120,33 @@ export function Header() {
         </>
       ) : null}
 
+      {!loading && user ? (
+        <>
+          <Link
+            href="/wallet"
+            aria-current={isActive("/wallet", true) ? "page" : undefined}
+            className={getNavLinkClass(isActive("/wallet", true))}
+            onClick={() => {
+              setPathname("/wallet");
+              setMobileOpen(false);
+            }}
+          >
+            کیف پول
+          </Link>
+          <Link
+            href="/profile"
+            aria-current={isActive("/profile", true) ? "page" : undefined}
+            className={getNavLinkClass(isActive("/profile", true))}
+            onClick={() => {
+              setPathname("/profile");
+              setMobileOpen(false);
+            }}
+          >
+            پروفایل
+          </Link>
+        </>
+      ) : null}
+
       {!loading && user?.role === "VENUE_OWNER" ? (
         <Link
           href="/owner"

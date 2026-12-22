@@ -15,7 +15,7 @@ Customers who have completed a reservation at a venue currently have no way to s
 > The SRS specifies *"one rating and a text"* without fixing the numeric scale, text length bounds, or public reviewer display-name rule. The following three parameters are explicit **PROJECT decisions (G1), NOT SRS facts**:
 > 1. **Rating scale:** Integer `1–5` (`StrictInt`, `ge=1`, `le=5`) — booleans, floats, and strings are rejected.
 > 2. **Review text:** Required, stripped of leading/trailing whitespace, non-blank (`len >= 1` after stripping), maximum `1000` characters.
-> 3. **Public display name (`reviewer_name`):** Customer's **FIRST NAME only** (stripped, via `getattr(customer, "first_name", "")`), falling back to `"Customer"` when blank or absent on the `User` model; **never** expose `phone`, `last_name`, or `email` (**BR-13** / **NFR-28**).
+> 3. **Public display name (`reviewer_name`):** Customer's **FIRST NAME only** (stored on `User.first_name`, editable via `PATCH /api/v1/accounts/me/`, max 100 chars, stripped), falling back to `"Customer"` when blank; **never** expose `phone`, `last_name`, or `email` (**BR-13** / **NFR-28**). (Updated in T-047 m4.)
 
 ## 4. Requirements (EARS)
 - **REQ-REV-001** **`Review` model & initial migration (`apps/reviews/models.py`, `apps/reviews/migrations/0001_initial.py`):**

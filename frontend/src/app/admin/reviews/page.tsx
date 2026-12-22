@@ -59,7 +59,7 @@ export default function AdminReviewsPage() {
   const [loadingReviews, setLoadingReviews] = useState(true);
   const [forbidden, setForbidden] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
-  const [mutatingId, setMutatingId] = useState<number | null>(null);
+  const [mutatingIds, setMutatingIds] = useState<Set<number>>(() => new Set());
 
   const venueNameById = useMemo(() => {
     const map: Record<number, string> = {};
@@ -155,7 +155,8 @@ export default function AdminReviewsPage() {
   }, [authLoading, user, venueIdFilter, visibilityFilter, offset, router]);
 
   async function handleToggleVisibility(review: ReviewAdminOut) {
-    setMutatingId(review.id);
+    if (mutatingIds.has(review.id)) return;
+    setMutatingIds((prev) => new Set(prev).add(review.id));
     setErrorMessage(null);
     try {
       const updated = review.is_visible
@@ -168,7 +169,11 @@ export default function AdminReviewsPage() {
       }
       setErrorMessage(mapAdminReviewErrorToPersian(err));
     } finally {
-      setMutatingId(null);
+      setMutatingIds((prev) => {
+        const next = new Set(prev);
+        next.delete(review.id);
+        return next;
+      });
     }
   }
 
@@ -365,11 +370,11 @@ export default function AdminReviewsPage() {
                   type="button"
                   variant={review.is_visible ? "neutral" : "default"}
                   size="sm"
-                  disabled={mutatingId === review.id}
+                  disabled={mutatingIds.has(review.id)}
                   onClick={() => void handleToggleVisibility(review)}
                   className={review.is_visible ? "bg-amber-200" : ""}
                 >
-                  {mutatingId === review.id
+                  {mutatingIds.has(review.id)
                     ? "در حال اعمال..."
                     : review.is_visible
                       ? "پنهان کردن"

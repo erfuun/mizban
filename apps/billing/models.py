@@ -263,6 +263,13 @@ class SubscriptionPayment(models.Model):
         default="",
         help_text="Error message or failure reason if transaction failed.",
     )
+    refund_required = models.BooleanField(
+        default=False,
+        help_text=(
+            "Whether this subscription payment requires a refund to the owner's bank card "
+            "(e.g. duplicate overlapping payment or venue unapproved before settlement)."
+        ),
+    )
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
     verified_at = models.DateTimeField(

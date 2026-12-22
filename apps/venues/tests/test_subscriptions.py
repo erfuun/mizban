@@ -429,11 +429,11 @@ def test_owner_subscription_endpoint_and_service_handle_stacked_renewal(client, 
 
     service_status = get_owner_venue_subscription(owner_user, venue.id)
     assert service_status["is_active"] is True
-    assert service_status["plan_name"] == "Quarterly Pro"
+    assert service_status["plan_name"] == "Monthly Base"
     assert service_status["starts_at"] == sub1.starts_at
-    assert service_status["expires_at"] == sub2.expires_at
-    assert service_status["jalali_expires_at"] == format_jalali(sub2.expires_at)
-    assert 114 <= service_status["days_remaining"] <= 115
+    assert service_status["expires_at"] == sub1.expires_at
+    assert service_status["jalali_expires_at"] == format_jalali(sub1.expires_at)
+    assert 24 <= service_status["days_remaining"] <= 26
     assert service_status["has_ever_subscribed"] is True
 
     authenticate_client(client, owner_user)
@@ -441,9 +441,9 @@ def test_owner_subscription_endpoint_and_service_handle_stacked_renewal(client, 
     assert resp.status_code == 200
     data = resp.json()
     assert data["is_active"] is True
-    assert data["plan_name"] == "Quarterly Pro"
+    assert data["plan_name"] == "Monthly Base"
     assert abs((datetime.fromisoformat(data["starts_at"]) - sub1.starts_at).total_seconds()) < 0.001
-    assert abs((datetime.fromisoformat(data["expires_at"]) - sub2.expires_at).total_seconds()) < 0.001
-    assert data["jalali_expires_at"] == format_jalali(sub2.expires_at)
-    assert 114 <= data["days_remaining"] <= 115
+    assert abs((datetime.fromisoformat(data["expires_at"]) - sub1.expires_at).total_seconds()) < 0.001
+    assert data["jalali_expires_at"] == format_jalali(sub1.expires_at)
+    assert 24 <= data["days_remaining"] <= 26
     assert data["has_ever_subscribed"] is True

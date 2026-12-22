@@ -54,6 +54,11 @@ class User(AbstractBaseUser, PermissionsMixin):
         db_index=True,
         help_text="Canonical Iranian mobile number, e.g. 09123456789.",
     )
+    first_name = models.CharField(
+        max_length=100,
+        blank=True,
+        default="",
+    )
     role = models.CharField(
         max_length=16,
         choices=UserRole.choices,

@@ -217,6 +217,14 @@ class TablePinProtectedError(DomainError):
     default_message = "Cannot delete table pin with existing booking history. Deactivate it instead."
 
 
+class PanoramaNotReadyError(DomainError):
+    """Only READY panoramas may be explicitly published for a space."""
+
+    error_code = "PANORAMA_NOT_READY"
+    status_code = 409
+    default_message = "Only a READY panorama can be published."
+
+
 class AddonInUseError(DomainError):
     """Design add-on is referenced by existing bookings and cannot be deleted."""
 

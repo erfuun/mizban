@@ -2,7 +2,7 @@
 
 import dynamic from "next/dynamic";
 import { useSearchParams } from "next/navigation";
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Ban, Calendar, Check, Clock, Lock, Star, Users } from "lucide-react";
 
 import { BookingFlow } from "@/components/BookingFlow";
@@ -136,6 +136,7 @@ export function VenuePanoramaExplorer({
   const [selectedSpaceId, setSelectedSpaceId] = useState<number | null>(initialSpaceId);
   const [panorama, setPanorama] = useState<PublicPanoramaOut | null>(initialPanorama);
   const [loadingSpace, setLoadingSpace] = useState(false);
+  const spaceRequestGenRef = useRef(0);
   const [spaceError, setSpaceError] = useState<string | null>(
     initialPanoramaError ? "دریافت تصویر ۳۶۰ درجه این فضا با خطا مواجه شد." : null
   );
@@ -528,6 +529,7 @@ export function VenuePanoramaExplorer({
   async function handleSelectSpace(spaceId: number) {
     if (isBookingLocked) return;
     if (spaceId === selectedSpaceId) return;
+    const reqGen = ++spaceRequestGenRef.current;
     setSelectedSpaceId(spaceId);
     setSelectedPin(null);
     setBookingPin(null);
@@ -538,8 +540,10 @@ export function VenuePanoramaExplorer({
 
     try {
       const nextPanorama = await getPublicSpacePanorama(spaceId);
+      if (spaceRequestGenRef.current !== reqGen) return;
       setPanorama(nextPanorama);
     } catch (err) {
+      if (spaceRequestGenRef.current !== reqGen) return;
       if (err instanceof ApiError && err.status === 404) {
         setPanorama(null);
       } else {
@@ -547,7 +551,9 @@ export function VenuePanoramaExplorer({
         setSpaceError("دریافت تصویر ۳۶۰ درجه این فضا با خطا مواجه شد.");
       }
     } finally {
-      setLoadingSpace(false);
+      if (spaceRequestGenRef.current === reqGen) {
+        setLoadingSpace(false);
+      }
     }
   }
 

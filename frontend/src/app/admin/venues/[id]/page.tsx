@@ -3,7 +3,7 @@
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { ArrowRight, CheckCircle2, MapPin, XCircle } from "lucide-react";
 
 import { AdminNav } from "@/components/AdminNav";
@@ -59,6 +59,7 @@ export default function AdminVenueReviewDetailPage() {
   const [rejectOpen, setRejectOpen] = useState(false);
   const [rejectReason, setRejectReason] = useState("");
   const [mutating, setMutating] = useState(false);
+  const spacePreviewGenRef = useRef(0);
 
   const isNonAdmin = Boolean(!authLoading && user && user.role !== "ADMIN");
   const forbidden = isNonAdmin || apiForbidden;
@@ -111,9 +112,11 @@ export default function AdminVenueReviewDetailPage() {
   }, [authLoading, user, requestKey, venueId, params.id, router]);
 
   async function handleSelectSpace(spaceId: number) {
+    const reqGen = ++spacePreviewGenRef.current;
     setSelectedSpaceId(spaceId);
     setSelectedPinId(null);
     const data = await getOwnerPanoramaPreview(spaceId).catch(() => null);
+    if (spacePreviewGenRef.current !== reqGen) return;
     setPreview(data);
   }
 
