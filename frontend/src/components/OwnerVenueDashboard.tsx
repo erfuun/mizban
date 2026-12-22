@@ -1330,6 +1330,7 @@ export function OwnerVenueDashboard({ venueId }: OwnerVenueDashboardProps) {
   }
 
   const claimedPlanIds = new Set(subscriptionHistory.map((item) => item.plan_id));
+  const historyMayBeTruncated = subscriptionHistory.length >= 50;
 
   const reviewBadge = getReviewStatusBadge(venue.review_status);
   const hasReadyPanorama = spaces.some((s) => s.panorama_status === "READY");
@@ -2029,18 +2030,27 @@ export function OwnerVenueDashboard({ venueId }: OwnerVenueDashboardProps) {
                 {subscriptionPlans.map((plan) => {
                   const isZeroPlan = plan.price_toman === 0;
                   const isZeroClaimed = isZeroPlan && claimedPlanIds.has(plan.id);
+                  const isZeroStatusUnknown =
+                    isZeroPlan && !isZeroClaimed && (historyError !== null || historyMayBeTruncated);
                   const isPurchasingThis = purchasingPlanId === plan.id;
                   const isDisabled =
-                    !venue.is_approved || isZeroClaimed || purchasingPlanId !== null;
+                    !venue.is_approved ||
+                    isZeroClaimed ||
+                    isZeroStatusUnknown ||
+                    purchasingPlanId !== null;
                   const actionLabel = isPurchasingThis
                     ? "در حال پردازش..."
                     : isZeroClaimed
                       ? "قبلاً استفاده شده"
-                      : isZeroPlan
-                        ? "فعال‌سازی رایگان"
-                        : subscription?.is_active
-                          ? "تمدید اشتراک"
-                          : "خرید اشتراک";
+                      : isZeroStatusUnknown
+                        ? historyError !== null
+                          ? "وضعیت سوابق نامشخص"
+                          : "در دسترس نیست (سوابق بیش از ۵۰ مورد)"
+                        : isZeroPlan
+                          ? "فعال‌سازی رایگان"
+                          : subscription?.is_active
+                            ? "تمدید اشتراک"
+                            : "خرید اشتراک";
 
                   return (
                     <div
@@ -2061,7 +2071,7 @@ export function OwnerVenueDashboard({ venueId }: OwnerVenueDashboardProps) {
                       <Button
                         type="button"
                         size="sm"
-                        variant={isZeroClaimed ? "neutral" : "default"}
+                        variant={isZeroClaimed || isZeroStatusUnknown ? "neutral" : "default"}
                         disabled={isDisabled}
                         onClick={() => void handlePurchasePlan(plan)}
                       >
