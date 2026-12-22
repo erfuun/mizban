@@ -54,6 +54,7 @@ import {
   updateOwnerVenue,
   updateTablePin,
   updateVenueAddon,
+  uploadVenueAddonImage,
   type BlockedSlotOut,
   type DesignAddonOut,
   type ListOwnerVenueBookingsParams,
@@ -180,7 +181,7 @@ function generateSubscriptionIdempotencyKey(venueId: number, planId: number): st
   return `mizban-sub-${venueId}-${planId}-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
 }
 
-type AddonOperation = "create" | "update" | "delete" | "deactivate";
+type AddonOperation = "create" | "update" | "delete" | "deactivate" | "upload";
 
 function mapAddonErrorToPersian(
   err: unknown,
@@ -188,6 +189,12 @@ function mapAddonErrorToPersian(
   fallback: string
 ): string {
   if (err instanceof ApiError) {
+    if (err.errorCode === "FILE_TOO_LARGE") {
+      return "حجم تصویر نباید بیشتر از ۵ مگابایت باشد.";
+    }
+    if (err.errorCode === "INVALID_IMAGE" || err.errorCode === "IMAGE_DECOMPRESSION_BOMB") {
+      return "فرمت تصویر معتبر نیست؛ لطفاً یک تصویر سالم با فرمت JPEG، PNG یا WebP انتخاب کنید.";
+    }
     if (err.status === 409 || err.errorCode === "ADDON_IN_USE") {
       if (operation === "delete") {
         return "این افزودنی در رزروهای ثبت‌شده استفاده شده و قابل حذف نیست؛ می‌توانید آن را غیرفعال کنید.";
@@ -306,7 +313,9 @@ export function OwnerVenueDashboard({ venueId }: OwnerVenueDashboardProps) {
   const [newAddonTitle, setNewAddonTitle] = useState("");
   const [newAddonFee, setNewAddonFee] = useState("");
   const [newAddonActive, setNewAddonActive] = useState(true);
+  const [newAddonImageFile, setNewAddonImageFile] = useState<File | null>(null);
   const [creatingAddon, setCreatingAddon] = useState(false);
+  const [uploadingAddonImageId, setUploadingAddonImageId] = useState<number | null>(null);
   const [editingAddonId, setEditingAddonId] = useState<number | null>(null);
   const [editAddonTitle, setEditAddonTitle] = useState("");
   const [editAddonFee, setEditAddonFee] = useState("");
@@ -855,11 +864,34 @@ export function OwnerVenueDashboard({ venueId }: OwnerVenueDashboardProps) {
 
     setCreatingAddon(true);
     try {
-      const created = await createVenueAddon(venueId, {
+      let created = await createVenueAddon(venueId, {
         title: validation.title,
         fee: validation.fee,
         is_active: newAddonActive,
       });
+      if (newAddonImageFile) {
+        try {
+          created = await uploadVenueAddonImage(venueId, created.id, newAddonImageFile);
+        } catch (uploadErr) {
+          const refreshedAfterCreate = await listVenueAddons(venueId).catch(() =>
+            [...addons, created].sort((a, b) => a.title.localeCompare(b.title))
+          );
+          setAddons(refreshedAfterCreate);
+          setNewAddonTitle("");
+          setNewAddonFee("");
+          setNewAddonActive(true);
+          setNewAddonImageFile(null);
+          setShowCreateAddon(false);
+          setAddonError(
+            mapAddonErrorToPersian(
+              uploadErr,
+              "upload",
+              "افزودنی ایجاد شد اما بارگذاری تصویر با خطا مواجه شد."
+            )
+          );
+          return;
+        }
+      }
       const refreshed = await listVenueAddons(venueId).catch(() =>
         [...addons, created].sort((a, b) => a.title.localeCompare(b.title))
       );
@@ -867,12 +899,28 @@ export function OwnerVenueDashboard({ venueId }: OwnerVenueDashboardProps) {
       setNewAddonTitle("");
       setNewAddonFee("");
       setNewAddonActive(true);
+      setNewAddonImageFile(null);
       setShowCreateAddon(false);
       setAddonSuccess(`افزودنی «${created.title}» با موفقیت ایجاد شد.`);
     } catch (err) {
       setAddonError(mapAddonErrorToPersian(err, "create", "ایجاد افزودنی طراحی با خطا مواجه شد."));
     } finally {
       setCreatingAddon(false);
+    }
+  }
+
+  async function handleUploadAddonImage(addon: DesignAddonOut, file: File) {
+    setAddonError(null);
+    setAddonSuccess(null);
+    setUploadingAddonImageId(addon.id);
+    try {
+      const updated = await uploadVenueAddonImage(venueId, addon.id, file);
+      setAddons((prev) => prev.map((a) => (a.id === addon.id ? updated : a)));
+      setAddonSuccess(`تصویر افزودنی «${updated.title}» با موفقیت بارگذاری شد.`);
+    } catch (err) {
+      setAddonError(mapAddonErrorToPersian(err, "upload", "بارگذاری تصویر افزودنی با خطا مواجه شد."));
+    } finally {
+      setUploadingAddonImageId(null);
     }
   }
 
@@ -1775,7 +1823,7 @@ export function OwnerVenueDashboard({ venueId }: OwnerVenueDashboardProps) {
                           {formatToman(b.amount_in_person_toman)}
                         </TableCell>
                         <TableCell className="text-xs font-mono" dir="ltr">
-                          {formatMaskedPhone(b.customer_phone_masked)}
+                          {b.customer_phone ?? formatMaskedPhone(b.customer_phone_masked)}
                         </TableCell>
                       </TableRow>
                     );
@@ -2589,6 +2637,19 @@ export function OwnerVenueDashboard({ venueId }: OwnerVenueDashboardProps) {
                   </label>
                 </div>
               </div>
+              <div className="space-y-1">
+                <Label htmlFor="new-addon-image" className="text-xs">
+                  تصویر افزودنی (اختیاری — JPEG، PNG یا WebP حداکثر ۵ مگابایت)
+                </Label>
+                <Input
+                  id="new-addon-image"
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp"
+                  aria-label="تصویر افزودنی جدید"
+                  onChange={(e) => setNewAddonImageFile(e.target.files?.[0] ?? null)}
+                  className="h-9 cursor-pointer text-xs"
+                />
+              </div>
               <div className="flex items-center gap-2">
                 <Button type="submit" size="sm" disabled={creatingAddon}>
                   {creatingAddon ? "در حال ثبت..." : "ثبت افزودنی"}
@@ -2599,6 +2660,7 @@ export function OwnerVenueDashboard({ venueId }: OwnerVenueDashboardProps) {
                   size="sm"
                   onClick={() => {
                     setShowCreateAddon(false);
+                    setNewAddonImageFile(null);
                     setAddonError(null);
                   }}
                 >
@@ -2618,6 +2680,7 @@ export function OwnerVenueDashboard({ venueId }: OwnerVenueDashboardProps) {
             <Table>
               <TableHeader>
                 <TableRow className="bg-main/25">
+                  <TableHead>تصویر</TableHead>
                   <TableHead>عنوان</TableHead>
                   <TableHead>هزینه (پرداخت در محل)</TableHead>
                   <TableHead>وضعیت</TableHead>
@@ -2629,8 +2692,46 @@ export function OwnerVenueDashboard({ venueId }: OwnerVenueDashboardProps) {
                   const isEditing = editingAddonId === addon.id;
                   const isConfirmingDelete = confirmDeleteAddonId === addon.id;
                   const isInUse = inUseAddonId === addon.id;
+                  const isUploadingImage = uploadingAddonImageId === addon.id;
                   return (
                     <TableRow key={addon.id} className="bg-secondary-background">
+                      <TableCell>
+                        <div className="flex items-center gap-2">
+                          {addon.image_url ? (
+                            // eslint-disable-next-line @next/next/no-img-element
+                            <img
+                              src={addon.image_url}
+                              alt={addon.title}
+                              className="size-11 shrink-0 rounded-base border-2 border-border object-cover"
+                            />
+                          ) : (
+                            <div className="flex size-11 shrink-0 items-center justify-center rounded-base border-2 border-dashed border-border bg-background text-[10px] text-foreground/60">
+                              بدون عکس
+                            </div>
+                          )}
+                          <label className="cursor-pointer rounded-base border-2 border-border bg-secondary-background px-2 py-1 text-[11px] font-heading hover:bg-background">
+                            {isUploadingImage
+                              ? "در حال آپلود..."
+                              : addon.image_url
+                                ? "تغییر تصویر"
+                                : "آپلود تصویر"}
+                            <input
+                              type="file"
+                              accept="image/jpeg,image/png,image/webp"
+                              aria-label={`آپلود تصویر ${addon.title}`}
+                              disabled={isUploadingImage}
+                              onChange={(e) => {
+                                const file = e.target.files?.[0];
+                                e.target.value = "";
+                                if (file) {
+                                  void handleUploadAddonImage(addon, file);
+                                }
+                              }}
+                              className="sr-only"
+                            />
+                          </label>
+                        </div>
+                      </TableCell>
                       <TableCell className="font-heading">
                         {isEditing ? (
                           <div className="space-y-1">

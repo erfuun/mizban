@@ -205,8 +205,17 @@ def test_owner_can_create_venue(api, owner_user):
 
 
 @pytest.mark.django_db
-def test_customer_cannot_create_venue(api, customer_user):
-    """Role enforcement: CUSTOMER cannot create venues."""
+def test_customer_can_create_venue_and_self_upgrades_to_owner(api, customer_user, other_owner_user):
+    """AMB-09: Authenticated CUSTOMER can create their first venue and is promoted to VENUE_OWNER.
+
+    IDOR protection on other owners' venues and role enforcement before upgrade remain strict.
+    """
+    other_venue = VenueFactory(owner=other_owner_user)
+
+    # Before upgrade, customer still cannot access owner venue listing or other owners' venues
+    assert api.get("/api/v1/venues/owner/venues", user=customer_user).status_code == 403
+    assert api.get(f"/api/v1/venues/owner/venues/{other_venue.id}", user=customer_user).status_code == 403
+
     payload = {
         "name": "Customer Cafe",
         "city": "Tehran",
@@ -218,7 +227,17 @@ def test_customer_cannot_create_venue(api, customer_user):
         data=payload,
         user=customer_user,
     )
-    assert response.status_code == 403
+    assert response.status_code == 201
+    data = response.json()
+    assert data["name"] == "Customer Cafe"
+    assert data["is_approved"] is False
+
+    customer_user.refresh_from_db()
+    assert customer_user.role == UserRole.VENUE_OWNER
+
+    # After upgrade, user can view own venue but still gets 403 on another owner's venue
+    assert api.get(f"/api/v1/venues/owner/venues/{data['id']}", user=customer_user).status_code == 200
+    assert api.get(f"/api/v1/venues/owner/venues/{other_venue.id}", user=customer_user).status_code == 403
 
 
 @pytest.mark.django_db

@@ -22,6 +22,7 @@ import {
   mapBookingErrorToPersian,
   resolveCallbackReceiptConfirmed,
 } from "@/lib/booking";
+import { formatPersianDigits } from "@/lib/jalali";
 import { formatToman } from "@/lib/panorama";
 
 function generateIdempotencyKey(bookingId: number): string {
@@ -273,7 +274,12 @@ function BookingCallbackContent() {
               <ul className="space-y-1 text-[13px]">
                 {receipt.payable_in_person.items.map((item) => (
                   <li key={item.addon_id} className="flex justify-between gap-2">
-                    <span>{item.title}</span>
+                    <span>
+                      {item.title}
+                      {(item.quantity ?? 1) > 1
+                        ? ` × ${formatPersianDigits(item.quantity ?? 1)}`
+                        : ""}
+                    </span>
                     <span className="font-heading tabular-nums">
                       {formatToman(item.line_total_toman)}
                     </span>

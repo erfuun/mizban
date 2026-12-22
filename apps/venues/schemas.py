@@ -7,7 +7,7 @@ Never expose customer or owner phone numbers in public schemas (NFR-005).
 from __future__ import annotations
 
 from datetime import date, datetime, time
-from typing import Literal
+from typing import Any, Literal
 
 from ninja import Schema
 from pydantic import ConfigDict, Field, StrictInt, field_validator
@@ -60,6 +60,19 @@ class DesignAddonOut(Schema):
     title: str
     fee: int
     is_active: bool
+    image_url: str | None = None
+
+    @staticmethod
+    def resolve_image_url(obj: Any) -> str | None:
+        if isinstance(obj, dict):
+            return obj.get("image_url")
+        image = getattr(obj, "image", None)
+        if image and getattr(image, "name", ""):
+            try:
+                return str(image.url)
+            except Exception:
+                return None
+        return None
 
 
 class _DesignAddonInBase(Schema):
@@ -213,7 +226,7 @@ class VenueSubscriptionOut(Schema):
 
 
 class OwnerBookingOut(Schema):
-    """Read-only owner booking list item with server-masked customer phone (PH-06-02-PRE)."""
+    """Read-only owner booking list item with customer phone visible only when CONFIRMED (BR-13 / ASM-002)."""
 
     model_config = ConfigDict(extra="forbid")
 
@@ -229,6 +242,7 @@ class OwnerBookingOut(Schema):
     end_jalali: str
     amount_online_toman: int
     amount_in_person_toman: int
+    customer_phone: str | None = None
     customer_phone_masked: str | None
     created_at: datetime
 

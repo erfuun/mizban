@@ -20,6 +20,7 @@ export interface BookingState {
   slotStartIso: string | null;
   slotEndIso: string | null;
   addonIds: number[];
+  addonQuantities: Record<number, number>;
   bookingId: number | null;
   lockExpiresAt: string | null;
   amountOnlineToman: number | null;
@@ -34,6 +35,7 @@ export const INITIAL_BOOKING_STATE: BookingState = {
   slotStartIso: null,
   slotEndIso: null,
   addonIds: [],
+  addonQuantities: {},
   bookingId: null,
   lockExpiresAt: null,
   amountOnlineToman: null,
@@ -52,6 +54,7 @@ export type BookingAction =
     }
   | { type: "SET_ADDONS"; addonIds: number[] }
   | { type: "TOGGLE_ADDON"; addonId: number }
+  | { type: "SET_ADDON_QUANTITY"; addonId: number; quantity: number }
   | { type: "PROCEED_TO_REVIEW" }
   | { type: "BACK_TO_TABLE" }
   | { type: "BACK_TO_SLOT" }
@@ -129,20 +132,56 @@ export function bookingReducer(state: BookingState, action: BookingAction): Book
 
     case "SET_ADDONS": {
       if (state.step !== "addons" && state.step !== "review") return state;
+      const uniqueIds = Array.from(new Set(action.addonIds));
+      const nextQuantities: Record<number, number> = {};
+      for (const id of uniqueIds) {
+        nextQuantities[id] = state.addonQuantities[id] ?? 1;
+      }
       return {
         ...state,
-        addonIds: Array.from(new Set(action.addonIds)),
+        addonIds: uniqueIds,
+        addonQuantities: nextQuantities,
       };
     }
 
     case "TOGGLE_ADDON": {
       if (state.step !== "addons" && state.step !== "review") return state;
       const exists = state.addonIds.includes(action.addonId);
+      const nextQuantities = { ...state.addonQuantities };
+      if (exists) {
+        delete nextQuantities[action.addonId];
+      } else {
+        nextQuantities[action.addonId] = 1;
+      }
       return {
         ...state,
         addonIds: exists
           ? state.addonIds.filter((id) => id !== action.addonId)
           : [...state.addonIds, action.addonId],
+        addonQuantities: nextQuantities,
+      };
+    }
+
+    case "SET_ADDON_QUANTITY": {
+      if (state.step !== "addons" && state.step !== "review") return state;
+      const clamped = Math.floor(action.quantity);
+      const nextQuantities = { ...state.addonQuantities };
+      if (clamped <= 0) {
+        delete nextQuantities[action.addonId];
+        return {
+          ...state,
+          addonIds: state.addonIds.filter((id) => id !== action.addonId),
+          addonQuantities: nextQuantities,
+        };
+      }
+      const bounded = Math.min(20, Math.max(1, clamped));
+      nextQuantities[action.addonId] = bounded;
+      return {
+        ...state,
+        addonIds: state.addonIds.includes(action.addonId)
+          ? state.addonIds
+          : [...state.addonIds, action.addonId],
+        addonQuantities: nextQuantities,
       };
     }
 
@@ -244,11 +283,17 @@ export interface BookingSummary {
  */
 export function computeBookingSummary(
   tableFeeToman: number,
-  selectedAddons: ReadonlyArray<Pick<DesignAddonOut, "fee">>
+  selectedAddons: ReadonlyArray<Pick<DesignAddonOut, "fee"> & { quantity?: number }>
 ): BookingSummary {
   const onlineTotalToman = Math.max(0, tableFeeToman);
-  const inPersonTotalToman = selectedAddons.reduce((sum, addon) => sum + Math.max(0, addon.fee), 0);
-  const addonCount = selectedAddons.length;
+  const inPersonTotalToman = selectedAddons.reduce((sum, addon) => {
+    const qty = Math.max(1, Math.floor(addon.quantity ?? 1));
+    return sum + Math.max(0, addon.fee) * qty;
+  }, 0);
+  const addonCount = selectedAddons.reduce(
+    (sum, addon) => sum + Math.max(1, Math.floor(addon.quantity ?? 1)),
+    0
+  );
 
   return {
     onlineTotalToman,

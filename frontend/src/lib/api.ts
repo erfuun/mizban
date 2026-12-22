@@ -17,6 +17,7 @@ export interface DesignAddonOut {
   title: string;
   fee: number;
   is_active: boolean;
+  image_url?: string | null;
 }
 
 export interface DesignAddonCreateIn {
@@ -144,6 +145,7 @@ export interface OwnerBookingOut {
   end_jalali: string;
   amount_online_toman: number;
   amount_in_person_toman: number;
+  customer_phone?: string | null;
   customer_phone_masked: string | null;
   created_at: string;
 }
@@ -244,12 +246,18 @@ export interface SlotOut {
   end_jalali: string;
 }
 
+export interface BookingAddonSelectionIn {
+  addon_id: number;
+  quantity: number;
+}
+
 export interface BookingInitiateIn {
   table_pin_id: number;
   slot_date: string;
   slot_start_time: string;
   venue_id?: number | null;
   addon_ids?: number[];
+  addons?: BookingAddonSelectionIn[];
 }
 
 export interface BookingInitiateOut {
@@ -320,6 +328,7 @@ export interface SplitReceiptOnlineSectionOut {
 export interface SplitReceiptAddonLineOut {
   addon_id: number;
   title: string;
+  quantity?: number;
   unit_fee_toman: number;
   line_total_toman: number;
 }
@@ -743,6 +752,22 @@ export async function deleteVenueAddon(venueId: number, addonId: number): Promis
   return apiFetch<void>(`/venues/owner/venues/${venueId}/addons/${addonId}/`, {
     method: "DELETE",
   });
+}
+
+export async function uploadVenueAddonImage(
+  venueId: number,
+  addonId: number,
+  file: File
+): Promise<DesignAddonOut> {
+  const formData = new FormData();
+  formData.append("file", file);
+  return apiFetch<DesignAddonOut>(
+    `/venues/owner/venues/${venueId}/addons/${addonId}/image/`,
+    {
+      method: "POST",
+      body: formData,
+    }
+  );
 }
 
 export async function submitVenueForReview(venueId: number): Promise<VenueOwnerOut> {

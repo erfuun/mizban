@@ -94,17 +94,30 @@ export function Header() {
       </Link>
 
       {!loading && user?.role === "CUSTOMER" ? (
-        <Link
-          href="/my-bookings"
-          aria-current={isActive("/my-bookings", true) ? "page" : undefined}
-          className={getNavLinkClass(isActive("/my-bookings", true))}
-          onClick={() => {
-            setPathname("/my-bookings");
-            setMobileOpen(false);
-          }}
-        >
-          رزروهای من
-        </Link>
+        <>
+          <Link
+            href="/my-bookings"
+            aria-current={isActive("/my-bookings", true) ? "page" : undefined}
+            className={getNavLinkClass(isActive("/my-bookings", true))}
+            onClick={() => {
+              setPathname("/my-bookings");
+              setMobileOpen(false);
+            }}
+          >
+            رزروهای من
+          </Link>
+          <Link
+            href="/owner/venues/new"
+            aria-current={isActive("/owner/venues/new") ? "page" : undefined}
+            className={getNavLinkClass(isActive("/owner/venues/new"))}
+            onClick={() => {
+              setPathname("/owner/venues/new");
+              setMobileOpen(false);
+            }}
+          >
+            ثبت کافه من
+          </Link>
+        </>
       ) : null}
 
       {!loading && user?.role === "VENUE_OWNER" ? (
