@@ -44,7 +44,15 @@ const mockRouter = {
 
 let mockSearchParams = new URLSearchParams("");
 
-const mockAuthState = {
+let mockAuthState: {
+  user: {
+    id: number;
+    phone_number: string;
+    full_name: string;
+    role: string;
+  } | null;
+  loading: boolean;
+} = {
   user: {
     id: 1,
     phone_number: "09123456789",
@@ -209,6 +217,15 @@ describe("Owner subscription purchase, history & callback flow (Task 5)", () => 
 
   beforeEach(() => {
     vi.resetAllMocks();
+    mockAuthState = {
+      user: {
+        id: 1,
+        phone_number: "09123456789",
+        full_name: "مالک تست",
+        role: "VENUE_OWNER",
+      },
+      loading: false,
+    };
     mockedListSpaceTablePins.mockResolvedValue([]);
     mockedListVenueSlots.mockResolvedValue([]);
     mockedListPinBlockedSlots.mockResolvedValue([]);
@@ -538,5 +555,56 @@ describe("Owner subscription purchase, history & callback flow (Task 5)", () => 
 
     expect(await screen.findByText("در صف فعال‌سازی")).toBeInTheDocument();
     expect(screen.queryByText("خاتمه‌یافته")).not.toBeInTheDocument();
+  });
+
+  it("redirects unauthenticated users from subscription callback without showing payment result", async () => {
+    mockAuthState = { user: null, loading: false };
+    mockSearchParams = new URLSearchParams(
+      "venue_id=9&payment_status=SUCCESS&tracking_code=TRK-99"
+    );
+
+    render(React.createElement(OwnerSubscriptionCallbackPage));
+
+    await waitFor(() =>
+      expect(mockRouter.replace).toHaveBeenCalledWith(
+        `/login?next=${encodeURIComponent(
+          "/owner/subscriptions/callback?venue_id=9&payment_status=SUCCESS&tracking_code=TRK-99"
+        )}`
+      )
+    );
+    expect(mockedGetOwnerVenueSubscription).not.toHaveBeenCalled();
+    expect(screen.queryByText("اشتراک مجموعه فعال شد")).not.toBeInTheDocument();
+  });
+
+  it("shows forbidden message to non-owner users on subscription callback", async () => {
+    mockAuthState = {
+      user: {
+        id: 5,
+        phone_number: "09120000005",
+        full_name: "مشتری تست",
+        role: "CUSTOMER",
+      },
+      loading: false,
+    };
+    mockSearchParams = new URLSearchParams("venue_id=9&payment_status=SUCCESS");
+
+    render(React.createElement(OwnerSubscriptionCallbackPage));
+
+    expect(await screen.findByText("عدم دسترسی")).toBeInTheDocument();
+    expect(mockedGetOwnerVenueSubscription).not.toHaveBeenCalled();
+    expect(screen.queryByText("اشتراک مجموعه فعال شد")).not.toBeInTheDocument();
+  });
+
+  it("renders CANCELLED state on subscription callback for authenticated owner", async () => {
+    mockSearchParams = new URLSearchParams(
+      "venue_id=9&payment_status=CANCELLED&tracking_code=TRK-CXL"
+    );
+    mockedGetOwnerVenueSubscription.mockResolvedValueOnce(INACTIVE_SUB);
+
+    render(React.createElement(OwnerSubscriptionCallbackPage));
+
+    expect(await screen.findByText("پرداخت اشتراک لغو شد")).toBeInTheDocument();
+    expect(screen.getByText("پرداخت توسط شما لغو شد و اشتراک مجموعه فعال نگردید.")).toBeInTheDocument();
+    expect(screen.getByText("TRK-CXL")).toBeInTheDocument();
   });
 });

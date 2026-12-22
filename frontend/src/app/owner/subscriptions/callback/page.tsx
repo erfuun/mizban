@@ -2,9 +2,10 @@
 
 import Link from "next/link";
 import React, { Suspense, useEffect, useState } from "react";
-import { useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { CheckCircle2, Clock, XCircle } from "lucide-react";
 
+import { OwnerForbidden } from "@/components/OwnerForbidden";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -16,12 +17,15 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
-import { getOwnerVenueSubscription, type VenueSubscriptionOut } from "@/lib/api";
+import { ApiError, getOwnerVenueSubscription, type VenueSubscriptionOut } from "@/lib/api";
+import { useAuth } from "@/lib/auth";
 import { formatPersianDigits } from "@/lib/jalali";
 import { mapSubscriptionErrorToPersian } from "@/lib/owner";
 
 function OwnerSubscriptionCallbackContent() {
+  const router = useRouter();
   const searchParams = useSearchParams();
+  const { user, loading: authLoading } = useAuth();
 
   const rawVenueId = searchParams.get("venue_id");
   const paymentStatus = searchParams.get("payment_status");
@@ -32,10 +36,17 @@ function OwnerSubscriptionCallbackContent() {
 
   const isTimeout = paymentStatus === "TIMEOUT";
   const isFailed = paymentStatus === "FAILED";
-  const hasExplicitFailure = isFailed || isTimeout;
+  const isCancelled = paymentStatus === "CANCELLED";
+  const hasExplicitFailure = isFailed || isTimeout || isCancelled;
 
+  const queryString = searchParams.toString();
+  const loginNextPath = `/owner/subscriptions/callback${queryString ? `?${queryString}` : ""}`;
+
+  const [forbidden, setForbidden] = useState(false);
   const [fetchNonce, setFetchNonce] = useState(0);
-  const currentRequestKey = hasValidVenueId ? `${parsedVenueId}:${fetchNonce}` : "";
+  const isAuthorizedOwner = Boolean(!authLoading && user && user.role === "VENUE_OWNER");
+  const currentRequestKey =
+    hasValidVenueId && isAuthorizedOwner ? `${parsedVenueId}:${fetchNonce}` : "";
   const [fetchState, setFetchState] = useState<{
     key: string;
     subscription: VenueSubscriptionOut | null;
@@ -46,13 +57,25 @@ function OwnerSubscriptionCallbackContent() {
     fetchError: null,
   });
 
-  const loading = Boolean(hasValidVenueId && fetchState.key !== currentRequestKey);
+  const loading = Boolean(
+    hasValidVenueId && isAuthorizedOwner && fetchState.key !== currentRequestKey
+  );
   const subscription = fetchState.key === currentRequestKey ? fetchState.subscription : null;
   const fetchError = fetchState.key === currentRequestKey ? fetchState.fetchError : null;
 
   const venueDashboardHref = hasValidVenueId ? `/owner/venues/${parsedVenueId}` : "/owner";
 
   useEffect(() => {
+    if (authLoading) {
+      return;
+    }
+    if (!user) {
+      router.replace(`/login?next=${encodeURIComponent(loginNextPath)}`);
+      return;
+    }
+    if (user.role !== "VENUE_OWNER") {
+      return;
+    }
     if (!hasValidVenueId) {
       return;
     }
@@ -63,23 +86,47 @@ function OwnerSubscriptionCallbackContent() {
     getOwnerVenueSubscription(parsedVenueId)
       .then((data) => {
         if (active) {
+          setForbidden(false);
           setFetchState({ key: reqKey, subscription: data, fetchError: null });
         }
       })
       .catch((err) => {
-        if (active) {
-          setFetchState({
-            key: reqKey,
-            subscription: null,
-            fetchError: mapSubscriptionErrorToPersian(err),
-          });
+        if (!active) return;
+        if (err instanceof ApiError && err.status === 401) {
+          router.replace(`/login?next=${encodeURIComponent(loginNextPath)}`);
+          return;
         }
+        if (err instanceof ApiError && (err.status === 403 || err.errorCode === "FORBIDDEN")) {
+          setForbidden(true);
+          return;
+        }
+        setFetchState({
+          key: reqKey,
+          subscription: null,
+          fetchError: mapSubscriptionErrorToPersian(err),
+        });
       });
 
     return () => {
       active = false;
     };
-  }, [hasValidVenueId, parsedVenueId, currentRequestKey]);
+  }, [authLoading, user, router, loginNextPath, hasValidVenueId, parsedVenueId, currentRequestKey]);
+
+  if (authLoading) {
+    return (
+      <Card className="mx-auto max-w-xl bg-secondary-background p-6 text-sm font-heading">
+        در حال بررسی دسترسی...
+      </Card>
+    );
+  }
+
+  if (!user) {
+    return null;
+  }
+
+  if (user.role !== "VENUE_OWNER" || forbidden) {
+    return <OwnerForbidden />;
+  }
 
   if (!hasValidVenueId) {
     return (
@@ -115,12 +162,18 @@ function OwnerSubscriptionCallbackContent() {
             <XCircle className="size-5 text-red-700" strokeWidth={1.5} />
           </div>
           <CardTitle className="text-lg text-red-900">
-            {isTimeout ? "زمان پرداخت در درگاه به پایان رسید" : "پرداخت اشتراک ناموفق بود"}
+            {isTimeout
+              ? "زمان پرداخت در درگاه به پایان رسید"
+              : isCancelled
+                ? "پرداخت اشتراک لغو شد"
+                : "پرداخت اشتراک ناموفق بود"}
           </CardTitle>
           <CardDescription className="text-foreground">
             {isTimeout
               ? "به دلیل اتمام زمان تراکنش، پرداخت اشتراک تکمیل نشد."
-              : "تراکنش بانکی تکمیل نشد و اشتراک مجموعه فعال نگردید."}
+              : isCancelled
+                ? "پرداخت توسط شما لغو شد و اشتراک مجموعه فعال نگردید."
+                : "تراکنش بانکی تکمیل نشد و اشتراک مجموعه فعال نگردید."}
           </CardDescription>
         </CardHeader>
 
