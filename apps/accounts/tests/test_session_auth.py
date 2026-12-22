@@ -53,6 +53,7 @@ def test_end_to_end_otp_login_sets_httponly_samesite_cookie_and_authenticates_me
         "id": user_data["id"],
         "phone": phone,
         "role": UserRole.CUSTOMER,
+        "first_name": "",
     }
 
 

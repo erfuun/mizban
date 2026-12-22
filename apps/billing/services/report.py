@@ -99,7 +99,7 @@ def get_financial_report(
         if payment_status is not None
         else pay_range_qs
     )
-    pay_count = list_qs.count()
+    pay_count = pay_range_qs.count()
     pay_rows = list(
         list_qs.order_by("-created_at", "-id").values(
             "id",
