@@ -75,6 +75,7 @@ function BookingCallbackContent() {
   const hasExplicitFailure =
     paymentStatus === "FAILED" ||
     paymentStatus === "TIMEOUT" ||
+    paymentStatus === "CANCELLED" ||
     bookingStatus === "PENDING_PAYMENT" ||
     bookingStatus === "EXPIRED" ||
     refundRequired === "true" ||
@@ -362,6 +363,7 @@ function BookingCallbackContent() {
   }
 
   const isTimeout = paymentStatus === "TIMEOUT";
+  const isCancelled = paymentStatus === "CANCELLED";
   const showRefundNotice = refundRequired === "true" || refundRequired === "1";
 
   return (
@@ -371,12 +373,18 @@ function BookingCallbackContent() {
           <XCircle className="size-5 text-red-700" strokeWidth={2} />
         </div>
         <CardTitle className="text-lg text-red-900">
-          {isTimeout ? "زمان پرداخت در درگاه به پایان رسید" : "پرداخت آنلاین ناموفق بود"}
+          {isTimeout
+            ? "زمان پرداخت در درگاه به پایان رسید"
+            : isCancelled
+              ? "پرداخت لغو شد."
+              : "پرداخت آنلاین ناموفق بود"}
         </CardTitle>
         <CardDescription className="text-foreground">
           {isTimeout
             ? "به دلیل اتمام زمان تراکنش، پرداخت تکمیل نشد."
-            : "تراکنش بانکی تکمیل نشد. در صورت فعال بودن قفل رزرو می‌توانید دوباره تلاش کنید."}
+            : isCancelled
+              ? "پرداخت توسط شما لغو شد. برای تلاش دوباره به «رزروهای من» بروید."
+              : "تراکنش بانکی تکمیل نشد. در صورت فعال بودن قفل رزرو می‌توانید دوباره تلاش کنید."}
         </CardDescription>
       </CardHeader>
 
@@ -397,7 +405,14 @@ function BookingCallbackContent() {
       </CardContent>
 
       <CardFooter className="flex flex-wrap gap-3">
-        {!lockExpired ? (
+        {isCancelled ? (
+          <Link
+            href="/my-bookings"
+            className={buttonVariants({ variant: "default", size: "lg" })}
+          >
+            تلاش دوباره در رزروهای من
+          </Link>
+        ) : !lockExpired ? (
           <Button
             type="button"
             disabled={retryingPayment}

@@ -451,7 +451,8 @@ describe("Owner subscription purchase, history & callback flow (Task 5)", () => 
     const key2 = mockedInitiateSubscriptionPayment.mock.calls[1]![0].idempotency_key;
     const key3 = mockedInitiateSubscriptionPayment.mock.calls[2]![0].idempotency_key;
     const key4 = mockedInitiateSubscriptionPayment.mock.calls[3]![0].idempotency_key;
-    expect(key2).not.toBe(key1);
+    // F-06 item 16: retain idempotency_key across ApiError retry; rotate on empty redirect/venue switch
+    expect(key2).toBe(key1);
     expect(key3).not.toBe(key2);
     expect(key4).not.toBe(key3);
   });

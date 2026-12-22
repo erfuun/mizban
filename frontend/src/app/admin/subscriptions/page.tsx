@@ -378,6 +378,7 @@ function AdminSubscriptionsContent() {
         ...(trimmedNote ? { note: trimmedNote } : {}),
       });
       setActivationNote("");
+      setSelectedPlanId(null);
       setActivateSuccess(
         `اشتراک «${activated.plan_name}» برای مجموعه با موفقیت تا تاریخ ${activated.jalali_expires_at} فعال شد.`
       );
