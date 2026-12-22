@@ -68,6 +68,7 @@ def initiate_booking_endpoint(request, payload: BookingInitiateIn):
         slot_start_time=payload.slot_start_time,
         venue_id=payload.venue_id,
         addon_ids=payload.addon_ids,
+        addons=payload.addons,
     )
     return Status(201, booking)
 

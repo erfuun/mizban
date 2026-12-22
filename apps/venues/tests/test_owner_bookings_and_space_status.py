@@ -21,14 +21,14 @@ pytestmark = pytest.mark.django_db
 
 
 class TestOwnerVenueBookingsEndpoint:
-    def test_owner_lists_own_bookings_with_masked_phone_and_nearest_first(self):
+    def test_owner_lists_own_bookings_with_phone_only_on_confirmed_and_nearest_first(self):
         owner = UserFactory(role=UserRole.VENUE_OWNER)
         venue = VenueFactory(owner=owner, is_approved=True)
         pin = TablePinFactory(venue=venue, table_number="T-12", reservation_fee_toman=75_000)
 
         customer = UserFactory(role=UserRole.CUSTOMER, phone="09123456789")
         now = timezone.now()
-        later = BookingFactory(
+        confirmed = BookingFactory(
             venue=venue,
             table_pin=pin,
             customer=customer,
@@ -38,7 +38,7 @@ class TestOwnerVenueBookingsEndpoint:
             amount_online_toman=75_000,
             amount_in_person_toman=120_000,
         )
-        sooner = BookingFactory(
+        pending = BookingFactory(
             venue=venue,
             table_pin=pin,
             customer=customer,
@@ -48,20 +48,59 @@ class TestOwnerVenueBookingsEndpoint:
             amount_online_toman=75_000,
             amount_in_person_toman=0,
         )
+        cancelled = BookingFactory(
+            venue=venue,
+            table_pin=pin,
+            customer=customer,
+            status=BookingStatus.CANCELLED,
+            start_at=now + timedelta(days=5),
+            end_at=now + timedelta(days=5, hours=1, minutes=30),
+            amount_online_toman=75_000,
+            amount_in_person_toman=0,
+        )
+        expired = BookingFactory(
+            venue=venue,
+            table_pin=pin,
+            customer=customer,
+            status=BookingStatus.EXPIRED,
+            start_at=now + timedelta(days=6),
+            end_at=now + timedelta(days=6, hours=1, minutes=30),
+            amount_online_toman=75_000,
+            amount_in_person_toman=0,
+        )
+        completed = BookingFactory(
+            venue=venue,
+            table_pin=pin,
+            customer=customer,
+            status=BookingStatus.COMPLETED,
+            start_at=now + timedelta(days=7),
+            end_at=now + timedelta(days=7, hours=1, minutes=30),
+            amount_online_toman=75_000,
+            amount_in_person_toman=0,
+        )
 
         client = Client()
         client.force_login(owner)
         resp = client.get(f"/api/v1/venues/owner/venues/{venue.id}/bookings/")
         assert resp.status_code == 200
-        raw_body = resp.content.decode("utf-8")
-        assert "09123456789" not in raw_body
 
         items = resp.json()
-        assert len(items) == 2
-        assert items[0]["booking_id"] == sooner.id
-        assert items[1]["booking_id"] == later.id
+        assert [item["booking_id"] for item in items] == [
+            pending.id,
+            confirmed.id,
+            cancelled.id,
+            expired.id,
+            completed.id,
+        ]
+        # BR-13 / ASM-002: full phone visible ONLY on CONFIRMED bookings; None otherwise
+        assert items[0]["customer_phone"] is None
         assert items[0]["customer_phone_masked"] is None
+        assert items[1]["customer_phone"] == "09123456789"
         assert items[1]["customer_phone_masked"] == "0912***789"
+        for non_confirmed in items[2:]:
+            assert non_confirmed["customer_phone"] is None
+            assert non_confirmed["customer_phone_masked"] is None
+
         assert items[0]["table_number"] == "T-12"
         assert items[0]["status"] == BookingStatus.PENDING_PAYMENT
         assert items[0]["amount_online_toman"] == 75_000

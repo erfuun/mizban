@@ -292,10 +292,24 @@ class BookingAddon(models.Model):
     price_snapshot_toman = models.BigIntegerField(
         help_text="Snapshot of the addon fee at booking time (in Toman). Payable in person.",
     )
+    quantity = models.PositiveSmallIntegerField(
+        default=1,
+        validators=[MinValueValidator(1), MaxValueValidator(20)],
+        help_text="Number of units selected for this design add-on (1..20).",
+    )
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
         ordering = ["booking", "design_addon"]
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(quantity__gte=1) & models.Q(quantity__lte=20),
+                name="booking_addon_quantity_range",
+            ),
+        ]
 
     def __str__(self) -> str:
-        return f"{self.booking} - {self.design_addon.title} ({self.price_snapshot_toman} Toman)"
+        return (
+            f"{self.booking} - {self.design_addon.title} "
+            f"x{self.quantity} ({self.price_snapshot_toman} Toman)"
+        )

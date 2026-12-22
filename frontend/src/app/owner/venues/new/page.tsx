@@ -38,7 +38,7 @@ function mapCreateVenueErrorToPersian(err: unknown): string {
 
 export default function NewOwnerVenuePage() {
   const router = useRouter();
-  const { user, loading: authLoading } = useAuth();
+  const { user, loading: authLoading, refresh } = useAuth();
 
   const [name, setName] = useState("");
   const [city, setCity] = useState("");
@@ -51,7 +51,9 @@ export default function NewOwnerVenuePage() {
   const [error, setError] = useState<string | null>(null);
   const [forbidden, setForbidden] = useState(false);
 
-  const isOwnerRole = user?.role === "VENUE_OWNER" || user?.role === "ADMIN";
+  const canCreateVenue =
+    user?.role === "CUSTOMER" || user?.role === "VENUE_OWNER" || user?.role === "ADMIN";
+  const backHref = user?.role === "CUSTOMER" ? "/venues" : "/owner";
 
   useEffect(() => {
     if (!authLoading && !user) {
@@ -67,7 +69,7 @@ export default function NewOwnerVenuePage() {
     );
   }
 
-  if (!isOwnerRole || forbidden) {
+  if (!canCreateVenue || forbidden) {
     return <OwnerForbidden />;
   }
 
@@ -85,6 +87,7 @@ export default function NewOwnerVenuePage() {
 
     setSubmitting(true);
     try {
+      const wasCustomer = user?.role === "CUSTOMER";
       const created = await createOwnerVenue({
         name: cleanedName,
         city: cleanedCity,
@@ -93,6 +96,9 @@ export default function NewOwnerVenuePage() {
         description: description.trim(),
         ...(slug.trim() ? { slug: slug.trim() } : {}),
       });
+      if (wasCustomer) {
+        await refresh();
+      }
       router.push(`/owner/venues/${created.id}`);
     } catch (err) {
       if (err instanceof ApiError && err.status === 401) {
@@ -121,8 +127,8 @@ export default function NewOwnerVenuePage() {
             اطلاعات کافه یا رستوران خود را ثبت کنید تا پس از بارگذاری فضاها برای بررسی ارسال شود.
           </p>
         </div>
-        <Link href="/owner" className={buttonVariants({ variant: "neutral", size: "sm" })}>
-          بازگشت به مجموعه‌ها
+        <Link href={backHref} className={buttonVariants({ variant: "neutral", size: "sm" })}>
+          {user?.role === "CUSTOMER" ? "بازگشت به کافه‌ها" : "بازگشت به مجموعه‌ها"}
         </Link>
       </div>
 
@@ -219,7 +225,7 @@ export default function NewOwnerVenuePage() {
               <Button type="submit" disabled={submitting}>
                 {submitting ? "در حال ثبت" : "ثبت مجموعه"}
               </Button>
-              <Link href="/owner" className={buttonVariants({ variant: "neutral" })}>
+              <Link href={backHref} className={buttonVariants({ variant: "neutral" })}>
                 انصراف
               </Link>
             </div>

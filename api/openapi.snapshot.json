@@ -792,6 +792,74 @@
         ]
       }
     },
+    "/api/v1/venues/owner/venues/{venue_id}/addons/{addon_id}/image/": {
+      "post": {
+        "operationId": "apps_venues_api_upload_my_venue_addon_image",
+        "summary": "Upload design add-on photo (FR-32)",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "venue_id",
+            "schema": {
+              "title": "Venue Id",
+              "type": "integer"
+            },
+            "required": true
+          },
+          {
+            "in": "path",
+            "name": "addon_id",
+            "schema": {
+              "title": "Addon Id",
+              "type": "integer"
+            },
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DesignAddonOut"
+                }
+              }
+            }
+          }
+        },
+        "description": "Upload or replace a photo for an owner's venue design add-on.",
+        "tags": [
+          "venues"
+        ],
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "properties": {
+                  "file": {
+                    "format": "binary",
+                    "title": "File",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "file"
+                ],
+                "title": "FileParams",
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "security": [
+          {
+            "ActiveSessionAuth": []
+          }
+        ]
+      }
+    },
     "/api/v1/venues/admin/venues": {
       "get": {
         "operationId": "apps_venues_api_list_admin_venues_endpoint",
@@ -3498,6 +3566,17 @@
           "is_active": {
             "title": "Is Active",
             "type": "boolean"
+          },
+          "image_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Image Url"
           }
         },
         "required": [
@@ -3956,7 +4035,7 @@
       },
       "OwnerBookingOut": {
         "additionalProperties": false,
-        "description": "Read-only owner booking list item with server-masked customer phone (PH-06-02-PRE).",
+        "description": "Read-only owner booking list item with customer phone visible only when CONFIRMED (BR-13 / ASM-002).",
         "properties": {
           "booking_id": {
             "title": "Booking Id",
@@ -4009,6 +4088,17 @@
           "amount_in_person_toman": {
             "title": "Amount In Person Toman",
             "type": "integer"
+          },
+          "customer_phone": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Customer Phone"
           },
           "customer_phone_masked": {
             "anyOf": [
@@ -5663,6 +5753,31 @@
         "title": "BookingInitiateOut",
         "type": "object"
       },
+      "BookingAddonSelectionIn": {
+        "additionalProperties": false,
+        "description": "Single design add-on selection with quantity (FR-12).",
+        "properties": {
+          "addon_id": {
+            "description": "ID of the DesignAddon",
+            "exclusiveMinimum": 0,
+            "title": "Addon Id",
+            "type": "integer"
+          },
+          "quantity": {
+            "default": 1,
+            "description": "Selected quantity (1..20)",
+            "maximum": 20,
+            "minimum": 1,
+            "title": "Quantity",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "addon_id"
+        ],
+        "title": "BookingAddonSelectionIn",
+        "type": "object"
+      },
       "BookingInitiateIn": {
         "description": "Request payload for initiating a table booking lock.",
         "properties": {
@@ -5699,6 +5814,14 @@
               "type": "integer"
             },
             "title": "Addon Ids",
+            "type": "array"
+          },
+          "addons": {
+            "description": "Optional list of DesignAddon selections with quantities (FR-12)",
+            "items": {
+              "$ref": "#/components/schemas/BookingAddonSelectionIn"
+            },
+            "title": "Addons",
             "type": "array"
           }
         },
@@ -5763,6 +5886,13 @@
             "description": "Add-on title",
             "title": "Title",
             "type": "string"
+          },
+          "quantity": {
+            "default": 1,
+            "description": "Selected quantity for this add-on (FR-12)",
+            "minimum": 1,
+            "title": "Quantity",
+            "type": "integer"
           },
           "unit_fee_toman": {
             "description": "Price snapshot taken at booking time (integer Toman)",
