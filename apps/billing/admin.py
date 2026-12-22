@@ -96,11 +96,13 @@ class SubscriptionPaymentAdmin(ModelAdmin):
         "display_amount",
         "display_status",
         "provider_name",
+        "refund_required",
         "tracking_code",
         "created_at",
     )
     list_filter = (
         ("status", ChoicesDropdownFilter),
+        ("refund_required", BooleanRadioFilter),
         "provider_name",
         ("created_at", JalaliDateListFilter),
     )
@@ -127,6 +129,7 @@ class SubscriptionPaymentAdmin(ModelAdmin):
         "tracking_code",
         "card_pan_masked",
         "error_message",
+        "refund_required",
         "created_at",
         "updated_at",
         "verified_at",

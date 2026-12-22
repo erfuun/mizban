@@ -60,6 +60,11 @@ def _is_owner_or_admin(user: Any, owner_id: int) -> bool:
 
 
 def _idempotency_tuple(tx: SubscriptionPayment) -> tuple[SubscriptionPayment, str, bool]:
+    if tx.status == PaymentStatus.FAILED:
+        raise PaymentAlreadyProcessedError(
+            "Subscription payment attempt already failed. Use a new idempotency_key to retry.",
+            details={"transaction_id": tx.id, "status": tx.status},
+        )
     activated_immediately = (
         tx.provider_name == "direct"
         and tx.status == PaymentStatus.SUCCESS
@@ -336,18 +341,42 @@ def handle_subscription_payment_callback(
     gateway_name: str | None = None,
 ) -> SubscriptionCallbackResult:
     """Process incoming subscription gateway callback and activate subscription atomically."""
-    provider = (
+    default_provider = (
         gateway_name or str(getattr(settings, "PAYMENT_GATEWAY_PROVIDER", "sandbox") or "sandbox")
     ).lower()
-    reference = get_gateway(provider).extract_reference(callback_params)
+    if gateway_name:
+        candidate_providers = [default_provider]
+    else:
+        stored_providers = list(
+            SubscriptionPayment.objects.exclude(provider_name="direct")
+            .values_list("provider_name", flat=True)
+            .distinct()
+        )
+        candidate_providers = [default_provider] + [
+            p.lower() for p in stored_providers if p and p.lower() != default_provider
+        ]
+
+    reference = ""
+    tx: SubscriptionPayment | None = None
+    for candidate_provider in candidate_providers:
+        extracted = get_gateway(candidate_provider).extract_reference(callback_params)
+        if not extracted:
+            continue
+        if not reference:
+            reference = extracted
+        matched = (
+            SubscriptionPayment.objects.select_related("venue", "plan", "owner")
+            .filter(provider_reference=extracted, provider_name=candidate_provider)
+            .first()
+        )
+        if matched is not None:
+            reference = extracted
+            tx = matched
+            break
+
     if not reference:
         raise Http404("Missing or invalid payment reference.")
 
-    tx = (
-        SubscriptionPayment.objects.select_related("venue", "plan", "owner")
-        .filter(provider_reference=reference)
-        .first()
-    )
     if not tx:
         raise Http404("Subscription payment not found.")
 
@@ -361,7 +390,7 @@ def handle_subscription_payment_callback(
             message="Payment already verified and subscription activated.",
         )
 
-    if tx.status in (PaymentStatus.FAILED, PaymentStatus.TIMEOUT):
+    if tx.status == PaymentStatus.FAILED:
         return SubscriptionCallbackResult(
             venue_id=tx.venue_id,
             subscription_payment_id=tx.id,
@@ -446,6 +475,43 @@ def handle_subscription_payment_callback(
                 message=tx_locked.error_message or "Payment verification was not successful.",
             )
 
+        if not locked_venue.is_approved:
+            tx_locked.refund_required = True
+            tx_locked.error_message = "Venue is no longer approved for subscription activation."
+            tx_locked.save(update_fields=["refund_required", "error_message", "updated_at"])
+            return SubscriptionCallbackResult(
+                venue_id=locked_venue.id,
+                subscription_payment_id=tx_locked.id,
+                payment_status=PaymentStatus.SUCCESS,
+                subscription_id=None,
+                tracking_code=tx_locked.tracking_code,
+                message="Venue is no longer approved; refund required to bank card.",
+            )
+
+        has_overlapping_success = (
+            SubscriptionPayment.objects.filter(
+                venue_id=locked_venue.id,
+                plan_id=tx_locked.plan_id,
+                status=PaymentStatus.SUCCESS,
+                venue_subscription_id__isnull=False,
+                verified_at__gte=tx_locked.created_at,
+            )
+            .exclude(pk=tx_locked.pk)
+            .exists()
+        )
+        if has_overlapping_success:
+            tx_locked.refund_required = True
+            tx_locked.error_message = "Duplicate successful subscription payment for same venue and plan."
+            tx_locked.save(update_fields=["refund_required", "error_message", "updated_at"])
+            return SubscriptionCallbackResult(
+                venue_id=locked_venue.id,
+                subscription_payment_id=tx_locked.id,
+                payment_status=PaymentStatus.SUCCESS,
+                subscription_id=None,
+                tracking_code=tx_locked.tracking_code,
+                message="Duplicate successful payment detected; refund required to bank card.",
+            )
+
         sub = activate_subscription(
             locked_venue,
             plan=tx_locked.plan_id,
@@ -492,6 +558,13 @@ def list_venue_subscription_history(
         except SubscriptionPayment.DoesNotExist:
             payment = None
 
+        if payment is None:
+            source = "ADMIN_GRANT"
+        elif payment.provider_name == "direct":
+            source = "FREE_PLAN_CLAIM"
+        else:
+            source = "ONLINE_PAYMENT"
+
         rows.append(
             {
                 "id": sub.id,
@@ -499,13 +572,13 @@ def list_venue_subscription_history(
                 "plan_id": sub.plan_id,
                 "plan_name": sub.plan.name,
                 "duration_days": sub.plan.duration_days,
-                "price_toman": sub.plan.price_toman,
+                "price_toman": payment.amount_toman if payment is not None else sub.plan.price_toman,
                 "starts_at": sub.starts_at,
                 "expires_at": sub.expires_at,
                 "jalali_starts_at": format_jalali(sub.starts_at),
                 "jalali_expires_at": format_jalali(sub.expires_at),
                 "is_active_window": sub.starts_at <= now < sub.expires_at,
-                "source": "ONLINE_PAYMENT" if payment is not None else "ADMIN_GRANT",
+                "source": source,
                 "amount_paid_toman": payment.amount_toman if payment is not None else 0,
                 "payment_status": payment.status if payment is not None else None,
                 "tracking_code": payment.tracking_code if payment is not None else "",

@@ -23,7 +23,7 @@ The following six parameters were decided at G1/G2 for v1 and are **PROJECT deci
 3. **Totals rule:**
    - `payments.total_toman` sums `amount_toman` for `PaymentStatus.SUCCESS` rows **ONLY** over the whole filtered date range in the DB (`Sum`), and is **never** affected by the `payment_status` query filter or `limit`/`offset` pagination.
    - `payments.counts_by_status` aggregates counts of all `PaymentStatus` values over the whole filtered date range in the DB.
-   - `payments.count` (REQ-REP-004, updated T-047 m1) reports the total count of `PaymentTransaction` rows over the full date range, **before** applying `payment_status` filtering, matching `counts_by_status`. `payments.rows` remains filtered by `payment_status` and paginated.
+   - `payments.count` and `subscriptions.count` (REQ-REP-004, updated T-047 m1 & T-048) report the total count of rows over the full date range, **before** applying `payment_status` filtering, matching `counts_by_status`. `rows` in both sections remain filtered by `payment_status` and paginated.
    - `wallet` reports DB `Sum`s `total_credit_toman` and `total_debit_toman` (integer Toman, `0` when empty) over the whole filtered date range.
 4. **`subscriptions` section:**
    - Always returns `{"total_toman": 0, "count": 0, "rows": []}` until **FR-27** (online subscription payments) is implemented.
