@@ -81,6 +81,12 @@ export default function AdminVenuesPage() {
       router.replace(`/login?next=${encodeURIComponent("/admin/venues")}`);
       return;
     }
+    if (user.role !== "ADMIN") {
+      setForbidden(true);
+      setErrorMessage("فقط مدیران پلتفرم به مدیریت مجموعه‌ها دسترسی دارند.");
+      setLoadingVenues(false);
+      return;
+    }
 
     let active = true;
     void Promise.resolve()
@@ -228,7 +234,7 @@ export default function AdminVenuesPage() {
 
   if (!user) return null;
 
-  if (forbidden) {
+  if (forbidden || user.role !== "ADMIN") {
     return (
       <Alert className="bg-red-100 text-red-950">
         <AlertDescription>

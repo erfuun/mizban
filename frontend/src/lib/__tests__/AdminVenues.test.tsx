@@ -196,4 +196,18 @@ describe("Admin hub & /admin/venues page", () => {
       await screen.findByText("فقط مدیران پلتفرم به مدیریت مجموعه‌ها دسترسی دارند.")
     ).toBeInTheDocument();
   });
+
+  it("blocks non-admin users before fetching or displaying the venues list", async () => {
+    mockAuthState = {
+      user: { id: 2, phone: "09121111111", role: "CUSTOMER" },
+      loading: false,
+      logout: vi.fn(),
+    };
+    render(React.createElement(AdminVenuesPage));
+    expect(
+      await screen.findByText("فقط مدیران پلتفرم به مدیریت مجموعه‌ها دسترسی دارند.")
+    ).toBeInTheDocument();
+    expect(mockedListAdminVenues).not.toHaveBeenCalled();
+    expect(screen.queryByText("کافه پاییز")).not.toBeInTheDocument();
+  });
 });
