@@ -23,23 +23,19 @@ export default function ProfilePage() {
   const router = useRouter();
   const { user, loading: authLoading, refresh } = useAuth();
 
-  const [firstName, setFirstName] = useState("");
-  const [initializedForUserId, setInitializedForUserId] = useState<number | null>(null);
+  const [draftFirstName, setDraftFirstName] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
+
+  const firstName = draftFirstName ?? user?.first_name ?? "";
 
   useEffect(() => {
     if (authLoading) return;
     if (!user) {
       router.replace(`/login?next=${encodeURIComponent("/profile")}`);
-      return;
     }
-    if (initializedForUserId !== user.id) {
-      setFirstName(user.first_name ?? "");
-      setInitializedForUserId(user.id);
-    }
-  }, [authLoading, user, router, initializedForUserId]);
+  }, [authLoading, user, router]);
 
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -55,7 +51,7 @@ export default function ProfilePage() {
     setSaving(true);
     try {
       const updated = await updateMyProfile(cleaned);
-      setFirstName(updated.first_name ?? "");
+      setDraftFirstName(updated.first_name ?? "");
       await refresh();
       setSuccessMessage("نام کوچک با موفقیت ذخیره شد.");
     } catch (err) {
@@ -162,7 +158,7 @@ export default function ProfilePage() {
                 id="profile-first-name"
                 type="text"
                 value={firstName}
-                onChange={(e) => setFirstName(e.target.value)}
+                onChange={(e) => setDraftFirstName(e.target.value)}
                 placeholder="مثلاً سارا"
               />
               <p className="text-xs text-foreground/70">حداکثر ۱۰۰ کاراکتر</p>
@@ -177,7 +173,7 @@ export default function ProfilePage() {
                   type="button"
                   variant="neutral"
                   disabled={saving}
-                  onClick={() => setFirstName("")}
+                  onClick={() => setDraftFirstName("")}
                 >
                   پاک کردن نام
                 </Button>
