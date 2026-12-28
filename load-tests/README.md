@@ -24,19 +24,20 @@ k6 run -e BASE_URL=http://127.0.0.1:8000 -e VUS=50 load-tests/public-read-load.j
 ```powershell
 k6 run `
   -e BASE_URL=http://127.0.0.1:8000 `
-  -e TABLE_PIN_ID=1 `
-  -e SLOT_DATE=2026-12-30 `
-  -e SLOT_START_TIME=18:00 `
-  -e SESSION_COOKIE=<sessionid> `
+  -e AUTH_TOKEN=<sessionid> `
+  -e VENUE_ID=<venue_id> `
+  -e TABLE_PIN_ID=<table_pin_id> `
+  -e SLOT_DATE=<YYYY-MM-DD> `
+  -e SLOT_START_TIME=<HH:MM> `
   -e CONCURRENT_VUS=50 `
   load-tests/booking-lock-spike.js
 ```
-متغیرهای اختیاری: `VENUE_ID`، `CSRF_TOKEN` (اگر داده نشود از `/api/v1/auth/csrf/` گرفته می‌شود).
+همهٔ متغیرهای `AUTH_TOKEN`، `VENUE_ID`، `TABLE_PIN_ID` (یا `SLOT_ID`)، `SLOT_DATE` و `SLOT_START_TIME` الزامی هستند و در صورت نبودن، اسکریپت قبل از اجرا خطا می‌دهد. `CSRF_TOKEN` اختیاری است (اگر داده نشود از `/api/v1/auth/csrf/` گرفته می‌شود).
 
 ### ۳) تست محدودیت نرخ OTP (`otp-ratelimit.js`)
-بررسی فعال‌شدن صحیح `429` روی `POST /api/v1/auth/otp/request/` بدون خطای `5xx`:
+بررسی فعال‌شدن صحیح `429` روی `POST /api/v1/auth/otp/request/` بدون خطای `5xx` (متغیر `PHONE` الزامی است و پیش‌فرض ندارد):
 ```powershell
-k6 run -e BASE_URL=http://127.0.0.1:8000 -e TEST_PHONE=09120000099 -e BURST_REQUESTS=15 load-tests/otp-ratelimit.js
+k6 run -e BASE_URL=http://127.0.0.1:8000 -e PHONE=<09xxxxxxxxx> -e BURST_REQUESTS=15 load-tests/otp-ratelimit.js
 ```
 
 ## اجرا با Docker (بدون نصب `k6`)

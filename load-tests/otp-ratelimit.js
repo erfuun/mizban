@@ -3,8 +3,14 @@ import { check } from "k6";
 import { Counter } from "k6/metrics";
 
 const BASE_URL = __ENV.BASE_URL || "http://127.0.0.1:8000";
-const TEST_PHONE = __ENV.TEST_PHONE || "09120000099";
+const PHONE = (__ENV.PHONE || "").trim();
 const BURST_REQUESTS = Number(__ENV.BURST_REQUESTS || 15);
+
+if (!PHONE) {
+  throw new Error(
+    "Missing required env var: PHONE (e.g. k6 run -e PHONE=09xxxxxxxxx load-tests/otp-ratelimit.js)"
+  );
+}
 
 const otpOk = new Counter("mizban_otp_200");
 const otpRateLimited = new Counter("mizban_otp_429");
@@ -38,7 +44,7 @@ export function setup() {
 export default function (data) {
   const res = http.post(
     `${BASE_URL}/api/v1/auth/otp/request/`,
-    JSON.stringify({ phone: TEST_PHONE }),
+    JSON.stringify({ phone: PHONE }),
     {
       headers: {
         "Content-Type": "application/json",

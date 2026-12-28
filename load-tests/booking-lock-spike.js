@@ -5,12 +5,23 @@ import { Counter } from "k6/metrics";
 const BASE_URL = __ENV.BASE_URL || "http://127.0.0.1:8000";
 const CONCURRENT_VUS = Number(__ENV.CONCURRENT_VUS || 50);
 
-const TABLE_PIN_ID = Number(__ENV.TABLE_PIN_ID || 0);
-const SLOT_DATE = __ENV.SLOT_DATE || "";
-const SLOT_START_TIME = __ENV.SLOT_START_TIME || "";
-const VENUE_ID = __ENV.VENUE_ID ? Number(__ENV.VENUE_ID) : null;
-const SESSION_COOKIE = __ENV.SESSION_COOKIE || "";
-const CSRF_TOKEN = __ENV.CSRF_TOKEN || "";
+const AUTH_TOKEN = (__ENV.AUTH_TOKEN || __ENV.SESSION_COOKIE || "").trim();
+const VENUE_ID = __ENV.VENUE_ID ? Number(__ENV.VENUE_ID) : 0;
+const SLOT_ID = __ENV.SLOT_ID ? Number(__ENV.SLOT_ID) : 0;
+const TABLE_PIN_ID = Number(__ENV.TABLE_PIN_ID || SLOT_ID || 0);
+const SLOT_DATE = (__ENV.SLOT_DATE || "").trim();
+const SLOT_START_TIME = (__ENV.SLOT_START_TIME || "").trim();
+const CSRF_TOKEN = (__ENV.CSRF_TOKEN || "").trim();
+
+const missing = [];
+if (!AUTH_TOKEN) missing.push("AUTH_TOKEN");
+if (!VENUE_ID || Number.isNaN(VENUE_ID)) missing.push("VENUE_ID");
+if (!TABLE_PIN_ID || Number.isNaN(TABLE_PIN_ID)) missing.push("SLOT_ID / TABLE_PIN_ID");
+if (!SLOT_DATE) missing.push("SLOT_DATE (YYYY-MM-DD)");
+if (!SLOT_START_TIME) missing.push("SLOT_START_TIME (HH:MM)");
+if (missing.length > 0) {
+  throw new Error(`Missing required env vars: ${missing.join(", ")}`);
+}
 
 const bookingCreated = new Counter("mizban_booking_201");
 const bookingConflict = new Counter("mizban_booking_409");
@@ -33,17 +44,11 @@ export const options = {
 };
 
 export function setup() {
-  if (!TABLE_PIN_ID || !SLOT_DATE || !SLOT_START_TIME || !SESSION_COOKIE) {
-    throw new Error(
-      "Required env vars missing: TABLE_PIN_ID, SLOT_DATE, SLOT_START_TIME, SESSION_COOKIE"
-    );
-  }
-
   let csrf = CSRF_TOKEN;
   if (!csrf) {
     const csrfRes = http.get(`${BASE_URL}/api/v1/auth/csrf/`, {
       headers: {
-        Cookie: `sessionid=${SESSION_COOKIE}`,
+        Cookie: `sessionid=${AUTH_TOKEN}`,
       },
     });
     const cookies = csrfRes.cookies.csrftoken;
@@ -61,13 +66,11 @@ export function setup() {
 
 export default function (data) {
   const payload = {
+    venue_id: VENUE_ID,
     table_pin_id: TABLE_PIN_ID,
     slot_date: SLOT_DATE,
     slot_start_time: SLOT_START_TIME,
   };
-  if (VENUE_ID !== null && !Number.isNaN(VENUE_ID)) {
-    payload.venue_id = VENUE_ID;
-  }
 
   const res = http.post(
     `${BASE_URL}/api/v1/bookings/initiate/`,
@@ -76,7 +79,7 @@ export default function (data) {
       headers: {
         "Content-Type": "application/json",
         "X-CSRFToken": data.csrf,
-        Cookie: `sessionid=${SESSION_COOKIE}; csrftoken=${data.csrf}`,
+        Cookie: `sessionid=${AUTH_TOKEN}; csrftoken=${data.csrf}`,
       },
     }
   );
