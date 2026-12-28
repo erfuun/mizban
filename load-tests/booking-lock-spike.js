@@ -2,7 +2,8 @@ import http from "k6/http";
 import { check } from "k6";
 import { Counter } from "k6/metrics";
 
-const BASE_URL = __ENV.BASE_URL || "http://127.0.0.1:8000";
+const BASE_URL = (__ENV.BASE_URL || "http://127.0.0.1:8000").replace(/\/+$/, "");
+const ORIGIN = (BASE_URL.match(/^https?:\/\/[^/]+/) || [BASE_URL])[0];
 const CONCURRENT_VUS = Number(__ENV.CONCURRENT_VUS || 50);
 
 const AUTH_TOKEN = (__ENV.AUTH_TOKEN || __ENV.SESSION_COOKIE || "").trim();
@@ -37,8 +38,10 @@ export const options = {
     },
   },
   thresholds: {
+    checks: ["rate==1"],
     mizban_booking_5xx: ["count==0"],
     mizban_booking_201: ["count==1"],
+    mizban_booking_409: [`count==${CONCURRENT_VUS - 1}`],
     http_req_duration: ["p(95)<2000"],
   },
 };
@@ -79,6 +82,8 @@ export default function (data) {
       headers: {
         "Content-Type": "application/json",
         "X-CSRFToken": data.csrf,
+        Origin: ORIGIN,
+        Referer: `${ORIGIN}/`,
         Cookie: `sessionid=${AUTH_TOKEN}; csrftoken=${data.csrf}`,
       },
     }

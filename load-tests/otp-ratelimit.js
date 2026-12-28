@@ -2,7 +2,8 @@ import http from "k6/http";
 import { check } from "k6";
 import { Counter } from "k6/metrics";
 
-const BASE_URL = __ENV.BASE_URL || "http://127.0.0.1:8000";
+const BASE_URL = (__ENV.BASE_URL || "http://127.0.0.1:8000").replace(/\/+$/, "");
+const ORIGIN = (BASE_URL.match(/^https?:\/\/[^/]+/) || [BASE_URL])[0];
 const PHONE = (__ENV.PHONE || "").trim();
 const BURST_REQUESTS = Number(__ENV.BURST_REQUESTS || 15);
 
@@ -26,6 +27,7 @@ export const options = {
     },
   },
   thresholds: {
+    checks: ["rate==1"],
     mizban_otp_5xx: ["count==0"],
     mizban_otp_429: ["count>=1"],
     http_req_duration: ["p(95)<1500"],
@@ -49,6 +51,8 @@ export default function (data) {
       headers: {
         "Content-Type": "application/json",
         "X-CSRFToken": data.csrf,
+        Origin: ORIGIN,
+        Referer: `${ORIGIN}/`,
         Cookie: `csrftoken=${data.csrf}`,
       },
     }
