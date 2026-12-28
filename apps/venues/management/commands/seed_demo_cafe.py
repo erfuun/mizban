@@ -73,7 +73,7 @@ PENDING_VENUE_CITY = "شیراز"
 PENDING_VENUE_ADDRESS = "بلوار زند، نزدیک ارگ کریم‌خان، پلاک ۱۹"
 PENDING_VENUE_DESCRIPTION = "کافه تازه ثبت‌شده جهت بررسی و آزمایش صف تأیید مدیران."
 
-DEMO_OWNER_PHONE = "09134795026"
+DEMO_OWNER_PHONE = "09993351054"
 DEMO_ADMIN_PHONE = "09387995150"
 DEMO_PLAN_NAME = "طرح دمو"
 DEV_ONLY_SLUGS = ("sample-cafe-dev", "real-cafe-dev")
