@@ -107,6 +107,17 @@ export function Header() {
             رزروهای من
           </Link>
           <Link
+            href="/wallet"
+            aria-current={isActive("/wallet", true) ? "page" : undefined}
+            className={getNavLinkClass(isActive("/wallet", true))}
+            onClick={() => {
+              setPathname("/wallet");
+              setMobileOpen(false);
+            }}
+          >
+            کیف پول
+          </Link>
+          <Link
             href="/owner/venues/new"
             aria-current={isActive("/owner/venues/new") ? "page" : undefined}
             className={getNavLinkClass(isActive("/owner/venues/new"))}
@@ -121,30 +132,17 @@ export function Header() {
       ) : null}
 
       {!loading && user ? (
-        <>
-          <Link
-            href="/wallet"
-            aria-current={isActive("/wallet", true) ? "page" : undefined}
-            className={getNavLinkClass(isActive("/wallet", true))}
-            onClick={() => {
-              setPathname("/wallet");
-              setMobileOpen(false);
-            }}
-          >
-            کیف پول
-          </Link>
-          <Link
-            href="/profile"
-            aria-current={isActive("/profile", true) ? "page" : undefined}
-            className={getNavLinkClass(isActive("/profile", true))}
-            onClick={() => {
-              setPathname("/profile");
-              setMobileOpen(false);
-            }}
-          >
-            پروفایل
-          </Link>
-        </>
+        <Link
+          href="/profile"
+          aria-current={isActive("/profile", true) ? "page" : undefined}
+          className={getNavLinkClass(isActive("/profile", true))}
+          onClick={() => {
+            setPathname("/profile");
+            setMobileOpen(false);
+          }}
+        >
+          پروفایل
+        </Link>
       ) : null}
 
       {!loading && user?.role === "VENUE_OWNER" ? (

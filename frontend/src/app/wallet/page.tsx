@@ -30,6 +30,19 @@ export default function WalletPage() {
       return;
     }
 
+    if (user.role !== "CUSTOMER") {
+      let active = true;
+      void Promise.resolve().then(() => {
+        if (!active) return;
+        setWallet(null);
+        setErrorMessage("کیف پول فقط برای حساب‌های مشتری در دسترس است.");
+        setLoading(false);
+      });
+      return () => {
+        active = false;
+      };
+    }
+
     let active = true;
     void Promise.resolve()
       .then(() => {
@@ -45,6 +58,10 @@ export default function WalletPage() {
         if (!active) return;
         if (err instanceof ApiError && err.status === 401) {
           router.replace(`/login?next=${encodeURIComponent("/wallet")}`);
+          return;
+        }
+        if (err instanceof ApiError && err.status === 403) {
+          setErrorMessage("کیف پول فقط برای حساب‌های مشتری در دسترس است.");
           return;
         }
         setErrorMessage("دریافت اطلاعات کیف پول با خطا مواجه شد. لطفاً دوباره تلاش کنید.");

@@ -6,7 +6,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
 
 import WalletPage from "@/app/wallet/page";
-import { getMyWallet } from "@/lib/api";
+import { Header } from "@/components/Header";
+import { ApiError, getMyWallet } from "@/lib/api";
 
 const mockRouter = {
   push: vi.fn(),
@@ -126,5 +127,58 @@ describe("WalletPage (/wallet)", () => {
       )
     );
     expect(mockedGetMyWallet).not.toHaveBeenCalled();
+  });
+
+  it("shows customer-only message without fetching wallet for ADMIN or VENUE_OWNER", async () => {
+    mockAuthState = {
+      user: { id: 2, phone: "09387995150", role: "ADMIN", first_name: "مدیر" },
+      loading: false,
+    };
+
+    render(React.createElement(WalletPage));
+
+    expect(
+      await screen.findByText("کیف پول فقط برای حساب‌های مشتری در دسترس است.")
+    ).toBeInTheDocument();
+    expect(mockedGetMyWallet).not.toHaveBeenCalled();
+  });
+
+  it("shows customer-only message when wallet API returns 403", async () => {
+    mockedGetMyWallet.mockRejectedValueOnce(new ApiError(403, "Forbidden", "FORBIDDEN"));
+
+    render(React.createElement(WalletPage));
+
+    expect(
+      await screen.findByText("کیف پول فقط برای حساب‌های مشتری در دسترس است.")
+    ).toBeInTheDocument();
+  });
+});
+
+describe("Header wallet link visibility", () => {
+  afterEach(() => {
+    cleanup();
+  });
+
+  it("shows wallet link for CUSTOMER and hides it for ADMIN and VENUE_OWNER", () => {
+    mockAuthState = {
+      user: { id: 1, phone: "09123456789", role: "CUSTOMER" },
+      loading: false,
+    };
+    const { rerender } = render(React.createElement(Header));
+    expect(screen.getAllByRole("link", { name: "کیف پول" }).length).toBeGreaterThan(0);
+
+    mockAuthState = {
+      user: { id: 2, phone: "09387995150", role: "ADMIN" },
+      loading: false,
+    };
+    rerender(React.createElement(Header));
+    expect(screen.queryByRole("link", { name: "کیف پول" })).not.toBeInTheDocument();
+
+    mockAuthState = {
+      user: { id: 3, phone: "09993351054", role: "VENUE_OWNER" },
+      loading: false,
+    };
+    rerender(React.createElement(Header));
+    expect(screen.queryByRole("link", { name: "کیف پول" })).not.toBeInTheDocument();
   });
 });
