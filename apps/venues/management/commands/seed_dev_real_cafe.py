@@ -20,7 +20,7 @@ from apps.panoramas.schemas import TablePinCreateIn
 from apps.panoramas.services import create_table_pin_for_space, upload_panorama_for_space
 from apps.panoramas.tasks import process_panorama_image
 from apps.venues.models import DesignAddon, OperatingHours, SubscriptionPlan, Venue, VenueType
-from apps.venues.services import activate_subscription
+from apps.venues.services import activate_subscription, invalidate_venue_cache
 
 REAL_VENUE_SLUG = "real-cafe-dev"
 REAL_VENUE_NAME = "کافه واقعی — توسعه"
@@ -81,7 +81,11 @@ class Command(BaseCommand):
             raise CommandError("seed_dev_real_cafe is strictly for local development (DEBUG=True).")
 
         if options["clear"]:
+            venue = Venue.objects.filter(slug=REAL_VENUE_SLUG).first()
+            venue_id = venue.id if venue else None
             deleted, _ = Venue.objects.filter(slug=REAL_VENUE_SLUG).delete()
+            if venue_id is not None:
+                invalidate_venue_cache(venue_id, REAL_VENUE_SLUG)
             self.stdout.write(self.style.SUCCESS(f"Cleared '{REAL_VENUE_SLUG}' (rows removed: {deleted})."))
             return
 
@@ -140,12 +144,14 @@ class Command(BaseCommand):
         seeded_summary: list[str] = []
         for space, spec in spaces_with_specs:
             image_path = Path(settings.BASE_DIR) / spec["image_rel_path"]
-            needs_upload = (
-                not space.active_panorama
-                or space.active_panorama.status != PanoramaStatus.READY
-                or (space.active_panorama.width or 0) < 4096
+            ready_pano = (
+                space.panorama_images.filter(status=PanoramaStatus.READY, width__gte=4096)
+                .order_by("-created_at")
+                .first()
             )
-            if needs_upload:
+            if ready_pano is not None:
+                pano = ready_pano
+            else:
                 image_bytes = image_path.read_bytes()
                 uploaded = SimpleUploadedFile(
                     name=image_path.name,
@@ -155,9 +161,10 @@ class Command(BaseCommand):
                 pano = upload_panorama_for_space(owner, space.id, uploaded)
                 process_panorama_image(str(pano.id))
                 pano.refresh_from_db()
-                space.refresh_from_db()
-            else:
-                pano = space.active_panorama
+
+            if space.active_panorama_id != pano.id:
+                space.active_panorama = pano
+                space.save(update_fields=["active_panorama", "updated_at"])
 
             for table_number, capacity, pitch, yaw, fee, is_smoking, desc in spec["pins"]:
                 existing_pin = TablePin.objects.filter(venue=venue, table_number=table_number).first()
@@ -216,6 +223,8 @@ class Command(BaseCommand):
                         "is_active": True,
                     },
                 )
+
+        invalidate_venue_cache(venue.id, venue.slug)
 
         self.stdout.write(
             self.style.SUCCESS(
