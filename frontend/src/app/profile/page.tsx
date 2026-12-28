@@ -95,9 +95,11 @@ export default function ProfilePage() {
             مشاهده اطلاعات حساب کاربری و ویرایش نام کوچک برای نمایش در دیدگاه‌ها
           </p>
         </div>
-        <Link href="/wallet" className={buttonVariants({ variant: "neutral", size: "sm" })}>
-          کیف پول من
-        </Link>
+        {user.role === "CUSTOMER" ? (
+          <Link href="/wallet" className={buttonVariants({ variant: "neutral", size: "sm" })}>
+            کیف پول من
+          </Link>
+        ) : null}
       </div>
 
       <Card className="bg-secondary-background">

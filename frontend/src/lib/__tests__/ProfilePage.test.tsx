@@ -130,4 +130,25 @@ describe("ProfilePage (/profile)", () => {
       )
     );
   });
+
+  it("shows wallet link only for CUSTOMER and hides it for ADMIN and VENUE_OWNER", () => {
+    const { rerender } = render(React.createElement(ProfilePage));
+    expect(screen.getByRole("link", { name: "کیف پول من" })).toBeInTheDocument();
+
+    mockAuthState = {
+      user: { id: 2, phone: "09387995150", role: "ADMIN", first_name: "مدیر" },
+      loading: false,
+      refresh: mockRefresh,
+    };
+    rerender(React.createElement(ProfilePage));
+    expect(screen.queryByRole("link", { name: "کیف پول من" })).not.toBeInTheDocument();
+
+    mockAuthState = {
+      user: { id: 3, phone: "09993351054", role: "VENUE_OWNER", first_name: "مالک" },
+      loading: false,
+      refresh: mockRefresh,
+    };
+    rerender(React.createElement(ProfilePage));
+    expect(screen.queryByRole("link", { name: "کیف پول من" })).not.toBeInTheDocument();
+  });
 });
